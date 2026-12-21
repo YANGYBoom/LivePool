@@ -196,7 +196,7 @@
 
 ### 阶段 5：收尾与交付（约 0.5 天）
 - 格式化所有改动的 Dart 文件；跑一次 Analyze；跑全部四模块的定向测试（目标 ≥ 40 项）。
-- 从原工程构建 Debug arm64 签名 HAP（复用 `tool/build_hap.sh`，显式传 `FLUTTER_OHOS_ROOT=/Users/2y/Desktop/TV/livepool/flutter_flutter_ohos`）。
+- 从原工程构建 Debug arm64 签名 HAP（复用 `tool/build_hap.sh`，按需通过 `FLUTTER_OHOS_ROOT` 指定 Flutter-OH SDK 路径）。
 - 归档 HAP + SHA256 + 验证记录到工作区；模拟器安装验收。
 - 源码保持未提交状态，等用户确认。
 
