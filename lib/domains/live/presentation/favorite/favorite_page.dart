@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:remixicon/remixicon.dart';
 import 'package:livepool/core/index.dart';
 import 'package:livepool/domains/live/presentation/tags/live_tag.dart';
@@ -27,6 +29,14 @@ class _FavoritePageState extends State<FavoritePage> {
   bool _showSearch = false;
 
   FavoriteController get controller => Get.find<FavoriteController>();
+
+  @override
+  void initState() {
+    super.initState();
+    // 进入关注页时在当前快照上后台刷新：不清空已有内容、不显示进度条，
+    // 用户主动下拉刷新时才展示刷新进度。
+    unawaited(controller.refreshOnPageVisible());
+  }
 
   @override
   void dispose() {

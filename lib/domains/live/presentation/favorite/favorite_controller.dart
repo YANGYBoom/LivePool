@@ -104,6 +104,7 @@ class FavoriteController extends LocalReactivePageController<LiveRoom>
   final isVerifyingFavorites = false.obs;
   Future<void>? _startupRefresh;
   Future<void>? _activeRoomRefresh;
+  bool _pageVisibleRefreshInFlight = false;
   FavoriteVerificationPreview? _verificationPreview;
   final Set<String> _verifiedRoomKeys = <String>{};
   final Map<String, DateTime> _refreshFailureCooldown = {};
@@ -292,7 +293,9 @@ class FavoriteController extends LocalReactivePageController<LiveRoom>
       _cancelPendingResumeRefresh();
       _resumeRefreshTimer = Timer(const Duration(milliseconds: 450), () {
         _resumeRefreshTimer = null;
-        unawaited(_fullRefreshRooms(showLoading: true, emitFinish: false, bypassFailureCooldown: true));
+        // 回到前台是后台刷新：沿用当前列表，不显示顶部刷新进度条；
+        // 只有用户主动下拉刷新才展示进度条。
+        unawaited(_fullRefreshRooms(showLoading: false, emitFinish: false, bypassFailureCooldown: true));
       });
     } else {
       // A full refresh may have completed after an earlier resumed event but
@@ -767,7 +770,30 @@ class FavoriteController extends LocalReactivePageController<LiveRoom>
       return;
     }
     currentPage = 1;
+    // 只有用户主动刷新（下拉刷新等显式动作）才显示刷新进度条。
     await _fullRefreshFilterRooms(showLoading: true, bypassFailureCooldown: true);
+  }
+
+  /// 进入关注页（切换底栏、从其他入口打开）时在当前已展示信息上后台刷新。
+  ///
+  /// 保留当前快照，不清空、不显示刷新进度条；结果回来后整批替换。启动校验
+  /// 或上一轮页面刷新还在进行时复用已有任务，避免快速切页叠加重复请求。
+  Future<void> refreshOnPageVisible() async {
+    if (isClosed) return;
+    _cancelPendingResumeRefresh();
+    final startup = _startupRefresh;
+    if (startup != null) {
+      // 启动刷新已经在拉取全部已显示平台的关注房间，无需再排一轮。
+      await startup;
+      return;
+    }
+    if (_pageVisibleRefreshInFlight || _activeRoomRefresh != null) return;
+    _pageVisibleRefreshInFlight = true;
+    try {
+      await _fullRefreshRooms(showLoading: false);
+    } finally {
+      _pageVisibleRefreshInFlight = false;
+    }
   }
 
   Future<void> _fullRefreshFilterRooms({required bool showLoading, bool bypassFailureCooldown = false}) async {
@@ -845,7 +871,8 @@ class FavoriteController extends LocalReactivePageController<LiveRoom>
     try {
       await _runRoomRefresh(
         toVerify,
-        showLoading: true,
+        // 启动校验属于后台刷新：只更新卡片内容，不显示刷新进度条。
+        showLoading: false,
         emitFinish: false,
         markFullRefresh: true,
         invalidateUnverified: true,

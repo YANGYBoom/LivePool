@@ -187,8 +187,10 @@ class _HomePageState extends State<HomePage> with AutomaticKeepAliveClientMixin,
   }
 
   void handMoveRefresh() {
+    // 再次点击关注底栏只在当前信息上后台刷新，不显示刷新进度条；
+    // 用户下拉刷新时才展示进度条。
     if (favoriteController.loadding.value) return;
-    unawaited(favoriteController.refreshData());
+    unawaited(favoriteController.refreshOnPageVisible());
   }
 
   void onDestinationSelected(int index) {
