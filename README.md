@@ -107,10 +107,11 @@ export FLUTTER_OHOS_ROOT="/path/to/flutter_ohos"
 export DEVECO_SDK_HOME="/path/to/DevEco Studio/sdk"
 export JAVA_HOME="/path/to/DevEco Studio/jbr"
 
-# 2. 一条命令构建 HAP
-bash tool/build_hap.sh
+# 2. 一条命令构建 release HAP（上传 Release 必须使用 release 模式）
+BUILD_MODE=release bash tool/build_hap.sh
 # 签名产物：build/ohos/hap/entry-default-signed.hap
 # 未签名包：ohos/entry/build/default/outputs/default/entry-default-unsigned.hap
+# 仅供本地调试可用 debug 包（默认模式，体积约 280MB，不可用于发布）：bash tool/build_hap.sh
 ```
 
 更细的环境说明、构建细节与已验证范围见 [README_HARMONYOS.md](README_HARMONYOS.md)，完整打包 / 导出 / 签名流程见 [docs/HARMONYOS_HAP_BUILD_EXPORT.md](docs/HARMONYOS_HAP_BUILD_EXPORT.md)。

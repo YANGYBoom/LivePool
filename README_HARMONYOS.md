@@ -55,7 +55,8 @@ export ohpmBin="/path/to/ohpm shim"
 
 ```bash
 # 在配置好 tool/env.sh 后
-bash tool/build_hap.sh          # 构建 debug HAP
+BUILD_MODE=release bash tool/build_hap.sh   # 构建 release HAP（上传 Release 必须用这个，约 68MB）
+bash tool/build_hap.sh                      # 构建 debug HAP（约 280MB，仅本地调试）
 # 产物：build/ohos/hap/entry-default-signed.hap
 ```
 
