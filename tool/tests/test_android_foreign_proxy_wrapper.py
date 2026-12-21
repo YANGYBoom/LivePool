@@ -34,7 +34,7 @@ $global:LASTEXITCODE=0
 '''
 OWNERSHIP = r'''
 function Assert-AndroidRecordingRuntimeIdle {
- param($Adb,$Serial,$Package='com.mystyle.purelive')
+ param($Adb,$Serial,$Package='com.livepool.live_pool')
  if([string]::IsNullOrWhiteSpace($Serial)){throw 'missing-test-serial'}
 }
 '''

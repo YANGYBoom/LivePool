@@ -12,7 +12,7 @@ param(
     [ValidateSet('bilibili', 'douyu', 'huya', 'douyin', 'kuaishou', 'cc', 'twitch', 'soop', 'yy', 'acfun', 'picarto', 'twitcasting')]
     [string] $Platform = 'bilibili',
     [ValidatePattern('^[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+$')]
-    [string] $Package = 'com.mystyle.purelive',
+    [string] $Package = 'com.livepool.live_pool',
     [string] $Activity = '.MainActivity',
     [switch] $RequireLiveDanmaku,
     [switch] $RequireIndependentBackground,
@@ -934,7 +934,7 @@ try {
         if ($FinishActivityDuringScreenOff) {
             $probe = (Invoke-Adb -AdbArguments @(
                 'shell', 'am', 'broadcast', '-n', "$Package/.RecorderLifecycleProbeReceiver",
-                '-a', 'com.mystyle.purelive.debug.RECORDER_LIFECYCLE_PROBE', '--es', 'operation', 'finishActivity'
+                '-a', 'com.livepool.live_pool.debug.RECORDER_LIFECYCLE_PROBE', '--es', 'operation', 'finishActivity'
             )) -join "`n"
             Save-Text 'activity-finish-probe.txt' $probe
             if ($probe -notmatch 'result=-1.*ok:activity_finish_requested') { throw 'Debug Activity finish probe did not acknowledge an active Activity.' }
@@ -978,7 +978,7 @@ try {
             $drainTimer = [Diagnostics.Stopwatch]::StartNew()
             $probe = (Invoke-Adb -AdbArguments @(
                 'shell', 'am', 'broadcast', '-n', "$Package/.RecorderLifecycleProbeReceiver",
-                '-a', 'com.mystyle.purelive.debug.RECORDER_LIFECYCLE_PROBE', '--es', 'operation', $Interruption
+                '-a', 'com.livepool.live_pool.debug.RECORDER_LIFECYCLE_PROBE', '--es', 'operation', $Interruption
             )) -join "`n"
             Save-Text 'interruption-probe.txt' $probe
             $expectedAck = if ($Interruption -eq 'timeout') { 'ok:timeout_callback_injected' } else { 'ok:service_stop_requested' }
@@ -1166,7 +1166,7 @@ try {
         Save-Text 'logcat-tail.txt' ''
     }
     $logText = Get-Content -LiteralPath (Join-Path $evidence 'logcat-tail.txt') -Raw -Encoding UTF8
-    $result.checks.noFatal = -not ($logText -match 'FATAL EXCEPTION|ANR in com\.mystyle\.livepool')
+    $result.checks.noFatal = -not ($logText -match 'FATAL EXCEPTION|ANR in com\.livepool\.live_pool')
 } finally {
     $result.checks.foregroundInterferenceCount = $script:foregroundInterferenceCount
     $result.checks.foregroundRecoveryCount = $script:foregroundRecoveryCount
@@ -1183,7 +1183,7 @@ try {
         }
         if (Test-Path -LiteralPath $logPath -PathType Leaf) {
             $finalLogText = Get-Content -LiteralPath $logPath -Raw -Encoding UTF8
-            $result.checks.noFatal = -not ($finalLogText -match 'FATAL EXCEPTION|ANR in com\.mystyle\.livepool')
+            $result.checks.noFatal = -not ($finalLogText -match 'FATAL EXCEPTION|ANR in com\.livepool\.live_pool')
         }
     } catch {
         $result.checks.noFatal = $false

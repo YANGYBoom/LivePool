@@ -1,4 +1,4 @@
-package com.mystyle.purelive
+package com.livepool.live_pool
 
 import android.app.Notification
 import android.app.NotificationChannel
@@ -26,7 +26,7 @@ class RecorderForegroundService : Service() {
     }
 
     companion object {
-        private const val ACTION_START = "com.mystyle.purelive.recorder.START"
+        private const val ACTION_START = "com.livepool.live_pool.recorder.START"
         private const val EXTRA_GENERATION = "generation"
         private const val EXTRA_TITLE = "title"
         private const val EXTRA_TEXT = "text"

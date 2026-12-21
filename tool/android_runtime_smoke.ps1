@@ -2,7 +2,7 @@
 param(
     [string] $Serial,
     [string] $EvidenceDirectory,
-    [string] $Package = 'com.mystyle.purelive',
+    [string] $Package = 'com.livepool.live_pool',
     [string] $Activity = '.MainActivity',
     [string] $ExpectedModel,
     [string] $ExpectedDevice,
@@ -363,7 +363,7 @@ try {
         Save-Text 'logcat-tail.txt' ''
     }
     $logText = Get-Content -LiteralPath (Join-Path $evidence 'logcat-tail.txt') -Raw -Encoding UTF8
-    $result.checks.noFatal = -not ($logText -match 'FATAL EXCEPTION|ANR in com\.mystyle\.livepool')
+    $result.checks.noFatal = -not ($logText -match 'FATAL EXCEPTION|ANR in com\.livepool\.live_pool')
 
     Invoke-Adb -AdbArguments @('shell', 'input', 'keyevent', '4') | Out-Null
     Start-Sleep -Seconds 3

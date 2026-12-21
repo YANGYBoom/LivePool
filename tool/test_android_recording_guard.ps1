@@ -27,13 +27,13 @@ function Assert-Throws([scriptblock] $Body, [string] $Pattern) {
 }
 function Reset-Fake {
     $script:serial = '192.0.2.10:5555'
-    $script:Package = 'com.mystyle.purelive'
+    $script:Package = 'com.livepool.live_pool'
     $script:Activity = '.MainActivity'
     $script:homePackage = 'example.launcher'
     $script:foregroundLost = $false
     $script:transportFailed = $false
     $script:foregroundInterferenceCount = 0
-    $script:foreground = 'topResumedActivity=ActivityRecord{123 u0 com.mystyle.purelive/.MainActivity t1}'
+    $script:foreground = 'topResumedActivity=ActivityRecord{123 u0 com.livepool.live_pool/.MainActivity t1}'
     $script:failure = ''
     $script:failObservation = $false
     $script:changeAfterDump = $false
@@ -69,14 +69,14 @@ function Reset-Fake {
 }
 
 foreach ($case in @(
-    @{ Text = 'topResumedActivity=ActivityRecord{1 u0 com.mystyle.purelive/.MainActivity t1}'; Expected = 'com.mystyle.purelive' },
-    @{ Text = 'mResumedActivity: ActivityRecord{1 u0 com.mystyle.purelive/.MainActivity t1}'; Expected = 'com.mystyle.purelive' },
-    @{ Text = 'topResumedActivity=ActivityRecord{1 u0 com.mystyle.purelive.other/.MainActivity t1}'; Expected = 'com.mystyle.purelive.other' },
-    @{ Text = 'topResumedActivity=ActivityRecord{1 u10 com.mystyle.purelive/.MainActivity t1}'; Expected = '' },
-    @{ Text = "topResumedActivity=null`nmResumedActivity: ActivityRecord{1 u0 com.mystyle.purelive/.MainActivity t1}"; Expected = '' },
-    @{ Text = "topResumedActivity=ActivityRecord{1 u0 example.other/.A t2}`nmResumedActivity: ActivityRecord{1 u0 com.mystyle.purelive/.MainActivity t1}"; Expected = 'example.other' },
-    @{ Text = "topResumedActivity=ActivityRecord{1 u0 example.other/.A t2}`ntopResumedActivity=ActivityRecord{2 u0 com.mystyle.purelive/.A t3}"; Expected = '' },
-    @{ Text = 'mLastResumedActivity=ActivityRecord{1 u0 com.mystyle.purelive/.MainActivity t1}'; Expected = '' },
+    @{ Text = 'topResumedActivity=ActivityRecord{1 u0 com.livepool.live_pool/.MainActivity t1}'; Expected = 'com.livepool.live_pool' },
+    @{ Text = 'mResumedActivity: ActivityRecord{1 u0 com.livepool.live_pool/.MainActivity t1}'; Expected = 'com.livepool.live_pool' },
+    @{ Text = 'topResumedActivity=ActivityRecord{1 u0 com.livepool.live_pool.other/.MainActivity t1}'; Expected = 'com.livepool.live_pool.other' },
+    @{ Text = 'topResumedActivity=ActivityRecord{1 u10 com.livepool.live_pool/.MainActivity t1}'; Expected = '' },
+    @{ Text = "topResumedActivity=null`nmResumedActivity: ActivityRecord{1 u0 com.livepool.live_pool/.MainActivity t1}"; Expected = '' },
+    @{ Text = "topResumedActivity=ActivityRecord{1 u0 example.other/.A t2}`nmResumedActivity: ActivityRecord{1 u0 com.livepool.live_pool/.MainActivity t1}"; Expected = 'example.other' },
+    @{ Text = "topResumedActivity=ActivityRecord{1 u0 example.other/.A t2}`ntopResumedActivity=ActivityRecord{2 u0 com.livepool.live_pool/.A t3}"; Expected = '' },
+    @{ Text = 'mLastResumedActivity=ActivityRecord{1 u0 com.livepool.live_pool/.MainActivity t1}'; Expected = '' },
     @{ Text = ''; Expected = '' }
 )) {
     Assert-Equal (Get-RecordingForegroundPackage $case.Text) $case.Expected 'foreground parser'
@@ -84,9 +84,9 @@ foreach ($case in @(
 Write-Output 'PASS exact current foreground parsing, user and multi-window ambiguity (9 cases)'
 
 foreach ($case in @(
-    @{ Text = "mResumedActivity: ActivityRecord{1 u0 example.other/.A t1}`ntopResumedActivity=ActivityRecord{2 u0 com.mystyle.purelive/.A t2}"; Expected = 'com.mystyle.purelive' },
-    @{ Text = "mResumedActivity: ActivityRecord{1 u0 com.mystyle.purelive/.A t1}`ntopResumedActivity=null"; Expected = '' },
-    @{ Text = "topResumedActivity=ActivityRecord{1 u0 com.mystyle.purelive/.A t1}`ntopResumedActivity=ActivityRecord{2 u0 example.other/.A t2}"; Expected = '' }
+    @{ Text = "mResumedActivity: ActivityRecord{1 u0 example.other/.A t1}`ntopResumedActivity=ActivityRecord{2 u0 com.livepool.live_pool/.A t2}"; Expected = 'com.livepool.live_pool' },
+    @{ Text = "mResumedActivity: ActivityRecord{1 u0 com.livepool.live_pool/.A t1}`ntopResumedActivity=null"; Expected = '' },
+    @{ Text = "topResumedActivity=ActivityRecord{1 u0 com.livepool.live_pool/.A t1}`ntopResumedActivity=ActivityRecord{2 u0 example.other/.A t2}"; Expected = '' }
 )) {
     Reset-Fake; $script:foreground = $case.Text
     Assert-Equal (Get-RecordingForegroundPackage -ActivityDump (Get-Foreground)) $case.Expected 'report uses current top-resumed rows'
@@ -115,7 +115,7 @@ Write-Output 'PASS explicit serial, model/device and foreground preflight (5 cas
 
 foreach ($observedForeground in @('', 'topResumedActivity=null',
     'topResumedActivity=ActivityRecord{1 u0 example.other/.A t1}',
-    'topResumedActivity=ActivityRecord{1 u0 com.mystyle.purelive.other/.A t1}')) {
+    'topResumedActivity=ActivityRecord{1 u0 com.livepool.live_pool.other/.A t1}')) {
     foreach ($arguments in @(
         @('shell', 'input', 'tap', '10', '20'),
         @('shell', 'input', 'swipe', '10', '20', '30', '20', '240'),
@@ -124,14 +124,14 @@ foreach ($observedForeground in @('', 'topResumedActivity=null',
         @('shell', 'wm', 'dismiss-keyguard'),
         @('shell', 'uiautomator', 'dump', '/sdcard/fixture.xml'),
         @('shell', 'screencap', '-p', '/sdcard/fixture.png'),
-        @('shell', 'am', 'start', '-n', 'com.mystyle.purelive/.MainActivity')
+        @('shell', 'am', 'start', '-n', 'com.livepool.live_pool/.MainActivity')
     )) {
         Reset-Fake
         $script:foreground = $observedForeground
         Assert-Throws { Invoke-Adb -AdbArguments $arguments } 'foreground changed or is unknown'
         Assert-Equal $script:calls.Count 1 'only foreground observation runs'
         Assert-Equal $script:foregroundInterferenceCount 1 'sticky interruption counted once'
-        $script:foreground = 'topResumedActivity=ActivityRecord{1 u0 com.mystyle.purelive/.A t1}'
+        $script:foreground = 'topResumedActivity=ActivityRecord{1 u0 com.livepool.live_pool/.A t1}'
         Assert-Throws { Invoke-Adb -AdbArguments $arguments } 'interrupted'
         Assert-Equal $script:calls.Count 1 'no implicit recovery after interruption'
     }
@@ -155,7 +155,7 @@ Reset-Fake
 Invoke-Adb -AdbArguments @('shell', 'input', 'tap', '10', '20') | Out-Null
 Assert-Equal $script:calls.Count 2 'target foreground permits one input'
 Reset-Fake; $script:foreground = 'topResumedActivity=ActivityRecord{1 u0 example.launcher/.Home t1}'
-Invoke-Adb -AdbArguments @('shell', 'am', 'start', '-n', 'com.mystyle.purelive/.MainActivity') -AllowHomeForeground | Out-Null
+Invoke-Adb -AdbArguments @('shell', 'am', 'start', '-n', 'com.livepool.live_pool/.MainActivity') -AllowHomeForeground | Out-Null
 Assert-Equal $script:calls.Count 2 'explicit app-relaunch phase permits resolved home'
 Assert-Throws { Invoke-Adb -AdbArguments @('shell', 'input', 'tap', '10', '20') } 'foreground changed'
 Write-Output 'PASS normal target input and scoped launcher re-entry (3 cases)'

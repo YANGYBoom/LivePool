@@ -5,7 +5,7 @@ param(
     [Parameter(Mandatory = $true)]
     [string] $ApkPath,
     [string] $EvidenceDirectory,
-    [string] $Package = 'com.mystyle.purelive',
+    [string] $Package = 'com.livepool.live_pool',
     [string] $ExpectedModel = '25102RKBEC',
     [string] $ExpectedDevice = 'myron'
 )

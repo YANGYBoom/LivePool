@@ -15,8 +15,8 @@ function Throws([scriptblock] $Body, [string] $Pattern) {
     $script:caseCount++
 }
 $idle = "ACTIVITY MANAGER SERVICES (dumpsys activity services)`n  (nothing)`n"
-$recorder = "ACTIVITY MANAGER SERVICES`n  * ServiceRecord{123 u0 com.mystyle.purelive/.RecorderForegroundService}`n    isForeground=false"
-$playback = "ACTIVITY MANAGER SERVICES`n  * ServiceRecord{456 u0 com.mystyle.purelive/com.ryanheise.audioservice.AudioService}`n    isForeground=true"
+$recorder = "ACTIVITY MANAGER SERVICES`n  * ServiceRecord{123 u0 com.livepool.live_pool/.RecorderForegroundService}`n    isForeground=false"
+$playback = "ACTIVITY MANAGER SERVICES`n  * ServiceRecord{456 u0 com.livepool.live_pool/com.ryanheise.audioservice.AudioService}`n    isForeground=true"
 foreach ($case in @(
     @{Dump=$idle; Entry=$true; Cleanup=$true},
     @{Dump=$recorder; Entry=$false; Cleanup=$false},
@@ -55,8 +55,8 @@ $invoke = {
     $command = $Arguments -join ' '
     $script:calls.Add($command)
     if ($script:fail) { throw 'observation failed' }
-    if ($command -eq 'shell dumpsys activity services com.mystyle.purelive') { $script:dump }
-    elseif ($command -ne 'shell am force-stop com.mystyle.purelive') { throw "Unexpected command: $command" }
+    if ($command -eq 'shell dumpsys activity services com.livepool.live_pool') { $script:dump }
+    elseif ($command -ne 'shell am force-stop com.livepool.live_pool') { throw "Unexpected command: $command" }
 }
 Check (Stop-OwnedRecordingTurnProcess -StartOwned $false -MonitorRemoved $true -Invoke $invoke) 'preserved-unowned' 'failed preflight keeps user process'
 Check $script:calls.Count 0 'unowned cleanup has zero commands'
@@ -66,7 +66,7 @@ foreach ($dump in @($idle, $playback)) {
     $script:dump = $dump; $script:calls.Clear()
     Check (Stop-OwnedRecordingTurnProcess -StartOwned $true -MonitorRemoved $true -Invoke $invoke) 'stop-sent' 'completed own turn cleanup'
     Check $script:calls.Count 2 'observe then stop only'
-    Check $script:calls[1] 'shell am force-stop com.mystyle.purelive' 'exact package stop'
+    Check $script:calls[1] 'shell am force-stop com.livepool.live_pool' 'exact package stop'
 }
 foreach ($dump in @($recorder, '', 'error: closed', $playback.Replace('com.ryanheise.audioservice.AudioService','example.OtherService'))) {
     $script:dump = $dump; $script:calls.Clear()

@@ -521,7 +521,7 @@ try {
             tracked_files_dirty = $trackedDirty
             requested_target = $Target
             configuration = $Configuration
-            android_package = if ($Target -eq 'AndroidArm64') { 'com.mystyle.purelive' } else { $null }
+            android_package = if ($Target -eq 'AndroidArm64') { 'com.livepool.live_pool' } else { $null }
             android_signing = $androidSigning
             windows_signing = $windowsSigning
             gradle_workers = if ($Target -eq 'AndroidArm64') { $gradleWorkers } else { $null }

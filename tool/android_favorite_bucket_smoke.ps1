@@ -4,7 +4,7 @@ param(
     [string] $Serial,
     [string] $EvidenceDirectory,
     [string] $PlatformLabel = '虎牙',
-    [string] $Package = 'com.mystyle.purelive',
+    [string] $Package = 'com.livepool.live_pool',
     [string] $Activity = '.MainActivity'
 )
 
@@ -159,7 +159,7 @@ try {
 
     $logcat = (Invoke-Adb -AdbArguments @('shell', 'logcat', '-d', '-v', 'threadtime')) -join "`n"
     $logcat | Out-File -LiteralPath (Join-Path $evidence 'logcat.txt') -Encoding utf8
-    $result.checks.noFatal = $logcat -notmatch 'FATAL EXCEPTION|AndroidRuntime: Process: com\.mystyle\.livepool|SIGABRT|Fatal signal'
+    $result.checks.noFatal = $logcat -notmatch 'FATAL EXCEPTION|AndroidRuntime: Process: com\.livepool\.live_pool|SIGABRT|Fatal signal'
     $result.checks.passed =
         $result.checks.offlineTabSelected -and
         $result.checks.platformSelected -and

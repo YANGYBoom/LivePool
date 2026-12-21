@@ -4,7 +4,7 @@ function Initialize-ProxyContext {
     if ([string]::IsNullOrWhiteSpace($Serial)) { throw 'An explicit proxy Serial is required.' }
     $script:ProxyContext = @{
         Serial=$Serial; Adb=$AdbExecutable; Evidence=$EvidenceDirectory
-        Package='com.mystyle.purelive'; HomePackage=''; ForegroundLost=$false; Sequence=0; ActionSequence=0
+        Package='com.livepool.live_pool'; HomePackage=''; ForegroundLost=$false; Sequence=0; ActionSequence=0
     }
     $model = ((Invoke-ProxyAdb @('shell','getprop','ro.product.model')) -join '').Trim()
     $device = ((Invoke-ProxyAdb @('shell','getprop','ro.product.device')) -join '').Trim()
@@ -298,7 +298,7 @@ function Read-ProxySession {
     $decoded=Get-Content -LiteralPath $Path -Raw -Encoding utf8 | ConvertFrom-Json
     $s=[ordered]@{}
     foreach($property in @($decoded.PSObject.Properties)){$s[$property.Name]=$property.Value}
-    if($s['schemaVersion'] -ne 1 -or $s['serial'] -cne $Serial -or $s['package'] -cne 'com.mystyle.purelive' -or
+    if($s['schemaVersion'] -ne 1 -or $s['serial'] -cne $Serial -or $s['package'] -cne 'com.livepool.live_pool' -or
         $s['model'] -cne '25102RKBEC' -or $s['device'] -cne 'myron' -or
         ($s['port'] -isnot [long] -and $s['port'] -isnot [int])){throw 'Proxy session identity/schema mismatch.'}
     if($s['port'] -lt 1 -or $s['port'] -gt 65535){throw 'Invalid proxy session port.'}
@@ -353,7 +353,7 @@ function Restore-ProxySession {
                 if($homeReply -match '(?m)^(?<pkg>[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+)/[^\s]+\s*$'){$script:ProxyContext.HomePackage=$Matches['pkg']}
                 Assert-ProxyForeground -AllowHome
                 # am start is scoped to a valid cleanup journal and target/HOME.
-                Invoke-ProxyAdb @('shell','am','start','-W','-n','com.mystyle.purelive/.MainActivity') -AllowHome | Out-Null
+                Invoke-ProxyAdb @('shell','am','start','-W','-n','com.livepool.live_pool/.MainActivity') -AllowHome | Out-Null
             }else{Assert-ProxyForeground}
             Open-ProxySettings
             Set-ProxySwitch '启用播放代理' $Session.previousPlayer

@@ -37,7 +37,7 @@ function Fake-Document {
     '<hierarchy><node enabled="true" scrollable="true" bounds="[0,0][1200,1600]">'+$body+'</node></hierarchy>'
 }
 function Reset-Fake {
-    $script:fake=@{Model='25102RKBEC';Device='myron';Foreground='com.mystyle.purelive';Page='home';App=$false;Player=$false;Port=7909
+    $script:fake=@{Model='25102RKBEC';Device='myron';Foreground='com.livepool.live_pool';Page='home';App=$false;Player=$false;Port=7909
         Reverse='';CreateError=$false;CreateAmbiguous=$false;FailInput=$false;LoseAfterApp=$false;BadEndpoint=$false;IgnoreNetworkTap=$false;Dump=''}
     $script:calls=[Collections.Generic.List[string]]::new()
     $script:FakeAdb={
@@ -49,7 +49,7 @@ function Reset-Fake {
             '^shell getprop ro.product.device$' {$script:fake.Device;break}
             '^shell dumpsys activity activities$' {'topResumedActivity=ActivityRecord{1 u0 '+$script:fake.Foreground+'/.Activity t1}';break}
             '^shell cmd package resolve-activity' {'example.launcher/.Home';break}
-            '^shell am start ' {$script:fake.Foreground='com.mystyle.purelive';$script:fake.Page='home';break}
+            '^shell am start ' {$script:fake.Foreground='com.livepool.live_pool';$script:fake.Page='home';break}
             '^reverse --list$' {if($script:fake.Reverse){'UsbFfs tcp:'+$script:fake.Port+' '+$script:fake.Reverse};break}
             '^reverse --no-rebind ' {
                 if($script:fake.CreateAmbiguous){$script:fake.Reverse='tcp:'+$script:fake.Port;$global:LASTEXITCODE=1;'transport closed'}
@@ -123,7 +123,7 @@ try{
         Equal $s.status 'cleanup-pending' 'cleanup pending';Equal $s.uiMayHaveChanged $true 'UI not claimed restored'
         Equal $fake.Reverse '' 'owned route removed';Equal $fake.App $true 'no blind toggle after loss'
         Equal @($calls|Where-Object {$_ -match 'shell am start'}).Count 0 'no foreground recovery'
-        $fake.LoseAfterApp=$false;$fake.Foreground='com.mystyle.purelive'
+        $fake.LoseAfterApp=$false;$fake.Foreground='com.livepool.live_pool'
         Initialize-ProxyContext '192.0.2.10:5555' $FakeAdb $root
         Restore-ProxySession $s $sessionPath
         Equal $s.status 'restored' 'later verified cleanup';Equal $fake.App $false 'original app state'

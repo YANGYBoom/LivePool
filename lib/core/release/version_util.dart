@@ -54,7 +54,7 @@ class VersionUtil {
   static final String latestReleaseApiUrl =
       'https://api.github.com/repos/$updateOwner/$updateRepository/releases/latest';
 
-  static final GitHubMirror mirror = GitHubMirror(owner: updateOwner, repo: updateRepository, branch: 'master');
+  static final GitHubMirror mirror = GitHubMirror(owner: updateOwner, repo: updateRepository, branch: 'main');
 
   static List<String> get _versionUrls => SettingsService.to.app.useGitHubOriginForUpdates.v
       ? [mirror.rawUrl('assets/version.json')]
@@ -90,8 +90,9 @@ class VersionUtil {
   /// 注意：系统「应用信息」里的版本号来自 `pubspec.yaml` 的 `version`——
   /// `flutter build hap` 会把它传给 hvigor 覆盖 `AppScope/app.json5` 的
   /// versionName / versionCode，所以只改 app.json5 不生效。
-  static const String harmonyVersion = '1.2.0';
-  static const int harmonyBuildNumber = 1200000;
+  /// 当前按 `AppScope/app.json5` 的版本显示：1.0.0 / 1。
+  static const String harmonyVersion = '1.0.0';
+  static const int harmonyBuildNumber = 1;
 
   static Future<void> initPackageInfo() async {
     try {

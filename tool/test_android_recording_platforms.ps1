@@ -96,24 +96,24 @@ Write-Host 'PASS unsupported remote chat is SKIP; supported chat retains PASS / 
 
 . (Join-Path $PSScriptRoot 'recorder_background_snapshot.ps1')
 $services = @'
-  * ServiceRecord{111 u0 com.mystyle.purelive/.RecorderForegroundService}
+  * ServiceRecord{111 u0 com.livepool.live_pool/.RecorderForegroundService}
     isForeground=true foregroundId=20260906
-  * ServiceRecord{222 u0 com.mystyle.purelive/com.ryanheise.audioservice.AudioService}
+  * ServiceRecord{222 u0 com.livepool.live_pool/com.ryanheise.audioservice.AudioService}
     isForeground=false
 '@
 $power = @'
 Wake Locks: size=1
-  PARTIAL_WAKE_LOCK 'com.mystyle.purelive:recording' ACQ=+1s
+  PARTIAL_WAKE_LOCK 'com.livepool.live_pool:recording' ACQ=+1s
 Suspend Blockers: size=1
 '@
 $actual = Get-RecorderBackgroundSnapshot -Services $services -Power $power
 if (-not $actual.recorderForeground -or $actual.audioForeground -or -not $actual.recorderCpuLockHeld) {
  throw 'Independent recorder snapshot must distinguish recording from playback ownership'
 }
-$missing = Get-RecorderBackgroundSnapshot -Services '' -Power "Wake Locks: size=0`nSuspend Blockers: size=1`nHistorical com.mystyle.purelive:recording"
+$missing = Get-RecorderBackgroundSnapshot -Services '' -Power "Wake Locks: size=0`nSuspend Blockers: size=1`nHistorical com.livepool.live_pool:recording"
 if ($missing.recorderForeground -or $missing.recorderCpuLockHeld -or $missing.recorderServicePresent) {
  throw 'Missing services or historical wake events must not prove current ownership'
 }
-$playback = Get-RecorderBackgroundSnapshot -Services "  * ServiceRecord{222 u0 com.mystyle.purelive/com.ryanheise.audioservice.AudioService}`n    isForeground=true`n" -Power ''
+$playback = Get-RecorderBackgroundSnapshot -Services "  * ServiceRecord{222 u0 com.livepool.live_pool/com.ryanheise.audioservice.AudioService}`n    isForeground=true`n" -Power ''
 if ($playback.recorderForeground -or -not $playback.audioForeground) { throw 'Playback-only foreground must not prove recording protection' }
 Write-Host 'PASS independent recording foreground and current lock parser'

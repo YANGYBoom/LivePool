@@ -43,7 +43,7 @@ if ($Mode -eq 'LocalClash') {
     Set-ProxySwitch '启用应用层代理' $false
 }
 if (-not $KeepAppOpen) {
-    Invoke-ProxyAdb @('shell','am','force-stop','com.mystyle.purelive') | Out-Null
+    Invoke-ProxyAdb @('shell','am','force-stop','com.livepool.live_pool') | Out-Null
 }
 $summary = Join-Path $EvidenceDirectory 'summary.json'
 [ordered]@{

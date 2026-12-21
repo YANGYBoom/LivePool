@@ -1,4 +1,4 @@
-package com.mystyle.purelive
+package com.livepool.live_pool
 
 import android.app.Activity
 import android.content.BroadcastReceiver
@@ -11,7 +11,7 @@ import android.os.Looper
 class RecorderLifecycleProbeReceiver : BroadcastReceiver() {
     companion object {
         private const val ACTION_PROBE =
-            "com.mystyle.purelive.debug.RECORDER_LIFECYCLE_PROBE"
+            "com.livepool.live_pool.debug.RECORDER_LIFECYCLE_PROBE"
         private const val ACTION_TIMEOUT = "$ACTION_PROBE.timeout"
         private const val ACTION_FINISH_ACTIVITY = "$ACTION_PROBE.finishActivity"
         private const val ACTION_SERVICE_STOP = "$ACTION_PROBE.serviceStop"

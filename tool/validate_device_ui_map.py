@@ -48,7 +48,7 @@ def validate_semantic_candidates(value: object, owner: str) -> None:
 def main() -> None:
     data = json.loads(MAP_PATH.read_text(encoding="utf-8-sig"))
     require(data.get("schemaVersion") == 2, "device UI map schemaVersion must be 2")
-    require(data.get("package") == "com.mystyle.purelive", "unexpected package name")
+    require(data.get("package") == "com.livepool.live_pool", "unexpected package name")
 
     profiles = data.get("profiles")
     require(isinstance(profiles, dict) and profiles, "profiles must be a non-empty object")

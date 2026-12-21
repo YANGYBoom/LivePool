@@ -3,7 +3,7 @@ function Get-RecorderBackgroundSnapshot {
     param(
         [AllowEmptyString()][string] $Services,
         [AllowEmptyString()][string] $Power,
-        [string] $Package = 'com.mystyle.purelive'
+        [string] $Package = 'com.livepool.live_pool'
     )
     $records = [regex]::Matches($Services, '(?ms)^\s*\* ServiceRecord\{(?<header>[^\r\n]*)\}\s*\r?\n(?<body>.*?)(?=^\s*\* ServiceRecord\{|\z)')
     $recorder = @($records | Where-Object { $_.Groups['header'].Value.Contains($Package) -and $_.Groups['header'].Value.Contains('RecorderForegroundService') })

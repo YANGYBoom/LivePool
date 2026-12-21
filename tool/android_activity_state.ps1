@@ -9,7 +9,7 @@ function Test-AndroidPidAbsent {
 function Test-AndroidForegroundAvailable {
     param(
         [Parameter(Mandatory = $true)][AllowEmptyString()][string] $Foreground,
-        [string] $Package = 'com.mystyle.purelive'
+        [string] $Package = 'com.livepool.live_pool'
     )
 
     # An unknown foreground is not evidence that taking over the screen is okay.
@@ -22,7 +22,7 @@ function Test-AndroidForegroundAvailable {
 function Test-AndroidTargetPictureInPicture {
     param(
         [Parameter(Mandatory = $true)][AllowEmptyString()][string] $ActivityDump,
-        [string] $Package = 'com.mystyle.purelive'
+        [string] $Package = 'com.livepool.live_pool'
     )
 
     # Scope the reported state to one ActivityRecord, not the whole device.

@@ -2,7 +2,7 @@
 param(
     [Parameter(Mandatory = $true)][string] $Serial,
     [string] $EvidenceDirectory,
-    [string] $Package = 'com.mystyle.purelive',
+    [string] $Package = 'com.livepool.live_pool',
     [string] $ExpectedModel = '25102RKBEC',
     [string] $ExpectedDevice = 'myron',
     [string] $ExpectedApkSha256 = '',
@@ -370,7 +370,7 @@ function Invoke-AudioPlaybackProbe {
         $logText,
         '(?im)(?:CCodec.*c2\..*decoder|MediaCodec.*setState:\s*STARTED)'
     )).Count
-    $fatalOrAnrCount = ([regex]::Matches($logText, '(?im)FATAL EXCEPTION|ANR in com\.mystyle\.livepool')).Count
+    $fatalOrAnrCount = ([regex]::Matches($logText, '(?im)FATAL EXCEPTION|ANR in com\.livepool\.live_pool')).Count
 
     [ordered]@{
         pid = [int] $appProcessId

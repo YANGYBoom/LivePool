@@ -149,12 +149,12 @@ foreach ($edgeAddress in @('36.27.211.128', '150.139.143.33', '183.60.143.13')) 
 }
 
 $packageFiles = Invoke-ShellProbe -Command (
-    'run-as com.mystyle.purelive sh -c ''find . -maxdepth 4 -type f 2>/dev/null | ' +
+    'run-as com.livepool.live_pool sh -c ''find . -maxdepth 4 -type f 2>/dev/null | ' +
     'grep -E "app_settings|hive|proxy" | sort'' 2>&1 || true'
 )
 $result.livePoolSettingFiles = $packageFiles.Output
 $settingStrings = Invoke-ShellProbe -Command (
-    'run-as com.mystyle.purelive sh -c ''for f in ' +
+    'run-as com.livepool.live_pool sh -c ''for f in ' +
     './app_flutter/PURE_LIVE/HIVE_DB/app_settings.hive ./app_flutter/livepool/app_settings.hive; do ' +
     'if [ -f "$f" ]; then echo "---$f---"; strings "$f" | ' +
     'grep -i -E "proxy|127\\.0\\.0\\.1|localhost|7897|1080" -A 3 -B 3 || true; fi; done'' 2>&1 || true'

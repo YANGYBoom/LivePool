@@ -4,13 +4,13 @@
       "name": "default",
       "type": "HarmonyOS",
       "material": {
-        "certpath": "/Users/2y/.ohos/config/default_ohos_Qn1dATiBf8QieWR3xQ3gT0pWqzszqoE2INlsiEYG5Kg=.cer",
+        "certpath": "/Users/2y/.ohos/config/default_ohos_Deg2eqc0e8ByCyoixFpBzogOYs6O1iFkNc9wYP1Ts_8=.cer",
         "keyAlias": "debugKey",
-        "keyPassword": "0000001B63508C52BB73E9592DC8A6FBD4C2C0BF5FEF92E28B52BAA357E81DF35757697F1B6AAF38A5213A",
-        "profile": "/Users/2y/.ohos/config/default_ohos_Qn1dATiBf8QieWR3xQ3gT0pWqzszqoE2INlsiEYG5Kg=.p7b",
+        "keyPassword": "0000001BE170C51B472E61E92F07CFF4C05FEE9CFDA0232EC105AAC3B87E4DB939D525FE1D915E4B507D2F",
+        "profile": "/Users/2y/.ohos/config/default_ohos_Deg2eqc0e8ByCyoixFpBzogOYs6O1iFkNc9wYP1Ts_8=.p7b",
         "signAlg": "SHA256withECDSA",
-        "storeFile": "/Users/2y/.ohos/config/default_ohos_Qn1dATiBf8QieWR3xQ3gT0pWqzszqoE2INlsiEYG5Kg=.p12",
-        "storePassword": "0000001B45BC87984C2D6FA8C3FDABA4A2209E12AE07F0BC301F91A104859534DBDD142BF0DDCB27A7969D"
+        "storeFile": "/Users/2y/.ohos/config/default_ohos_Deg2eqc0e8ByCyoixFpBzogOYs6O1iFkNc9wYP1Ts_8=.p12",
+        "storePassword": "0000001B5F79C09733B52C2CB7E8901AB10EEF15CEFE2DECD873308C522AF89F7FA2DF0077BD5E12B60CB6"
       }
     }
   ]

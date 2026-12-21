@@ -10,7 +10,7 @@ param(
     [ValidateSet('Debug', 'Release')]
     [string] $BuildMode,
     [string] $EvidenceDirectory,
-    [string] $Package = 'com.mystyle.purelive',
+    [string] $Package = 'com.livepool.live_pool',
     [string] $ExpectedModel = '25102RKBEC',
     [string] $ExpectedDevice = 'myron',
     [string] $ExpectedPlatform = 'bilibili',
@@ -594,7 +594,7 @@ finally:
     Assert-TargetForeground
     $result.multipleShare.probeOutput = (Invoke-Adb @(
         'shell', 'am', 'broadcast', '--receiver-foreground',
-        '-a', 'com.mystyle.purelive.debug.SEND_MULTIPLE_PROBE',
+        '-a', 'com.livepool.live_pool.debug.SEND_MULTIPLE_PROBE',
         '-n', "$Package/.ShareIntentProbeReceiver",
         '--esa', 'paths', "$deviceMultiplePlaylist,$deviceMultipleEpg"
     )) -join "`n"
@@ -679,7 +679,7 @@ finally:
     Assert-TargetForeground
     $result.providerEdgeShare.probeOutput = (Invoke-Adb @(
         'shell', 'am', 'broadcast', '--receiver-foreground',
-        '-a', 'com.mystyle.purelive.debug.PROVIDER_EDGE_PROBE',
+        '-a', 'com.livepool.live_pool.debug.PROVIDER_EDGE_PROBE',
         '-n', "$Package/.ShareIntentProbeReceiver",
         '--esa', 'paths', "$deviceProviderFallback,$deviceProviderLong"
     )) -join "`n"
@@ -766,7 +766,7 @@ finally:
     }
 
     $combinedLog = $processLogs -join "`n"
-    $fatalPattern = '(?im)FATAL EXCEPTION|ANR in com\.mystyle\.livepool|EXCEPTION CAUGHT BY (?:RENDERING|WIDGETS) LIBRARY|Shared media intake failed|Shared IPTV Import Process Crash|IPTV Import Error:'
+    $fatalPattern = '(?im)FATAL EXCEPTION|ANR in com\.livepool\.live_pool|EXCEPTION CAUGHT BY (?:RENDERING|WIDGETS) LIBRARY|Shared media intake failed|Shared IPTV Import Process Crash|IPTV Import Error:'
     if ($combinedLog -match $fatalPattern) { throw "Fatal or intake failure evidence was found in the app process log: $($Matches[0])" }
     $result.checks.noFatalOrAnr = $true
 } catch {

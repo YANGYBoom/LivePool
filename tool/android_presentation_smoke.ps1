@@ -3,7 +3,7 @@ param(
     [string] $ApkPath,
     [string] $Serial,
     [string] $EvidenceDirectory,
-    [string] $Package = 'com.mystyle.purelive',
+    [string] $Package = 'com.livepool.live_pool',
     [string] $Activity = '.MainActivity',
     [ValidateSet('Portrait', 'Standard')]
     [string] $Mode = 'Portrait'
@@ -366,7 +366,7 @@ try {
     $logcat = (Invoke-Adb -AdbArguments @('shell', 'logcat', '-d', '-v', 'threadtime')) -join "`n"
     $logcat | Out-File -LiteralPath (Join-Path $evidence 'logcat.txt') -Encoding utf8
     $fatalLines = @($logcat -split "`r?`n" | Where-Object {
-        $_ -match 'FATAL EXCEPTION|AndroidRuntime: Process: com\.mystyle\.livepool|SIGABRT|Fatal signal'
+        $_ -match 'FATAL EXCEPTION|AndroidRuntime: Process: com\.livepool\.live_pool|SIGABRT|Fatal signal'
     })
     $result.checks.noFatal = $fatalLines.Count -eq 0
     $modeAssertions = if ($Mode -eq 'Portrait') {

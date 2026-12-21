@@ -4,7 +4,7 @@ param(
     [string] $ApkPath,
     [string] $Serial,
     [string] $EvidenceDirectory,
-    [string] $Package = 'com.mystyle.purelive'
+    [string] $Package = 'com.livepool.live_pool'
 )
 
 Set-StrictMode -Version Latest

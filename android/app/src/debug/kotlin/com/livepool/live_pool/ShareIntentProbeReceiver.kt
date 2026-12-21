@@ -1,4 +1,4 @@
-package com.mystyle.purelive
+package com.livepool.live_pool
 
 import android.app.Activity
 import android.content.BroadcastReceiver
@@ -12,9 +12,9 @@ import java.io.File
 class ShareIntentProbeReceiver : BroadcastReceiver() {
     companion object {
         private const val ACTION_SEND_MULTIPLE_PROBE =
-            "com.mystyle.purelive.debug.SEND_MULTIPLE_PROBE"
+            "com.livepool.live_pool.debug.SEND_MULTIPLE_PROBE"
         private const val ACTION_PROVIDER_EDGE_PROBE =
-            "com.mystyle.purelive.debug.PROVIDER_EDGE_PROBE"
+            "com.livepool.live_pool.debug.PROVIDER_EDGE_PROBE"
         private const val EXTRA_PATHS = "paths"
         private const val MAX_ATTACHMENTS = 8
     }

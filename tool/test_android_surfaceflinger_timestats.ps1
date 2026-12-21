@@ -4,7 +4,7 @@ $ErrorActionPreference = 'Stop'
 $fixture = @'
 statsStart = 1
 statsEnd = 2
-layerName = old SurfaceView[com.mystyle.purelive/MainActivity](BLAST)#1
+layerName = old SurfaceView[com.livepool.live_pool/MainActivity](BLAST)#1
 packageName =
 totalFrames = 2
 droppedFrames = 1
@@ -15,7 +15,7 @@ present2present histogram is as below:
 
 displayRefreshRate = 120 fps
 renderRate = 120 fps
-layerName = current SurfaceView[com.mystyle.purelive/com.mystyle.purelive.MainActivity](BLAST)#2
+layerName = current SurfaceView[com.livepool.live_pool/com.livepool.live_pool.MainActivity](BLAST)#2
 packageName =
 totalFrames = 100
 droppedFrames = 0
@@ -45,7 +45,7 @@ present2present histogram is as below:
 8ms=300
 '@ -split "`n"
 
-$parsed = ConvertFrom-AndroidSurfaceFlingerTimeStats -Lines $fixture -Package 'com.mystyle.purelive'
+$parsed = ConvertFrom-AndroidSurfaceFlingerTimeStats -Lines $fixture -Package 'com.livepool.live_pool'
 if ($parsed.layerName -notmatch '#2$') { throw 'The largest current app BLAST layer was not selected.' }
 if ($parsed.totalFrames -ne 100 -or $parsed.histogramIntervals -ne 100) { throw 'Frame totals were not parsed.' }
 if ($parsed.droppedFrames -ne 0 -or $parsed.lateAcquireFrames -ne 1 -or $parsed.badDesiredPresentFrames -ne 2) {
@@ -71,7 +71,7 @@ if ($sched.runtimeMs -ne 5 -or $sched.runQueueDelayMs -ne 7 -or $sched.slices -n
 
 $missingFailed = $false
 try {
-    ConvertFrom-AndroidSurfaceFlingerTimeStats -Lines @('layerName = VRI-StatusBar#1', 'totalFrames = 1') -Package 'com.mystyle.purelive' | Out-Null
+    ConvertFrom-AndroidSurfaceFlingerTimeStats -Lines @('layerName = VRI-StatusBar#1', 'totalFrames = 1') -Package 'com.livepool.live_pool' | Out-Null
 } catch {
     $missingFailed = $_.Exception.Message -match 'no BLAST layer'
 }
@@ -80,11 +80,11 @@ if (-not $missingFailed) { throw 'Missing target layers must stop the parser.' }
 $emptyFailed = $false
 try {
     ConvertFrom-AndroidSurfaceFlingerTimeStats -Lines @(
-        'layerName = SurfaceView[com.mystyle.purelive/Main](BLAST)#1',
+        'layerName = SurfaceView[com.livepool.live_pool/Main](BLAST)#1',
         'totalFrames = 1',
         'present2present histogram is as below:',
         '8ms=0'
-    ) -Package 'com.mystyle.purelive' | Out-Null
+    ) -Package 'com.livepool.live_pool' | Out-Null
 } catch {
     $emptyFailed = $_.Exception.Message -match 'empty present2present histogram'
 }

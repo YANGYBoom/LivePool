@@ -1,4 +1,4 @@
-package com.mystyle.purelive
+package com.livepool.live_pool
 
 import android.content.ContentProvider
 import android.content.ContentValues

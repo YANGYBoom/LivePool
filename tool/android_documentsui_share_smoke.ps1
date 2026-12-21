@@ -10,7 +10,7 @@ param(
     [ValidateSet('Release')]
     [string] $BuildMode,
     [string] $EvidenceDirectory,
-    [string] $Package = 'com.mystyle.purelive',
+    [string] $Package = 'com.livepool.live_pool',
     [string] $AppLabel = '纯粹直播',
     [string] $ExpectedModel = '25102RKBEC',
     [string] $ExpectedDevice = 'myron',
@@ -521,7 +521,7 @@ try {
     if ($processLog.text) {
         [IO.File]::WriteAllText((Join-Path $evidence 'livepool-process.log'), $processLog.text, [Text.UTF8Encoding]::new($false))
     }
-    $fatalPattern = '(?im)FATAL EXCEPTION|ANR in com\.mystyle\.livepool|EXCEPTION CAUGHT BY (?:RENDERING|WIDGETS) LIBRARY|Shared media intake failed|Shared IPTV Import Process Crash|IPTV Import Error:'
+    $fatalPattern = '(?im)FATAL EXCEPTION|ANR in com\.livepool\.live_pool|EXCEPTION CAUGHT BY (?:RENDERING|WIDGETS) LIBRARY|Shared media intake failed|Shared IPTV Import Process Crash|IPTV Import Error:'
     if ($processLog.text -match $fatalPattern) { throw "Fatal or intake failure evidence was found in the app process log: $($Matches[0])" }
     $result.checks.noFatalOrAnr = $true
 

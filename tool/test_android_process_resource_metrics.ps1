@@ -56,11 +56,11 @@ $snapshot = ConvertFrom-AndroidProcessResourceText `
     -ThreadLines @('', '100 livepool', '101 1.ui', '102 mpv/vo', '103 CCodecLooper') `
     -SurfaceLayerLines @(
         '',
-        'com.mystyle.purelive/com.mystyle.purelive.MainActivity#12',
-        'SurfaceView[com.mystyle.purelive] BLAST#13',
+        'com.livepool.live_pool/com.livepool.live_pool.MainActivity#12',
+        'SurfaceView[com.livepool.live_pool] BLAST#13',
         'other.package BLAST#14'
     ) `
-    -Package 'com.mystyle.purelive' -Cycle 10 -Phase 'fixture'
+    -Package 'com.livepool.live_pool' -Cycle 10 -Phase 'fixture'
 
 Assert-Equal $snapshot.cycle 10 'cycle'
 Assert-Equal $snapshot.vmRssKb 654321 'VmRSS'

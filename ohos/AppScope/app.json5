@@ -1,10 +1,10 @@
 {
   "app": {
-    // 包名不能改：鸿蒙应用沙箱路径是 /data/app/el2/100/base/<bundleName>/，
-    // 改包名等于换应用，老用户的关注列表、设置和录制文件会全部读不到。
-    // 同时华为云端签发的调试证书（~/.ohos/config/*.p7b）里写死了这个 bundleName，
-    // 本地无法改签。品牌名体现在 label / 图标 / 启动层，不体现在包名。
-    "bundleName": "com.purelive.pure_live",
+    // 包名已从 com.purelive.pure_live 改为 com.livepool.live_pool。
+    // 注意：改包名等于换应用，鸿蒙沙箱路径 /data/app/el2/100/base/<bundleName>/
+    // 随之改变，旧版的数据不会自动迁移；同时需用华为开发者账号重新生成与新包名
+    // 匹配的调试/发布证书与 profile，旧的 ~/.ohos/config/*.p7b 无法复用。
+    "bundleName": "com.livepool.live_pool",
     "vendor": "livepool",
     "versionCode": 1,
     "versionName": "1.0.0",

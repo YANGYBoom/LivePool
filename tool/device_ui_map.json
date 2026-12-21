@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "package": "com.mystyle.purelive",
+  "package": "com.livepool.live_pool",
   "defaultProfile": "k90pro_portrait_1200x2608",
   "profiles": {
     "pjz110_portrait_1440x3168": {
@@ -954,7 +954,7 @@
           "orientation": "portrait",
           "width": 1440,
           "height": 3168,
-          "topPackage": "com.mystyle.purelive",
+          "topPackage": "com.livepool.live_pool",
           "nodes": [
             {
               "text": "",
@@ -1141,7 +1141,7 @@
           "orientation": "portrait",
           "width": 1440,
           "height": 3168,
-          "topPackage": "com.mystyle.purelive",
+          "topPackage": "com.livepool.live_pool",
           "nodes": [
             {
               "text": "",
@@ -1350,7 +1350,7 @@
           "orientation": "portrait",
           "width": 1440,
           "height": 3168,
-          "topPackage": "com.mystyle.purelive",
+          "topPackage": "com.livepool.live_pool",
           "nodes": [
             {
               "text": "",
@@ -1537,7 +1537,7 @@
           "orientation": "portrait",
           "width": 1440,
           "height": 3168,
-          "topPackage": "com.mystyle.purelive",
+          "topPackage": "com.livepool.live_pool",
           "nodes": [
             {
               "text": "",
@@ -1966,7 +1966,7 @@
           "orientation": "portrait",
           "width": 1440,
           "height": 3168,
-          "topPackage": "com.mystyle.purelive",
+          "topPackage": "com.livepool.live_pool",
           "nodes": [
             {
               "text": "",
@@ -2065,7 +2065,7 @@
           "orientation": "portrait",
           "width": 1440,
           "height": 3168,
-          "topPackage": "com.mystyle.purelive",
+          "topPackage": "com.livepool.live_pool",
           "nodes": [
             {
               "text": "",
@@ -3691,7 +3691,7 @@
           "orientation": "portrait",
           "width": 1200,
           "height": 2608,
-          "topPackage": "com.mystyle.purelive",
+          "topPackage": "com.livepool.live_pool",
           "nodes": [
             {
               "text": "",

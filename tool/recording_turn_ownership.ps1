@@ -1,7 +1,7 @@
 ﻿# Read-only ownership gates shared by the recording smoke and proxy wrapper.
 function Test-RecordingRuntimeIdle {
     param([AllowEmptyString()][string] $ServiceDump, [switch] $AllowPlaybackServices,
-        [string] $Package = 'com.mystyle.purelive')
+        [string] $Package = 'com.livepool.live_pool')
     if ($ServiceDump -notmatch '(?m)^\s*ACTIVITY MANAGER SERVICES\b') { return $false }
     if ($ServiceDump -match 'RecorderForegroundService') { return $false }
     $records = [regex]::Matches($ServiceDump, '(?m)^\s*\* ServiceRecord\{[^\r\n]+\}')
@@ -17,7 +17,7 @@ function Test-RecordingRuntimeIdle {
 
 function Assert-AndroidRecordingRuntimeIdle {
     param([Parameter(Mandatory)] $Adb, [string] $Serial,
-        [string] $Package = 'com.mystyle.purelive')
+        [string] $Package = 'com.livepool.live_pool')
     if ([string]::IsNullOrWhiteSpace($Serial)) { throw 'An explicit ADB serial is required.' }
     $model = & $Adb -s $Serial shell getprop ro.product.model 2>&1
     if ($LASTEXITCODE -ne 0) { throw 'Device identity observation failed.' }
@@ -50,7 +50,7 @@ function Assert-RecordingStartAvailable {
 
 function Stop-OwnedRecordingTurnProcess {
     param([bool] $StartOwned, [bool] $MonitorRemoved, [Parameter(Mandatory)][scriptblock] $Invoke,
-        [string] $Package = 'com.mystyle.purelive')
+        [string] $Package = 'com.livepool.live_pool')
     # Neither a failed preflight nor an unfinished/other recording grants a stop.
     if (-not $StartOwned) { return 'preserved-unowned' }
     if (-not $MonitorRemoved) { return 'preserved-monitor-cleanup-pending' }

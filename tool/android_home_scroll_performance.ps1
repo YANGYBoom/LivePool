@@ -2,7 +2,7 @@
 param(
     [Parameter(Mandatory = $true)][string] $Serial,
     [string] $EvidenceDirectory,
-    [string] $Package = 'com.mystyle.purelive',
+    [string] $Package = 'com.livepool.live_pool',
     [string] $Activity = '.MainActivity',
     [string] $ExpectedModel = '25102RKBEC',
     [string] $ExpectedDevice = 'myron',
@@ -278,7 +278,7 @@ try {
     $logcat = Invoke-TargetAdb @('logcat', '-d', '-v', 'threadtime', "--pid=$appPid", '-t', '3000')
     Save-Text 'logcat-tail.txt' $logcat
     $logText = $logcat -join "`n"
-    $result.checks.noFatalOrAnr = $logText -notmatch 'FATAL EXCEPTION|ANR in com\.mystyle\.livepool'
+    $result.checks.noFatalOrAnr = $logText -notmatch 'FATAL EXCEPTION|ANR in com\.livepool\.live_pool'
     $result.passed = -not (@($result.checks.GetEnumerator() | Where-Object { -not [bool] $_.Value }).Count)
     if (-not $result.passed) {
         $failed = @($result.checks.GetEnumerator() | Where-Object { -not [bool] $_.Value } | ForEach-Object Key)
