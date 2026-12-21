@@ -2,6 +2,8 @@
 
 > 基于 [liuchuancong/pure_live](https://github.com/liuchuancong/pure_live) 的鸿蒙原生移植版本，遵循上游的 **AGPL-3.0** 协议开源。
 
+> 产品介绍、功能亮点、界面预览与快速开始见 [README.md](README.md)；本文档聚焦鸿蒙端的环境、构建与技术细节。
+
 这是一个社区移植分支，把上游 Flutter 直播聚合播放器跑通在 **HarmonyOS NEXT（Ohos）** 平台上。上游支持 Android / TV / Windows / Linux / macOS / iOS，本分支额外增加鸿蒙端，并针对鸿蒙的媒体与系统能力做了适配。
 
 ## 与原版的关系
@@ -61,17 +63,18 @@ bash tool/build_hap.sh          # 构建 debug HAP
 
 ```bash
 hdc install -r build/ohos/hap/entry-default-signed.hap
-hdc shell aa start -b com.purelive.pure_live -a EntryAbility
+hdc shell aa start -b com.livepool.live_pool -a EntryAbility
 ```
 
 完整的打包、导出、签名与安装说明见 [docs/HARMONYOS_HAP_BUILD_EXPORT.md](docs/HARMONYOS_HAP_BUILD_EXPORT.md)。
 
 ## 已验证范围
 
-- Flutter-OH 工程编译通过，HAP 签名并安装到真机
-- 应用启动、首页、直播间列表正常
+- Flutter-OH 工程编译通过，release / debug HAP 在真机 nova 14 Pro（HarmonyOS 7.0.0.111 / API 26）与 HarmonyOS 模拟器安装、冷启动正常
+- 首页热门列表、分区网格、关注列表、设置页签切换正常，HDS 沉浸式悬浮底栏全程在位
 - B 站 HTTP-FLV 直播流可播放，外接纹理正常出画，弹幕叠加正常
 - 鸿蒙 AVPlayer 后端完成 `prepared → playing` 状态链路
+- 浅色 / 深色主题切换、主题定制与「我的」页面显示正常
 
 ## 已知限制
 
