@@ -57,6 +57,26 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
   final Duration statusCallTimeout;
 
   final Map<String, _PlaybackCacheEntry> _playbackCache = <String, _PlaybackCacheEntry>{};
+
+  /// 插件搜索补全过的房间资料与失败记录。聚合插件的一次搜索会并发查询
+  /// 多个子平台，可能很慢；补全结果在会话内缓存，失败记录短暂退避，
+  /// 避免每次刷新关注列表都重复等待同一次搜索。
+  final Map<String, ({PluginRoomDto dto, DateTime at})> _recoveredMetadataCache =
+      <String, ({PluginRoomDto dto, DateTime at})>{};
+  final Map<String, DateTime> _recoveryMissCache = <String, DateTime>{};
+  static const Duration _metadataRecoveryTtl = Duration(minutes: 30);
+  static const Duration _metadataRecoveryMissTtl = Duration(minutes: 5);
+
+  /// 最近一次见过的真实房间资料（标题/昵称/封面/头像），按 roomId 存在本地。
+  /// 插件在未开播时经常只回占位资料，甚至详情接口直接报错；关注记录一旦已经
+  /// 退化成占位值，就靠这里之前见过的真实资料兜底。列表、搜索、播放页和
+  /// 关注刷新拿到的真实资料都会顺手写入。
+  final Map<String, Map<String, String>> _roomMetadataCache = <String, Map<String, String>>{};
+  bool _roomMetadataCacheLoaded = false;
+  bool _roomMetadataPersistScheduled = false;
+
+  String get _roomMetadataPrefKey => 'angelRoomMeta_$id';
+
   List<LiveArea>? _categoryAreas;
 
   /// 首次目录装配后是否已经做过一次静默复查（每个进程一次）。
@@ -348,9 +368,10 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
 
   @override
   Future<LiveRoom> getRoomDetail(LiveRoom liveroom) async {
-    final PluginRoomDto detail = await _call<PluginRoomDto>('getRoomDetail', <String, Object?>{
+    PluginRoomDto detail = await _call<PluginRoomDto>('getRoomDetail', <String, Object?>{
       'roomId': liveroom.roomId ?? '',
     }, PluginRoomDto.fromJson);
+    detail = await _recoverMetadata(liveroom, detail, timeout: statusCallTimeout);
     // 播放头必须挂在房间上：插件的每条线路都可能要求独立的 UA / Referer，
     // 而纯播放层只从 LiveRoom.httpHeaders 取。这里走缓存（TTL 见
     // playbackCacheTtl）：进房时缓存本来就是空的，仍然会真实解析一次；
@@ -399,7 +420,8 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
           // 拿到了，详情失败只影响封面，绝不再让房间掉进 unknown。
           // 「标题和昵称都等于平台名」是插件查不到资料时的占位回包，不能
           // 当成已经拿到新资料而跳过详情补全。
-          final bool hasMetadata = !_isSyntheticMetadata(dto) &&
+          final bool hasMetadata =
+              !_isSyntheticMetadata(dto) &&
               dto.roomTitle.trim().isNotEmpty &&
               dto.userName.trim().isNotEmpty &&
               dto.roomCover.trim().isNotEmpty;
@@ -431,6 +453,10 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
               }
             }
           }
+          final Duration recoveryBudget = statusCallTimeout - watch.elapsed;
+          if (recoveryBudget > Duration.zero) {
+            dto = await _recoverMetadata(liveroom, dto, timeout: recoveryBudget);
+          }
           return _merge(liveroom, dto, null);
         }
       } on Object catch (error) {
@@ -440,16 +466,15 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
         // 状态查询已经耗尽预算时，再发一次更慢的详情请求只会被上层超时掐掉。
         // 上限取「状态超时」与「固定预算」里更小的那个，测试把状态超时调短时
         // 也能立刻看出不会再走完整详情。
-        final Duration budget = statusCallTimeout < _statusFallbackBudget
-            ? statusCallTimeout
-            : _statusFallbackBudget;
+        final Duration budget = statusCallTimeout < _statusFallbackBudget ? statusCallTimeout : _statusFallbackBudget;
         if (watch.elapsed >= budget) rethrow;
       }
     }
     // 老插件没实现 getLiveState，或状态接口临时抽风时回退到完整详情。
-    final PluginRoomDto detail = await _call<PluginRoomDto>('getRoomDetail', <String, Object?>{
+    PluginRoomDto detail = await _call<PluginRoomDto>('getRoomDetail', <String, Object?>{
       'roomId': roomId,
     }, PluginRoomDto.fromJson);
+    detail = await _recoverMetadata(liveroom, detail, timeout: statusCallTimeout);
     return _merge(liveroom, detail, null);
   }
 
@@ -553,13 +578,42 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
 
   LiveRoom _toRoom(PluginRoomDto dto) {
     _rememberUserId(dto);
+    final String roomId = dto.roomId.trim();
+    final bool synthetic = _isSyntheticMetadata(dto);
+    final Map<String, String> cached = _cachedMetadataFor(roomId);
+    String title = dto.roomTitle.trim();
+    String nick = dto.userName.trim();
+    String cover = dto.roomCover.trim();
+    String avatar = dto.userHeadImg.trim();
+    if (!synthetic) {
+      if (!_isUsableTitle(title, roomId) && _isUsableTitle(cached['title'] ?? '', roomId)) {
+        title = cached['title']!.trim();
+      }
+      if (!_isUsableNick(nick, roomId) && _isUsableNick(cached['nick'] ?? '', roomId)) {
+        nick = cached['nick']!.trim();
+      }
+    }
+    if (!_isUsableNick(nick, roomId) && _isUsableTitle(title, roomId)) {
+      // 不少插件只把主播名放在标题里，userName 留空；列表卡片不至于只剩一行空主播名。
+      nick = title;
+    }
+    if (!_isUsableTitle(title, roomId) && _isUsableNick(nick, roomId)) {
+      title = nick;
+    }
+    if (cover.isEmpty && avatar.isNotEmpty) {
+      cover = avatar;
+    }
+    if (avatar.isEmpty && cover.isNotEmpty) {
+      avatar = cover;
+    }
+    _rememberMetadata(roomId: roomId, title: title, nick: nick, cover: cover, avatar: avatar);
     return LiveRoom(
       roomId: dto.roomId,
       userId: dto.userId,
-      title: dto.roomTitle,
-      nick: dto.userName,
-      cover: dto.roomCover,
-      avatar: dto.userHeadImg,
+      title: title,
+      nick: nick,
+      cover: cover,
+      avatar: avatar,
       watching: dto.liveWatchedCount ?? '0',
       platform: id,
       danmakuData: dto.roomId,
@@ -569,8 +623,147 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
     );
   }
 
-  /// 关注记录里没有封面/标题/主播名，或标题和昵称都等于平台名（插件找不到
-  /// 资料时留下的占位值）时，值得再拉一次完整详情把元数据补回来。
+  /// 标题/昵称占位值（平台名、房间编号、播放地址片段）都不算可用资料。
+  bool _isUsableTitle(String? value, String roomId) {
+    final String text = (value ?? '').trim();
+    if (text.isEmpty) {
+      return false;
+    }
+    final String platformName = name.trim();
+    if (platformName.isNotEmpty && text == platformName) {
+      return false;
+    }
+    return !_looksLikeRoomIdentifier(text, roomId);
+  }
+
+  bool _isUsableNick(String? value, String roomId) => _isUsableTitle(value, roomId);
+
+  Map<String, Map<String, String>> _metadataCache() {
+    if (_roomMetadataCacheLoaded) {
+      return _roomMetadataCache;
+    }
+    _roomMetadataCacheLoaded = true;
+    try {
+      final String? raw = HivePrefUtil.getString(_roomMetadataPrefKey);
+      if (raw != null && raw.isNotEmpty) {
+        final Object? decoded = jsonDecode(raw);
+        if (decoded is Map) {
+          decoded.forEach((Object? key, Object? value) {
+            if (key == null || value is! Map) return;
+            final Map<String, String> fields = <String, String>{};
+            value.forEach((Object? field, Object? fieldValue) {
+              if (field is String && fieldValue is String && fieldValue.trim().isNotEmpty) {
+                fields[field] = fieldValue;
+              }
+            });
+            if (fields.isNotEmpty) {
+              _roomMetadataCache[key.toString()] = fields;
+            }
+          });
+        }
+      }
+    } on Object {
+      // 本地缓存损坏时按空缓存处理，不影响插件功能。
+    }
+    return _roomMetadataCache;
+  }
+
+  Map<String, String> _cachedMetadataFor(String roomId) {
+    final String key = roomId.trim();
+    if (key.isEmpty) {
+      return const <String, String>{};
+    }
+    return _metadataCache()[key] ?? const <String, String>{};
+  }
+
+  void _rememberMetadata({required String roomId, String? title, String? nick, String? cover, String? avatar}) {
+    final String key = roomId.trim();
+    if (key.isEmpty) {
+      return;
+    }
+    final String cleanTitle = (title ?? '').trim();
+    final String cleanNick = (nick ?? '').trim();
+    final String cleanCover = (cover ?? '').trim();
+    final String cleanAvatar = (avatar ?? '').trim();
+    final bool titleUsable = _isUsableTitle(cleanTitle, key);
+    final bool nickUsable = _isUsableNick(cleanNick, key);
+    final bool identityUsable = titleUsable || nickUsable;
+    if (!identityUsable) {
+      return;
+    }
+    final Map<String, Map<String, String>> cache = _metadataCache();
+    final Map<String, String> next = Map<String, String>.from(cache[key] ?? const <String, String>{});
+    bool changed = false;
+    void put(String field, String value, bool usable) {
+      if (!usable || value.isEmpty || next[field] == value) {
+        return;
+      }
+      next[field] = value;
+      changed = true;
+    }
+
+    put('title', cleanTitle, titleUsable);
+    put('nick', cleanNick, nickUsable);
+    put('cover', cleanCover, identityUsable && cleanCover.isNotEmpty);
+    put('avatar', cleanAvatar, identityUsable && cleanAvatar.isNotEmpty);
+    if (!changed) {
+      return;
+    }
+    cache[key] = next;
+    _scheduleMetadataPersist();
+  }
+
+  void _scheduleMetadataPersist() {
+    if (_roomMetadataPersistScheduled) {
+      return;
+    }
+    _roomMetadataPersistScheduled = true;
+    scheduleMicrotask(() {
+      _roomMetadataPersistScheduled = false;
+      unawaited(_persistMetadataCache());
+    });
+  }
+
+  Future<void> _persistMetadataCache() async {
+    try {
+      await HivePrefUtil.setString(_roomMetadataPrefKey, jsonEncode(_roomMetadataCache));
+    } on Object {
+      // 缓存写入失败只影响下次启动的兜底，不打断当前页面。
+    }
+  }
+
+  /// 有些插件的 `getRoomDetail` 是占位实现：把 `roomId` 里的内部编号或
+  /// 播放地址直接塞进 `userName`，标题写成平台名，封面留空。把这类字段
+  /// 当成主播名保存下来，关注列表和播放页就会一直显示一串编号/地址。
+  bool _looksLikeRoomIdentifier(String value, String roomId) {
+    final String candidate = value.trim().toLowerCase();
+    final String id = roomId.trim().toLowerCase();
+    if (candidate.isEmpty || id.isEmpty) {
+      return false;
+    }
+    if (candidate == id) {
+      return true;
+    }
+    if (candidate.contains('://') || candidate.contains('@@')) {
+      return true;
+    }
+    final int at = id.indexOf('@');
+    if (at >= 0 && at + 1 < id.length) {
+      final String composite = id.substring(at + 1);
+      if (candidate == composite) {
+        return true;
+      }
+      final String streamPart = composite.split('@@').first;
+      if (streamPart.isNotEmpty && candidate == streamPart) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// 关注记录里没有封面/标题/主播名、主播名其实是房间编号/地址，或标题和昵称
+  /// 都等于平台名（插件找不到资料时留下的占位值）时，值得再拉一次完整详情
+  /// 把元数据补回来。
   bool _needsMetadataRefresh(LiveRoom room) {
     final String title = (room.title ?? '').trim();
     final String nick = (room.nick ?? '').trim();
@@ -579,35 +772,280 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
     return cover.isEmpty ||
         title.isEmpty ||
         nick.isEmpty ||
-        (platformName.isNotEmpty && title == platformName && nick == platformName);
+        (platformName.isNotEmpty && title == platformName) ||
+        _looksLikeRoomIdentifier(nick, room.roomId ?? '');
   }
 
   /// 插件查不到主播资料时常回一份「标题和昵称都等于平台名」的占位房间，
-  /// 封面也是插件自带的默认图。那不是平台给的新资料。
+  /// 封面也是插件自带的默认图；另一些插件则把房间号或播放地址当昵称返回。
+  /// 这些都不是平台给的真实主播资料。
   bool _isSyntheticMetadata(PluginRoomDto dto) {
     final String platformName = name.trim();
-    return platformName.isNotEmpty &&
-        dto.roomTitle.trim() == platformName &&
-        dto.userName.trim() == platformName;
+    final String title = dto.roomTitle.trim();
+    final String nick = dto.userName.trim();
+    if (platformName.isNotEmpty && title == platformName && nick == platformName) {
+      return true;
+    }
+    return _looksLikeRoomIdentifier(nick, dto.roomId);
+  }
+
+  /// 插件回包里是否带有能当作主播名展示的昵称。
+  bool _hasRecognizableMetadata(PluginRoomDto dto) {
+    return !_isSyntheticMetadata(dto) && dto.userName.trim().isNotEmpty;
+  }
+
+  /// 存量关注记录里的主播名/标题是否已经退化成占位数据。
+  bool _hasUnrecognizableMetadata(LiveRoom room) {
+    final String title = (room.title ?? '').trim();
+    final String nick = (room.nick ?? '').trim();
+    final String platformName = name.trim();
+    if (title.isEmpty || nick.isEmpty) {
+      return true;
+    }
+    if (platformName.isNotEmpty && title == platformName) {
+      return true;
+    }
+    return _looksLikeRoomIdentifier(nick, room.roomId ?? '');
+  }
+
+  List<String> _recoverySearchCandidates(LiveRoom room) {
+    final String roomId = (room.roomId ?? '').trim();
+    if (roomId.isEmpty) {
+      return const <String>[];
+    }
+    final List<String> candidates = <String>[];
+    void add(String value) {
+      final String trimmed = value.trim();
+      if (trimmed.length < 2 || trimmed.contains('://') || trimmed.contains('@@')) {
+        return;
+      }
+      if (!RegExp(r'[A-Za-z0-9_]').hasMatch(trimmed)) {
+        return;
+      }
+      if (!candidates.contains(trimmed)) {
+        candidates.add(trimmed);
+      }
+    }
+
+    final String storedNick = (room.nick ?? '').trim();
+    if (storedNick.isNotEmpty && !_looksLikeRoomIdentifier(storedNick, roomId)) {
+      add(storedNick);
+    }
+    String core = roomId;
+    final int doubleAt = core.indexOf('@@');
+    if (doubleAt >= 0) {
+      core = core.substring(0, doubleAt);
+    }
+    final bool composite = core.contains('@');
+    final List<String> parts = core
+        .split(RegExp(r'[@|#:]'))
+        .where((String part) => part.isNotEmpty)
+        .toList(growable: false);
+    for (final String part in parts.reversed) {
+      // 纯数字的裸房间号（例如单个平台的流编号）没有可搜索的主播名；
+      // 聚合插件的复合房间号（vvxq@LP...）才把各段当关键词。
+      if (!composite && RegExp(r'^\d+$').hasMatch(part)) {
+        continue;
+      }
+      add(part);
+    }
+    if (composite || !RegExp(r'^\d+$').hasMatch(core)) {
+      add(core);
+    }
+    return candidates;
+  }
+
+  bool _samePluginRoomIdentity(String left, String right) {
+    String normalize(String value) {
+      final String trimmed = value.trim();
+      final int at = trimmed.indexOf('@@');
+      return at >= 0 ? trimmed.substring(0, at) : trimmed;
+    }
+
+    final String a = normalize(left);
+    final String b = normalize(right);
+    return a.isNotEmpty && a == b;
+  }
+
+  PluginRoomDto _combineRecoveredMetadata(PluginRoomDto current, PluginRoomDto recovered) {
+    String pick(String incoming, String fallback) => incoming.trim().isNotEmpty ? incoming : fallback;
+    final String? liveState = (current.liveState ?? '').trim().isNotEmpty ? current.liveState : recovered.liveState;
+    return PluginRoomDto(
+      roomId: pick(current.roomId, recovered.roomId),
+      userId: pick(recovered.userId, current.userId),
+      userName: pick(recovered.userName, current.userName),
+      roomTitle: pick(recovered.roomTitle, current.roomTitle),
+      roomCover: pick(recovered.roomCover, current.roomCover),
+      userHeadImg: pick(recovered.userHeadImg, current.userHeadImg),
+      liveState: liveState,
+      liveWatchedCount: current.liveWatchedCount ?? recovered.liveWatchedCount,
+    );
+  }
+
+  /// 插件的详情接口没有给出可识别的主播名，而本地存量记录又是编号/地址时，
+  /// 用插件自己的搜索接口按房间号找回真实资料。只接受房间身份匹配的结果，
+  /// 避免把同关键词的其它直播间资料贴到当前房间上。
+  Future<PluginRoomDto> _recoverMetadata(LiveRoom liveroom, PluginRoomDto current, {Duration? timeout}) async {
+    if (!_hasUnrecognizableMetadata(liveroom) || _hasRecognizableMetadata(current)) {
+      return current;
+    }
+    final String roomId = (liveroom.roomId ?? '').trim();
+    // 标题可用、只是缺主播名时，_merge 会用标题补上，不需要再走慢搜索；
+    // 但昵称已经退化成编号/地址时仍要尝试找回真实主播名。
+    final bool missingNick = (liveroom.nick ?? '').trim().isEmpty;
+    final bool missingTitle = (liveroom.title ?? '').trim().isEmpty;
+    if ((missingNick && _isUsableTitle(liveroom.title, roomId)) ||
+        (missingTitle && _isUsableNick(liveroom.nick, roomId))) {
+      return current;
+    }
+    if (roomId.isNotEmpty) {
+      // 本地已经缓存过真实资料时，_merge 会直接用来回填，不需要再走慢搜索。
+      final Map<String, String> cachedMeta = _cachedMetadataFor(roomId);
+      if (_isUsableTitle(cachedMeta['title'] ?? '', roomId) || _isUsableNick(cachedMeta['nick'] ?? '', roomId)) {
+        return current;
+      }
+      final DateTime now = DateTime.now();
+      final ({PluginRoomDto dto, DateTime at})? cached = _recoveredMetadataCache[roomId];
+      if (cached != null && now.difference(cached.at) < _metadataRecoveryTtl) {
+        return _combineRecoveredMetadata(current, cached.dto);
+      }
+      final DateTime? missedAt = _recoveryMissCache[roomId];
+      if (missedAt != null && now.difference(missedAt) < _metadataRecoveryMissTtl) {
+        return current;
+      }
+    }
+    final List<String> candidates = _recoverySearchCandidates(liveroom);
+    if (candidates.isEmpty) {
+      return current;
+    }
+    for (final String keyword in candidates) {
+      final List<PluginRoomDto> results;
+      try {
+        results = await _call<List<PluginRoomDto>>(
+          'search',
+          <String, Object?>{'keyword': keyword, 'page': 1},
+          (Object? json) => _asList(json).map(PluginRoomDto.fromJson).toList(),
+          timeout: timeout,
+        );
+      } on Object catch (error) {
+        if (kDebugMode) {
+          debugPrint('Angel $id 搜索补全资料失败（$keyword）：$error');
+        }
+        // 单次搜索已经把预算耗尽，再换关键词也只是重复等待。
+        if (error is TimeoutException) {
+          break;
+        }
+        continue;
+      }
+      for (final PluginRoomDto candidate in results) {
+        if (!_samePluginRoomIdentity(candidate.roomId, liveroom.roomId ?? '')) {
+          continue;
+        }
+        if (!_hasRecognizableMetadata(candidate)) {
+          continue;
+        }
+        if (roomId.isNotEmpty) {
+          _recoveredMetadataCache[roomId] = (dto: candidate, at: DateTime.now());
+          _recoveryMissCache.remove(roomId);
+        }
+        return _combineRecoveredMetadata(current, candidate);
+      }
+    }
+    if (roomId.isNotEmpty) {
+      _recoveryMissCache[roomId] = DateTime.now();
+    }
+    return current;
   }
 
   LiveRoom _merge(LiveRoom room, PluginRoomDto dto, Map<String, String>? headers) {
     _rememberUserId(dto);
     // 占位元数据不能覆盖已存的真实标题/昵称/封面（关注页会整片变成同一个
-    // 默认封面）。
+    // 默认封面）。离线时插件的详情接口尤其容易只回平台默认值/空值，甚至
+    // 直接失败，所以还要用本地最近一次见到的真实资料兜底。
     final bool syntheticMetadata = _isSyntheticMetadata(dto);
-    String prefer(String? incoming, String? previous) {
-      if (syntheticMetadata || incoming == null || incoming.trim().isEmpty) return previous ?? '';
-      return incoming;
+    final String roomId = (dto.roomId.trim().isNotEmpty ? dto.roomId : room.roomId ?? '').trim();
+    _rememberMetadata(
+      roomId: room.roomId ?? roomId,
+      title: room.title,
+      nick: room.nick,
+      cover: room.cover,
+      avatar: room.avatar,
+    );
+    final Map<String, String> cached = _cachedMetadataFor(room.roomId ?? roomId);
+    final bool storedPlaceholder = _hasUnrecognizableMetadata(room);
+
+    String resolveText(String incoming, String previous, String? cachedValue, bool Function(String) usable) {
+      final String inc = incoming.trim();
+      if (!syntheticMetadata && usable(inc)) {
+        return inc;
+      }
+      final String prev = previous.trim();
+      if (usable(prev)) {
+        return prev;
+      }
+      final String cachedText = (cachedValue ?? '').trim();
+      if (usable(cachedText)) {
+        return cachedText;
+      }
+      if (!syntheticMetadata && inc.isNotEmpty) {
+        return inc;
+      }
+      if (prev.isNotEmpty) {
+        return prev;
+      }
+      return cachedText;
     }
+
+    String title = resolveText(
+      dto.roomTitle,
+      room.title ?? '',
+      cached['title'],
+      (String v) => _isUsableTitle(v, roomId),
+    );
+    String nick = resolveText(dto.userName, room.nick ?? '', cached['nick'], (String v) => _isUsableNick(v, roomId));
+    if (!_isUsableNick(nick, roomId) && _isUsableTitle(title, roomId)) {
+      nick = title;
+    }
+    if (!_isUsableTitle(title, roomId) && _isUsableNick(nick, roomId)) {
+      title = nick;
+    }
+
+    String resolveImage(String incoming, String previous, String? cachedValue) {
+      final String inc = incoming.trim();
+      if (!syntheticMetadata && inc.isNotEmpty) {
+        return inc;
+      }
+      final String cacheImage = (cachedValue ?? '').trim();
+      final String prev = previous.trim();
+      if (storedPlaceholder && cacheImage.isNotEmpty) {
+        return cacheImage;
+      }
+      if (prev.isNotEmpty) {
+        return prev;
+      }
+      if (cacheImage.isNotEmpty) {
+        return cacheImage;
+      }
+      return inc;
+    }
+
+    String cover = resolveImage(dto.roomCover, room.cover ?? '', cached['cover']);
+    String avatar = resolveImage(dto.userHeadImg, room.avatar ?? '', cached['avatar']);
+    if (cover.isEmpty && avatar.isNotEmpty) {
+      cover = avatar;
+    }
+    if (avatar.isEmpty && cover.isNotEmpty) {
+      avatar = cover;
+    }
+    _rememberMetadata(roomId: room.roomId ?? roomId, title: title, nick: nick, cover: cover, avatar: avatar);
 
     return room.copyWith(
       roomId: dto.roomId.isEmpty ? room.roomId : dto.roomId,
       userId: dto.userId.isEmpty ? room.userId : dto.userId,
-      title: prefer(dto.roomTitle, room.title),
-      nick: prefer(dto.userName, room.nick),
-      cover: prefer(dto.roomCover, room.cover),
-      avatar: prefer(dto.userHeadImg, room.avatar),
+      title: title,
+      nick: nick,
+      cover: cover,
+      avatar: avatar,
       watching: dto.liveWatchedCount ?? room.watching,
       platform: id,
       liveStatus: _liveStatusOf(dto.liveState),

@@ -3,6 +3,10 @@ import 'package:livepool/core/platform/platform_utils.dart';
 
 const Color defaultThemeAccent = Color(0xFF59C6F6);
 
+/// 全局标题栏：返回按钮占位与标题间距保持紧凑。
+const double kCompactAppBarLeadingWidth = 40;
+const double kCompactAppBarTitleSpacing = 0;
+
 /// One complete colour identity for the app: an accent plus the surfaces,
 /// text and border roles that go with it.
 ///
@@ -16,12 +20,7 @@ const Color defaultThemeAccent = Color(0xFF59C6F6);
 /// page rather than tinting one accent. Each preset carries both brightnesses;
 /// the pairs are designed together so contrast holds in either mode.
 class AppThemePreset {
-  const AppThemePreset({
-    required this.id,
-    required this.labelKey,
-    required this.light,
-    required this.dark,
-  });
+  const AppThemePreset({required this.id, required this.labelKey, required this.light, required this.dark});
 
   /// Stable id persisted in settings. Renaming it resets users to the default,
   /// so the key never changes once shipped.
@@ -621,8 +620,7 @@ class MyTheme {
   /// of from [primaryColor] plus the hard-coded grey-blue canvas.
   final AppThemePreset? preset;
 
-  MyTheme({this.primaryColor, this.colorScheme, this.preset})
-    : assert(colorScheme == null || primaryColor == null);
+  MyTheme({this.primaryColor, this.colorScheme, this.preset}) : assert(colorScheme == null || primaryColor == null);
 
   static const FontWeight regular = FontWeight.w400;
   static const FontWeight medium = FontWeight.w500;
@@ -697,7 +695,8 @@ class MyTheme {
     // tertiary - plus every role left unlisted above - are derived from the
     // seed, so a teal seed on a warm-sand theme would leave stray teal chips
     // and badges scattered across an otherwise warm palette.
-    final ColorScheme generatedScheme = scheme ??
+    final ColorScheme generatedScheme =
+        scheme ??
         ColorScheme.fromSeed(
           seedColor: presetColors?.primary ?? primaryColor ?? defaultThemeAccent,
           brightness: brightness,
@@ -740,7 +739,8 @@ class MyTheme {
             outlineVariant: isDark ? const Color(0xFF3A444E) : const Color(0xFFD4DEE3),
           );
 
-    final bool usesDesignAccent = !usesPreset && scheme == null && (primaryColor == null || primaryColor == defaultThemeAccent);
+    final bool usesDesignAccent =
+        !usesPreset && scheme == null && (primaryColor == null || primaryColor == defaultThemeAccent);
     if (usesDesignAccent) {
       // The bundled default theme follows the design reference's brighter
       // teal-blue accent. Custom theme colours and dynamic colour keep their
@@ -764,7 +764,9 @@ class MyTheme {
       colorScheme: tunedScheme,
       // The canvas must follow the active palette: with a preset it is the
       // preset's own surface, otherwise the historical grey-blue stays put.
-      scaffoldBackgroundColor: usesPreset ? presetColors.surface : (isDark ? const Color(0xFF10151C) : const Color(0xFFF7F9FB)),
+      scaffoldBackgroundColor: usesPreset
+          ? presetColors.surface
+          : (isDark ? const Color(0xFF10151C) : const Color(0xFFF7F9FB)),
       textTheme: textTheme,
       primaryTextTheme: textTheme,
     );
@@ -777,6 +779,9 @@ class MyTheme {
         scrolledUnderElevation: 0.0,
         surfaceTintColor: Colors.transparent,
         centerTitle: false,
+        // 返回按钮与标题之间保持紧凑：默认 56 + 16 的留白在手机上明显过宽。
+        leadingWidth: kCompactAppBarLeadingWidth,
+        titleSpacing: kCompactAppBarTitleSpacing,
         titleTextStyle: textTheme.titleLarge?.copyWith(fontWeight: bold),
       ),
       tabBarTheme: TabBarThemeData(
@@ -854,6 +859,31 @@ class MyTheme {
         contentTextStyle: textTheme.bodyMedium,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
       ),
+    );
+  }
+}
+
+/// 把紧凑标题栏间距直接注入页面树，不依赖根 ThemeData 的创建时机。
+///
+/// GetX 只在根组件初始化时读取一次 `theme:`，热重载或根主题未刷新时
+/// 仅改 `ThemeData.appBarTheme` 不会生效；这里在 Navigator 之上再包一层
+/// Theme，所有带返回按钮和标题的页面都会立即使用同一组间距。
+class CompactAppBarSpacing extends StatelessWidget {
+  const CompactAppBarSpacing({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    return Theme(
+      data: theme.copyWith(
+        appBarTheme: theme.appBarTheme.copyWith(
+          leadingWidth: kCompactAppBarLeadingWidth,
+          titleSpacing: kCompactAppBarTitleSpacing,
+        ),
+      ),
+      child: child,
     );
   }
 }

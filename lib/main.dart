@@ -216,7 +216,9 @@ class _MyAppState extends State<MyApp> with DesktopWindowMixin {
       }
 
       final brightness = Theme.of(context).brightness;
-      final scheme = brightness == Brightness.dark ? toFlutterColorScheme(darkDynamic) : toFlutterColorScheme(lightDynamic);
+      final scheme = brightness == Brightness.dark
+          ? toFlutterColorScheme(darkDynamic)
+          : toFlutterColorScheme(lightDynamic);
       final theme = MyTheme(colorScheme: scheme);
 
       Get.changeTheme(brightness == Brightness.dark ? theme.darkThemeData : theme.lightThemeData);
@@ -306,7 +308,9 @@ class _MyAppState extends State<MyApp> with DesktopWindowMixin {
                 // translucent wash of its own colour for readability. The canvas
                 // transparency stays inside the title bar: the chrome reads the
                 // real theme colours.
-                resultWidget = WallpaperCanvasTransparency(child: MaterialUiThemeBridge(child: resultWidget));
+                resultWidget = WallpaperCanvasTransparency(
+                  child: CompactAppBarSpacing(child: MaterialUiThemeBridge(child: resultWidget)),
+                );
                 if (PlatformUtils.isDesktopNotMac) {
                   resultWidget = DesktopManager.buildWithTitleBar(resultWidget);
                 }

@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:remixicon/remixicon.dart';
 import 'package:livepool/core/index.dart';
 import 'package:livepool/core/platform/external_url.dart';
+import 'package:livepool/core/platform/platform_utils.dart';
 import 'package:livepool/core/logging/app_log.dart';
 import 'package:livepool/core/platform/file_utils.dart';
 import 'package:livepool/features/backup/scan_page.dart';
@@ -34,6 +35,7 @@ class _BackupPageState extends State<BackupPage> {
     }
     return raw;
   }
+
   _BackupAction? _backupAction;
 
   Future<void> _runBackupAction(
@@ -91,83 +93,83 @@ class _BackupPageState extends State<BackupPage> {
         children: [
           context.buildGroupTitle(i18n("cloud_backup")),
           context.buildModernCard([
-
+            context.buildTile(
+              icon: Remix.cloud_line,
+              title: i18n("webdav"),
+              subtitle: i18n("backup_to_webdav"),
+              isLong: true,
+              onTap: () => Get.toNamed(RoutePath.kWebDavPage),
+            ),
+            context.buildTile(
+              icon: Remix.qr_scan_2_line,
+              title: i18n('remote_sync'),
+              subtitle: i18n('remote_sync_subtitle'),
+              onTap: () => Get.toNamed(RoutePath.kRemoteSync),
+            ),
+            if (Platform.isAndroid || Platform.isIOS)
               context.buildTile(
-                icon: Remix.cloud_line,
-                title: i18n("webdav"),
-                subtitle: i18n("backup_to_webdav"),
+                icon: Remix.qr_code_line,
+                title: i18n("sync_tv_data"),
+                subtitle: i18n("sync_tv_data_subtitle"),
                 isLong: true,
-                onTap: () => Get.toNamed(RoutePath.kWebDavPage),
+                onTap: () => Get.to(() => const ScanCodePage()),
               ),
-              context.buildTile(
-                icon: Remix.qr_scan_2_line,
-                title: i18n('remote_sync'),
-                subtitle: i18n('remote_sync_subtitle'),
-                onTap: () => Get.toNamed(RoutePath.kRemoteSync),
-              ),
-              if (Platform.isAndroid || Platform.isIOS)
-                context.buildTile(
-                  icon: Remix.qr_code_line,
-                  title: i18n("sync_tv_data"),
-                  subtitle: i18n("sync_tv_data_subtitle"),
-                  isLong: true,
-                  onTap: () => Get.to(() => const ScanCodePage()),
-                ),
           ]),
           const SizedBox(height: 20),
           context.buildGroupTitle(i18n("local_backup")),
           context.buildModernCard([
             context.buildTile(
               icon: Remix.file_download_line,
-                title: i18n("create_backup"),
-                subtitle: i18n("create_backup_subtitle"),
-                isLong: true,
-                trailing: _backupActionIndicator(_BackupAction.create),
-                onTap: _backupAction == null
-                    ? () => unawaited(
-                        _runBackupAction(_BackupAction.create, 'create_backup_failed', () async {
-                          // The export flow chooses a directory and remembers the first
-                          // successful choice; no separate first-run settings step.
-                          await BackupRecoveryService().createAppSettingsBackup(backupDirectory);
-                        }),
-                      )
-                    : null,
-              ),
-              context.buildTile(
-                icon: Remix.file_upload_line,
-                title: i18n("recover_backup"),
-                subtitle: i18n("recover_backup_subtitle"),
-                isLong: true,
-                trailing: _backupActionIndicator(_BackupAction.restore),
-                onTap: _backupAction == null
-                    ? () => unawaited(
-                        _runBackupAction(
-                          _BackupAction.restore,
-                          'recover_backup_failed',
-                          BackupRecoveryService().recoverSettingsFromFile,
-                        ),
-                      )
-                    : null,
-              ),
-            ]),
-            const SizedBox(height: 20),
-            context.buildGroupTitle(i18n("backup_settings")),
-            context.buildModernCard([
-              context.buildTile(
-                icon: Remix.folder_open_line,
-                title: i18n("backup_directory"),
-                subtitle: backupDirectory.isEmpty ? i18n('please_set_backup_directory') : _backupDirectoryLabel,
-                isLong: true,
-                trailing: _backupActionIndicator(_BackupAction.directory),
-                onTap: _backupAction == null
-                    ? () => unawaited(
-                        _runBackupAction(_BackupAction.directory, 'backup_directory_update_failed', () async {
-                          await BackupRecoveryService().updateBackupDirectory();
-                        }),
-                      )
-                    : null,
-              ),
-            ]),
+              title: i18n("create_backup"),
+              subtitle: i18n("create_backup_subtitle"),
+              isLong: true,
+              trailing: _backupActionIndicator(_BackupAction.create),
+              onTap: _backupAction == null
+                  ? () => unawaited(
+                      _runBackupAction(_BackupAction.create, 'create_backup_failed', () async {
+                        // The export flow chooses a directory and remembers the first
+                        // successful choice; no separate first-run settings step.
+                        await BackupRecoveryService().createAppSettingsBackup(backupDirectory);
+                      }),
+                    )
+                  : null,
+            ),
+            context.buildTile(
+              icon: Remix.file_upload_line,
+              title: i18n("recover_backup"),
+              subtitle: i18n("recover_backup_subtitle"),
+              isLong: true,
+              trailing: _backupActionIndicator(_BackupAction.restore),
+              onTap: _backupAction == null
+                  ? () => unawaited(
+                      _runBackupAction(
+                        _BackupAction.restore,
+                        'recover_backup_failed',
+                        BackupRecoveryService().recoverSettingsFromFile,
+                      ),
+                    )
+                  : null,
+            ),
+          ]),
+          const SizedBox(height: 20),
+          context.buildGroupTitle(i18n("backup_settings")),
+          context.buildModernCard([
+            context.buildTile(
+              icon: Remix.folder_open_line,
+              title: i18n("backup_directory"),
+              subtitle: backupDirectory.isEmpty ? i18n('please_set_backup_directory') : _backupDirectoryLabel,
+              isLong: true,
+              trailing: _backupActionIndicator(_BackupAction.directory),
+              onTap: _backupAction == null
+                  ? () => unawaited(
+                      _runBackupAction(_BackupAction.directory, 'backup_directory_update_failed', () async {
+                        await BackupRecoveryService().updateBackupDirectory();
+                      }),
+                    )
+                  : null,
+            ),
+          ]),
+          if (!PlatformUtils.isOhos) ...[
             const SizedBox(height: 20),
             context.buildGroupTitle(i18n("log_manage")),
             context.buildModernCard([
@@ -226,9 +228,10 @@ class _BackupPageState extends State<BackupPage> {
                 onTap: _openLogDirectory,
               ),
             ]),
-            const SizedBox(height: 32),
           ],
-        ),
+          const SizedBox(height: 32),
+        ],
+      ),
     );
   }
 }
