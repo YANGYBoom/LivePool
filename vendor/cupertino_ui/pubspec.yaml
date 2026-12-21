@@ -1,0 +1,10 @@
+name: cupertino_ui
+description: Harmony compatibility export for Flutter-OH Cupertino widgets.
+version: 1.1.7
+publish_to: none
+environment:
+  sdk: ">=3.13.0 <4.0.0"
+  flutter: ">=3.47.0"
+dependencies:
+  flutter:
+    sdk: flutter

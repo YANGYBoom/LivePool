@@ -1,0 +1,167 @@
+import 'dart:async';
+import 'dart:js_interop';
+import 'dart:js_interop_unsafe';
+
+import '../../compile_options.dart';
+import '../../platform/web.dart';
+
+@JS('BigInt')
+external JSBigInt _bigInt(JSAny? s);
+
+@JS('Number')
+external JSNumber _number(JSAny? obj);
+
+@JS('Number.isSafeInteger')
+external JSBoolean _numberIsSafeInteger(JSAny? obj);
+
+extension type WrappedJSAny._(JSAny _) implements JSAny {
+  external static JSArray<JSAny?> keys(JSObject o);
+
+  @JS('toString')
+  external JSString _toString();
+}
+
+@JS('Object')
+extension type WrappedJSObject._(JSObject _) implements JSObject {
+  external static JSArray<JSAny?> keys(JSObject o);
+}
+
+const _isCompilingToJavaScript = identical(0, 0.0);
+
+// Range of integers we can safely convert to a JS double.
+const _maxSafeInteger = 9007199254740991;
+const _minSafeInteger = -9007199254740991;
+
+final JSBigInt _twoTo32 = _bigInt(0x100000000.toJS);
+
+extension type JsBigInt(JSBigInt _jsBigInt) implements JSBigInt {
+  factory JsBigInt.parse(String s) => JsBigInt(_bigInt(s.toJS));
+
+  factory JsBigInt.fromInt(int i) {
+    if (_isCompilingToJavaScript ||
+        (i >= _minSafeInteger && i <= _maxSafeInteger)) {
+      return JsBigInt(_bigInt(i.toJS));
+    }
+
+    // A 64-bit int (dart2wasm) that i.toJS would round: combine its halves.
+    final high = _bigInt((i >> 32).toJS);
+    final low = _bigInt((i & 0xFFFFFFFF).toJS);
+    return JsBigInt(high.multiply(_twoTo32).add(low) as JSBigInt);
+  }
+
+  factory JsBigInt.fromBigInt(BigInt i) => JsBigInt.parse(i.toString());
+
+  int get asDartInt {
+    final number = _number(_jsBigInt);
+    if (_isCompilingToJavaScript || _numberIsSafeInteger(number).toDart) {
+      return number.toDartInt;
+    }
+
+    // A 64-bit int (dart2wasm) that Number() rounded: combine its halves.
+    // The remainder has the sign of this value, so add it instead of or-ing.
+    final high = _number(_jsBigInt.divide(_twoTo32)).toDartInt;
+    final low = _number(_jsBigInt.modulo(_twoTo32)).toDartInt;
+    return (high << 32) + low;
+  }
+
+  Object get asDartBigInt {
+    if (!supportDartBigInts) {
+      return BoxedJavaScriptBigInt(this);
+    }
+
+    return BigInt.parse(jsToString());
+  }
+
+  JSBigInt get jsObject => _jsBigInt;
+
+  bool get isSafeInteger => _numberIsSafeInteger(_number(_jsBigInt)).toDart;
+
+  Object toDart() {
+    return isSafeInteger ? asDartInt : asDartBigInt;
+  }
+
+  String jsToString() {
+    return (_jsBigInt as WrappedJSAny)._toString().toDart;
+  }
+}
+
+extension type IteratorResult<T extends JSAny?>(JSObject _)
+    implements JSObject {
+  external JSBoolean? get done;
+  external T? get value;
+}
+
+extension type AsyncIterator<T extends JSAny?>(JSObject _) implements JSObject {
+  external JSPromise<IteratorResult<T>> next();
+}
+
+@JS('Symbol.asyncIterator')
+external JSSymbol get _asyncIterator;
+
+/// Exposes the async iterable interface as a Dart stream.
+///
+/// https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Iteration_protocols#the_async_iterator_and_async_iterable_protocols
+class AsyncJavaScriptIteratable<T extends JSAny?> extends Stream<T> {
+  final JSObject _jsObject;
+
+  AsyncJavaScriptIteratable(this._jsObject) {
+    if (!_jsObject.hasProperty(_asyncIterator).toDart) {
+      throw ArgumentError(
+        'Target object does not implement the async iterable '
+        'interface',
+      );
+    }
+  }
+
+  @override
+  StreamSubscription<T> listen(
+    void Function(T event)? onData, {
+    Function? onError,
+    void Function()? onDone,
+    bool? cancelOnError,
+  }) {
+    final iterator = _jsObject.callMethod<AsyncIterator<T>>(_asyncIterator);
+    final controller = StreamController<T>(sync: true);
+    JSPromise<IteratorResult<T>>? currentlyPendingPromise;
+
+    void fetchNext() {
+      assert(currentlyPendingPromise == null);
+      final promise = currentlyPendingPromise = iterator.next();
+
+      promise.toDart.then((result) {
+        final done = result.done?.toDart ?? false;
+        final value = result.value;
+
+        if (done) {
+          controller.close();
+
+          currentlyPendingPromise = null;
+        } else {
+          controller.add(value as T);
+
+          currentlyPendingPromise = null;
+          if (!controller.isPaused) {
+            fetchNext();
+          }
+        }
+      }, onError: controller.addError);
+    }
+
+    void fetchNextIfNecessary() {
+      if (currentlyPendingPromise == null && !controller.isPaused) {
+        fetchNext();
+      }
+    }
+
+    controller
+      ..onListen = fetchNext
+      ..onResume = fetchNextIfNecessary;
+
+    return controller.stream.listen(
+      onData,
+      onError: onError,
+      onDone: onDone,
+      cancelOnError: cancelOnError,
+    );
+  }
+}

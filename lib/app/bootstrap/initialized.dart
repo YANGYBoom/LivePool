@@ -1,0 +1,219 @@
+import 'dart:io';
+import 'dart:async';
+import 'dart:developer';
+
+import 'package:livepool/core/platform/app_path_manager.dart';
+
+import 'package:livepool/core/index.dart';
+import 'package:livepool/core/widgets/refresh_indicators.dart';
+import 'package:hive_ce_flutter/hive_flutter.dart';
+import 'package:livepool/core/network/image_cache_manager.dart';
+import 'package:easy_localization/easy_localization.dart';
+import 'package:livepool/core/network/proxy_routing.dart';
+import 'package:livepool/core/storage/hive_pref_util.dart';
+import 'package:livepool/core/network/web_socket_util.dart';
+import 'package:livepool/core/platform/platform_utils.dart';
+import 'package:livepool/app/bootstrap/initial_services.dart';
+import 'package:livepool/domains/recorder/data/ffmpeg/ffmpeg_manager.dart';
+import 'package:windows_single_instance/windows_single_instance.dart';
+import 'package:livepool/core/platform/mobile_manager.dart';
+import 'package:livepool/core/platform/desktop_manager.dart';
+import 'package:livepool/core/stream/upstream_proxy_routing.dart';
+import 'package:livepool/core/player/core/playback_proxy_policy.dart';
+import 'package:livepool/core/player/core/ingest_ffmpeg_registry.dart';
+import 'package:livepool/domains/recorder/data/services/ffmpeg_ingest_starter.dart';
+import 'package:livepool/domains/live/data/stream/ingest_source_interceptor.dart';
+import 'package:livepool/domains/live/domain/global_player_service.dart';
+import 'package:livepool/domains/live/domain/live_input_playback_binder.dart';
+import 'package:livepool/domains/recorder/data/services/live_input_playback_binding.dart';
+import 'package:livepool/features/backup/backup_controller.dart';
+import 'package:livepool/core/player/kernel/player_kernel_service.dart';
+import 'package:livepool/core/platform/windows_multi_instance_launcher.dart';
+import 'package:livepool/core/platform/initial_room_handoff.dart';
+import 'package:livepool/core/config/migrations/settings_upgrade_migration.dart';
+import 'package:livepool/domains/live/data/favorite_room_controller.dart';
+import 'package:livepool/plugins/angel/install/bundled_plugins.dart';
+import 'package:livepool/plugins/angel/runtime/angel_plugin_runtime.dart';
+import 'package:livepool/plugins/angel/site/plugin_site_catalog.dart';
+
+/// Keep decoded cover/avatar memory bounded independently from the encoded
+/// HTTP/disk cache. A 960x540 RGBA cover is roughly 2 MiB after decoding, so
+/// Flutter's default entry count can otherwise retain far more memory than a
+/// live-room grid needs.
+@visibleForTesting
+void configureDecodedImageCache({required bool desktop}) {
+  final cache = PaintingBinding.instance.imageCache;
+  cache.maximumSize = desktop ? 240 : 160;
+  cache.maximumSizeBytes = (desktop ? 72 : 48) * 1024 * 1024;
+}
+
+class AppInitializer {
+  static final AppInitializer _instance = AppInitializer._internal();
+  bool _isInitialized = false;
+
+  factory AppInitializer() => _instance;
+  AppInitializer._internal();
+
+  bool get isInitialized => _isInitialized;
+
+  Future<void> initialize(List<String> args) async {
+    if (_isInitialized) return;
+
+    WidgetsFlutterBinding.ensureInitialized();
+    configureDecodedImageCache(desktop: PlatformUtils.isDesktop);
+    final String instanceId = WindowsMultiInstanceLauncher.instanceIdFromArgs(args);
+    InitialRoomHandoff.offer(WindowsMultiInstanceLauncher.roomFromArgs(args));
+    await _initWindowsSingleInstance(args, instanceId);
+
+    await AppPathManager().initialize(instanceId: instanceId);
+    await EasyLocalization.ensureInitialized();
+    final Directory hiveDir = await AppPathManager().getDir(AppPathManager.dirHiveDB);
+
+    await Hive.initFlutter(hiveDir.path);
+    await HivePrefUtil.init();
+    final migrationReport = await SettingsUpgradeMigration.migrate(
+      target: Hive.box('app_settings'),
+      legacyHiveFiles: AppPathManager().legacyHiveFiles,
+      workingDirectory: await AppPathManager().migrationWorkingDir,
+    );
+    if (migrationReport.changed) {
+      log(
+        'Settings upgrade imported ${migrationReport.importedSources} source(s); '
+        'favorites=${migrationReport.favoriteCount}, '
+        'history=${migrationReport.historyCount}.',
+      );
+    }
+    // Settings and controller registration is a hard startup dependency for
+    // MyApp.build.  Leaving this future detached created a first-launch race:
+    // a freshly upgraded install could build the widget tree before
+    // SettingsService was registered, then work on a later launch only because
+    // the database/cache files had already been created.
+    await InitialServices.init(initControllers: false);
+    await _startAngelPlugins();
+    InitialServices.startRuntimeControllers();
+    unawaited(PlayerKernelService.ensureInitialized());
+    // A window opened by WindowsMultiInstanceLauncher starts from the opening
+    // window's settings (proxy, cookies, follows) instead of an empty profile.
+    final configFilePath = WindowsMultiInstanceLauncher.configFileFromArgs(args);
+    if (configFilePath != null) {
+      final restored = await Get.find<BackupController>().recoverAndDelete(File(configFilePath));
+      log('Windows multi-instance settings ${restored ? 'restored' : 'restore failed'}: $configFilePath');
+    }
+    configureUpstreamProxyRouting((uri) {
+      if (playsDirectBehindProxy(uri)) return 'DIRECT';
+      final proxy = SettingsService.to.proxy;
+      return buildProxyDirective(
+        enabled: proxy.enableAppProxy.v,
+        host: proxy.appProxyHost.v,
+        port: proxy.appProxyPort.v,
+      );
+    });
+    // The ingest pipelines remux a source FFmpeg understands better than the
+    // player does; they run on the recorder's FFmpegKit build instead of linking
+    // a second runtime.
+    if (!PlatformUtils.isOhos) {
+      configureIngestFfmpegStarter(ffmpegKitIngestStarter);
+    }
+    // The player hands its candidate sources to this interceptor before opening
+    // them, so a line the engine cannot parse is served over loopback instead of
+    // failing. Registered here rather than in the domain: the domain only knows
+    // the abstraction, and the relay runtime is what makes it work.
+    //
+    // Ohos 也要注册：斗鱼 m3u8 的响应类型不是标准 HLS 类型、切片又是相对路径，
+    // 原生 HLS 读取直接 `Parse meta failed`；声明了 unresolvedChildren 的线路
+    // 需要 loopback 清单中转。中转本身是纯 Dart 的 HTTP 服务，不依赖 FFmpeg
+    // （需要 FFmpeg 的那条策略在没有 runtime 时会自然退回直连）。
+    GlobalPlayerService.sourceInterceptorFactory = IngestSourceInterceptor.new;
+    configureLiveInputPlaybackBinder(bindSiteInputForPlayback);
+    configureWebSocketProxyRouting((_) {
+      final proxy = SettingsService.to.proxy;
+      return buildProxyDirective(
+        enabled: proxy.enableAppProxy.v,
+        host: proxy.appProxyHost.v,
+        port: proxy.appProxyPort.v,
+      );
+    });
+    await AppImageCacheManager.initialize(
+      proxyDirectiveProvider: () {
+        final proxy = SettingsService.to.proxy;
+        return buildProxyDirective(
+          enabled: proxy.enableAppProxy.v,
+          host: proxy.appProxyHost.v,
+          port: proxy.appProxyPort.v,
+        );
+      },
+    );
+    // Android FFmpegKit must begin native initialization during application
+    // startup. Deferring it until after the first frame reintroduced the
+    // upstream-recorded I/O failure on the first recording attempt. Keep this
+    // non-blocking; FFmpegService awaits the same idempotent future at use.
+    if (!PlatformUtils.isOhos && shouldStartRecorderPrewarmImmediately(mobile: PlatformUtils.isMobile)) {
+      _startFFmpegPrewarm();
+    }
+    _initSmartDialog();
+    initRefresh();
+
+    if (PlatformUtils.isDesktop) {
+      await DesktopManager.initialize();
+    } else if (PlatformUtils.isMobile) {
+      await MobileManager.initialize();
+    }
+
+    if (PlatformUtils.isDesktopNotMac && instanceId.isEmpty) {
+      _setupLaunchAtStartupSafe();
+    }
+
+    _isInitialized = true;
+  }
+
+  Future<void> _startAngelPlugins() async {
+    try {
+      final Directory pluginRoot = await AppPathManager().angelPluginsDir;
+      // 仓库里随包内置的插件先落盘，用户装好 App 就能直接看到这些平台。
+      await BundledAngelPlugins.seed(pluginRoot);
+      await AngelPluginRuntime.instance.bootstrap(pluginRoot);
+      final List<String> siteIds = AngelPluginCatalog.instance.handles
+          .map((AngelPluginSiteHandle handle) => handle.siteId)
+          .toList(growable: false);
+      if (siteIds.isNotEmpty) FavoriteRoomController.to.addRuntimeSites(siteIds);
+    } on Object catch (error, stackTrace) {
+      log('Angel 插件加载失败: $error', stackTrace: stackTrace);
+    }
+  }
+
+  void _startFFmpegPrewarm() {
+    unawaited(
+      FFmpegManager.to.initialize().catchError((Object error, StackTrace stackTrace) {
+        log('FFmpeg prewarm failed: $error', stackTrace: stackTrace);
+      }),
+    );
+  }
+
+  @visibleForTesting
+  static bool shouldStartRecorderPrewarmImmediately({required bool mobile}) => mobile;
+
+  Future<void> _initWindowsSingleInstance(List<String> args, String instanceId) async {
+    if (!Platform.isWindows) return;
+    try {
+      final safeId = instanceId.replaceAll(RegExp(r'[^a-zA-Z0-9_]'), '');
+      await WindowsSingleInstance.ensureSingleInstance(args, "LivePool_InstanceID_$safeId", bringWindowToFront: true);
+    } catch (e) {
+      log('WindowsSingleInstance initialization failed: $e');
+    }
+  }
+
+  Future<void> _setupLaunchAtStartupSafe() async {
+    try {
+      await SettingsService.to.startup.setupLaunchAtStartup();
+    } catch (e) {
+      log('Setup launch at startup failed: $e');
+    }
+  }
+
+  void _initSmartDialog() {
+    SmartDialog.config.toast = SmartConfigToast(
+      displayTime: const Duration(milliseconds: 3000),
+      intervalTime: const Duration(milliseconds: 100),
+    );
+  }
+}

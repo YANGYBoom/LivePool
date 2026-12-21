@@ -1,0 +1,143 @@
+import 'dart:io';
+import 'package:flutter/foundation.dart';
+
+/// Platform related utilities.
+abstract final class PlatformUtils {
+  PlatformUtils._();
+
+  /// Whether running on Android.
+  static bool get isAndroid {
+    return Platform.isAndroid;
+  }
+
+  /// Whether running on iOS.
+  static bool get isIOS {
+    return Platform.isIOS;
+  }
+
+  /// Whether running on HarmonyOS / OpenHarmony.
+  ///
+  /// Flutter-OH 在 dart:io 上把系统标识暴露为 'ohos'；不用 Platform.isOhos
+  /// 是因为官方 Flutter SDK 没有该 getter，会导致编译失败。
+  static bool get isOhos {
+    return Platform.operatingSystem == 'ohos';
+  }
+
+  /// Whether running on Windows.
+  static bool get isWindows {
+    return Platform.isWindows;
+  }
+
+  /// Whether running on macOS.
+  static bool get isMacOS {
+    return Platform.isMacOS;
+  }
+
+  /// Whether running on Linux.
+  static bool get isLinux {
+    return Platform.isLinux;
+  }
+
+  /// Whether running on Fuchsia.
+  static bool get isFuchsia {
+    return Platform.isFuchsia;
+  }
+
+  /// Whether running on desktop.
+  static bool get isDesktop {
+    return isWindows || isMacOS || isLinux;
+  }
+
+  /// Whether running on mobile.
+  static bool get isMobile {
+    // HarmonyOS 也是移动端：FullscreenDriver 靠这个值选择 mobile 分支，
+    // 漏掉 ohos 会让全屏判定为 unsupported 并抛异常，方向设置随之被跳过。
+    return isAndroid || isIOS || isOhos;
+  }
+
+  /// Whether running on TV-like platform.
+  ///
+  /// Currently Android TV is detected as Android.
+  /// Additional detection should live in platform layer.
+  static bool get isTV {
+    return false;
+  }
+
+  /// Current operating system name.
+  static String get operatingSystem {
+    if (isAndroid) {
+      return 'android';
+    }
+
+    if (isIOS) {
+      return 'ios';
+    }
+
+    if (isOhos) {
+      return 'ohos';
+    }
+
+    if (isWindows) {
+      return 'windows';
+    }
+
+    if (isMacOS) {
+      return 'macos';
+    }
+
+    if (isLinux) {
+      return 'linux';
+    }
+
+    if (isFuchsia) {
+      return 'fuchsia';
+    }
+
+    return 'unknown';
+  }
+
+  /// Whether current platform supports file system paths.
+  static bool get supportsFileSystem {
+    return !kIsWeb;
+  }
+
+  /// Whether current platform supports native window.
+  static bool get supportsWindow {
+    return isDesktop;
+  }
+
+  /// Returns platform separator.
+  static String get pathSeparator {
+    if (isWindows) {
+      return r'\';
+    }
+
+    return '/';
+  }
+
+  /// Returns a human-readable platform name.
+  static String get displayName {
+    switch (operatingSystem) {
+      case 'android':
+        return 'Android';
+
+      case 'ios':
+        return 'iOS';
+
+      case 'windows':
+        return 'Windows';
+
+      case 'macos':
+        return 'macOS';
+
+      case 'linux':
+        return 'Linux';
+
+      case 'fuchsia':
+        return 'Fuchsia';
+
+      default:
+        return 'Unknown';
+    }
+  }
+}

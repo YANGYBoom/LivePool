@@ -1,0 +1,57 @@
+
+{
+  "module": {
+    "name": "entry",
+    "type": "entry",
+    "description": "$string:module_desc",
+    "mainElement": "EntryAbility",
+    "deviceTypes": [
+      "phone"
+    ],
+    "deliveryWithInstall": true,
+    "installationFree": false,
+    "pages": "$profile:main_pages",
+    "abilities": [
+      {
+        "name": "EntryAbility",
+        "srcEntry": "./ets/entryability/EntryAbility.ets",
+        "description": "$string:EntryAbility_desc",
+        "icon": "$media:icon",
+        "label": "$string:EntryAbility_label",
+        "startWindowIcon": "$media:start_icon",
+        "startWindowBackground": "$color:start_window_background",
+        "exported": true,
+        // 长时任务类型：音频播放。缺这一项 startBackgroundRunning 会报
+        // 9800005 "the bgMode is invalid"。
+        "backgroundModes": [
+          "audioPlayback"
+        ],
+        "skills": [
+          {
+            "entities": [
+              "entity.system.home"
+            ],
+            "actions": [
+              "action.system.home"
+            ]
+          }
+        ]
+      }
+    ],
+    "requestPermissions": [
+      {"name" :  "ohos.permission.INTERNET"},
+      // 后台音频播放：退到后台 / 锁屏后仍需继续播放，需要长时任务（audioPlayback）。
+      {"name" :  "ohos.permission.KEEP_BACKGROUND_RUNNING"},
+      // 备份目录选择后持久化目录访问授权。
+      {"name" :  "ohos.permission.FILE_ACCESS_PERSIST"},
+    ],
+    // 强制启用沉浸光感材质：系统若按算力档位/省电策略把材质降到最低，
+    // 悬浮底栏会退化成一个纯色块，失去液态玻璃观感。enable 可保证始终渲染材质。
+    "metadata": [
+      {
+        "name": "ohos.arkui.UIMaterial.state",
+        "value": "enable"
+      }
+    ]
+  }
+}

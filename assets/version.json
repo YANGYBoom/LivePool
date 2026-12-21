@@ -1,0 +1,61 @@
+{
+  "version": "1.2.0",
+  "build_number": 1200000,
+  "version_num": 1020000,
+  "android_abis": [
+    "armeabi-v7a",
+    "arm64-v8a",
+    "x86_64"
+  ],
+  "version_desc": "version: 1.2.0\n版本更新：\n- 设置升为底栏页签，新增加入社区与赞赏支持\n- 修复进入直播间「播一下、停几秒、再播」的起播卡顿观感\n- 修复全屏后返回跳到首页、底栏页签消失\n- 播放页控制栏停留时间延长到 8 秒",
+  "prerelease": false,
+  "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.2.0",
+  "platforms": {
+    "android": {
+      "version": "1.2.0",
+      "build_number": 1200000,
+      "version_num": 1020000,
+      "version_desc": "version: 1.2.0\n版本更新：\n- 设置升为底栏页签，新增加入社区与赞赏支持\n- 修复进入直播间「播一下、停几秒、再播」的起播卡顿观感\n- 修复全屏后返回跳到首页、底栏页签消失\n- 播放页控制栏停留时间延长到 8 秒",
+      "prerelease": false,
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.2.0",
+      "android_abis": [
+        "armeabi-v7a",
+        "arm64-v8a",
+        "x86_64"
+      ]
+    },
+    "windows": {
+      "version": "1.2.0",
+      "build_number": 1200000,
+      "version_num": 1020000,
+      "version_desc": "version: 1.2.0\n版本更新：\n- 设置升为底栏页签，新增加入社区与赞赏支持\n- 修复进入直播间「播一下、停几秒、再播」的起播卡顿观感\n- 修复全屏后返回跳到首页、底栏页签消失\n- 播放页控制栏停留时间延长到 8 秒",
+      "prerelease": false,
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.2.0",
+      "windows_msix_available": false
+    },
+    "linux": {
+      "version": "1.2.0",
+      "build_number": 1200000,
+      "version_num": 1020000,
+      "version_desc": "version: 1.2.0\n版本更新：\n- 设置升为底栏页签，新增加入社区与赞赏支持\n- 修复进入直播间「播一下、停几秒、再播」的起播卡顿观感\n- 修复全屏后返回跳到首页、底栏页签消失\n- 播放页控制栏停留时间延长到 8 秒",
+      "prerelease": false,
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.2.0"
+    },
+    "macos": {
+      "version": "1.2.0",
+      "build_number": 1200000,
+      "version_num": 1020000,
+      "version_desc": "version: 1.2.0\n版本更新：\n- 设置升为底栏页签，新增加入社区与赞赏支持\n- 修复进入直播间「播一下、停几秒、再播」的起播卡顿观感\n- 修复全屏后返回跳到首页、底栏页签消失\n- 播放页控制栏停留时间延长到 8 秒",
+      "prerelease": false,
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.2.0"
+    },
+    "ios": {
+      "version": "1.2.0",
+      "build_number": 1200000,
+      "version_num": 1020000,
+      "version_desc": "version: 1.2.0\n版本更新：\n- 设置升为底栏页签，新增加入社区与赞赏支持\n- 修复进入直播间「播一下、停几秒、再播」的起播卡顿观感\n- 修复全屏后返回跳到首页、底栏页签消失\n- 播放页控制栏停留时间延长到 8 秒",
+      "prerelease": false,
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.2.0"
+    }
+  }
+}

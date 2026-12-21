@@ -1,0 +1,16 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "Live stream aggregator"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Live stream aggregator"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "LivePool"
+    }
+  ]
+}
