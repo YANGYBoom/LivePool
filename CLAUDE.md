@@ -1,6 +1,6 @@
 # Claude Code guidance
 
-[AGENTS.md](AGENTS.md) is the repository entrypoint. Follow its task-scoped links instead of loading every maintenance/build document for every edit. Verification and delivery routing is in [docs/AGENT_WORKFLOW.md](docs/AGENT_WORKFLOW.md).
+[AGENTS.md](AGENTS.md) is the repository entrypoint. Follow its task-scoped links instead of loading every maintenance/build document for every edit. Verification and delivery routing is in [docs/01-项目协作与工作流.md](docs/01-项目协作与工作流.md).
 
 ## Branch and WSL environment
 

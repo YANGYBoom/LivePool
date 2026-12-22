@@ -114,7 +114,7 @@ BUILD_MODE=release bash tool/build_hap.sh
 # 仅供本地调试可用 debug 包（默认模式，体积约 280MB，不可用于发布）：bash tool/build_hap.sh
 ```
 
-更细的环境说明、构建细节与已验证范围见 [README_HARMONYOS.md](README_HARMONYOS.md)，完整打包 / 导出 / 签名流程见 [docs/HARMONYOS_HAP_BUILD_EXPORT.md](docs/HARMONYOS_HAP_BUILD_EXPORT.md)。
+更细的环境说明、构建细节与已验证范围见 [README_HARMONYOS.md](README_HARMONYOS.md)，完整打包 / 导出 / 签名流程见 [docs/03-鸿蒙打包与签名.md](docs/03-鸿蒙打包与签名.md)。
 
 </details>
 

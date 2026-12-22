@@ -30,8 +30,8 @@ $requiredFiles = @(
     '.github\ISSUE_TEMPLATE\bug_report.yml',
     '.github\ISSUE_TEMPLATE\config.yml',
     '.github\pull_request_template.md',
-    'docs\BUG_TRIAGE_TEMPLATE.md',
-    'docs\UPSTREAM_AUDIT_TEMPLATE.md',
+    'docs\10-Bug排查模板.md',
+    'docs\11-上游同步审查模板.md',
     'tool\build_resource_guard.ps1',
     'tool\review_upstream_update.ps1',
     'tool\audit_repository.py',
@@ -127,7 +127,7 @@ foreach ($marker in @('bug-provenance', 'semantic-audit', 'impact-matrix', 'evid
 $readmeText = Get-Content -LiteralPath (Join-Path $repoRoot 'README.md') -Raw
 $contributingText = Get-Content -LiteralPath (Join-Path $repoRoot 'CONTRIBUTING.md') -Raw
 $agentText = Get-Content -LiteralPath (Join-Path $repoRoot 'AGENTS.md') -Raw
-$upstreamAuditTemplate = Get-Content -LiteralPath (Join-Path $repoRoot 'docs\UPSTREAM_AUDIT_TEMPLATE.md') -Raw
+$upstreamAuditTemplate = Get-Content -LiteralPath (Join-Path $repoRoot 'docs\11-上游同步审查模板.md') -Raw
 foreach ($entry in @(
     [pscustomobject]@{ Name = 'README'; Text = $readmeText; Markers = @('maintenance-readme-markers', 'android-first', 'windows-maintained', 'upstream-feature-routing', 'bugfix-release-default', 'MAINTENANCE_POLICY.md', 'issues/new/choose') },
     [pscustomobject]@{ Name = 'CONTRIBUTING'; Text = $contributingText; Markers = @('contribution-policy-markers', 'maintenance-bug-only', 'bug-triage', 'upstream-review', 'feature-routing', 'integration-conflict') },

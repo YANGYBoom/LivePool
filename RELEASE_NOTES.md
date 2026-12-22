@@ -248,7 +248,7 @@ v3.2.3 build 4126 是 3.2.2 之后的修复版本：修复 FC2 全部直播间�
 - `flutter analyze` 无问题，全量测试通过。
 - 新增 Windows 端到端测试 `integration_test/owned_inputs_test.dart`：FC2 取到 TS 分片、niconico 取到 fMP4 分片。
 - 全平台探针新增按画质报告 FLV 视频编码：除 Shopee、17LIVE 外，其余 FLV 平台所有画质均为 H.264。
-- 逐站结论见 [全平台探针报告](docs/PLATFORM_PROBE_2026_09_25.md)，Issue 处置见历史分诊台账（已归档于 Git 历史）。
+- 逐站结论见 [全平台探针报告](docs/14-平台接口探测报告.md)，Issue 处置见历史分诊台账（已归档于 Git 历史）。
 
 # LivePool v3.2.2
 
@@ -280,7 +280,7 @@ v3.2.2 build 4125 是 3.2.1 之后的修复版本，集中修复 Shopee Live、N
 - `flutter analyze` 无问题，全量测试通过。
 - 真机（Android，REDMI K90）：Shopee 1080p 出画面、切换线路、应用内小窗；NimoTV 经代理加载目录并出画面；分享链接在冷启动和运行中都能打开直播间；竖屏全屏按钮；冷启动、全屏与返回手势、后台播放、系统画中画、IJK / Exo 内核切换。
 - Windows：新增端到端测试 `integration_test/webview_sites_test.dart`，Shopee Live、NimoTV 从目录到取得播放地址全部通过。
-- 逐站结论与环境限制见 [全平台探针报告](docs/PLATFORM_PROBE_2026_09_25.md)。
+- 逐站结论与环境限制见 [全平台探针报告](docs/14-平台接口探测报告.md)。
 
 # LivePool v3.2.1
 
@@ -313,8 +313,8 @@ v3.2.1 build 4124 是 3.2.0 之后的修复与增强版本。本版用新的全�
 
 - `flutter analyze` 无问题；全量测试在 WSL 与 Windows 上全部通过。
 - 真机：Kick 1080p60 播放与聊天、应用内小窗不遮挡菜单已在 Android 上验证；Kick 的 Windows 原生通道由集成测试验证。
-- 全平台探针：45 个平台中 27 个从目录一路取到真实媒体，另有 FC2、niconico 私有播放输入建立成功；逐站结论见 [全平台探针报告](docs/PLATFORM_PROBE_2026_09_25.md)。
-- 新增 [双端功能测试清单](docs/TEST_CHECKLIST.md) 与 [四级验收流程](docs/ACCEPTANCE_FLOW.md)。
+- 全平台探针：45 个平台中 27 个从目录一路取到真实媒体，另有 FC2、niconico 私有播放输入建立成功；逐站结论见 [全平台探针报告](docs/14-平台接口探测报告.md)。
+- 新增 [双端功能测试清单](docs/06-功能测试清单.md) 与 [四级验收流程](docs/05-验收流程.md)。
 
 ---
 
@@ -326,7 +326,7 @@ v3.2.0 build 4123 是 3.1.8 之后的阶段性大版本，共 1000 多个提交�
 
 - **国内新增 13 站：** AcFun、猫耳 FM、映客、克拉克拉、花椒、小红书、微博直播、京东直播、淘宝直播、酷狗直播、百度直播、六间房直播、LOOK 直播。
 - **其他地区新增 23 站：** Picarto、TwitCasting、OPENREC / mellow-fan、TTingLive / FLEX TV、niconico、SHOWROOM、CHZZK、Kick、17LIVE、LiveMe、TikTok LIVE、YouTube Live、Bigo Live、PandaTV、PopkonTV、Shopee Live、VK Video Live、NimoTV、Dailymotion、Rumble、GoodGame、FC2 Live、Steam Broadcasts。
-- 各平台的目录、搜索、弹幕、播放和录制能力按官方接口实际情况提供，差异见 [平台兼容性](docs/PLATFORM_COMPATIBILITY.md)。Kick、GoodGame 新增只读聊天弹幕。
+- 各平台的目录、搜索、弹幕、播放和录制能力按官方接口实际情况提供，差异见 [平台兼容性](docs/12-平台兼容性说明.md)。Kick、GoodGame 新增只读聊天弹幕。
 - 取不到真实在线人数时显示为未知，不再显示 0，也不把热度、点赞、粉丝数当成在线人数。
 - 斗鱼可以选填账号 Cookie，取流、播放和录制共用同一个会话。
 
@@ -504,7 +504,7 @@ v3.1.4 build 4117 是 Android 平板横屏关注页下拉刷新补丁。本轮�
 - 本轮只修改关注网格的刷新包装条件；启动核验、卡片单次发布、平台状态、播放器、弹幕、录制和 Windows 列表行为均未改动。
 - Android `arm64-v8a` 进入正式构建与安装验证；Windows 继续使用 v3.1.3 安装程序和便携 ZIP。
 
-完整根因、近期 Issue 分类、测试和交付证据见 `docs/STAGE_UPDATE_3_1_4.md`、`docs/FAVORITE_REFRESH_DESIGN.md` 与 `docs/ISSUE_AUDIT_2026_08_31.md`。
+完整根因、近期 Issue 分类、测试和交付证据见 `docs/STAGE_UPDATE_3_1_4.md`、`docs/15-关注页刷新设计.md` 与 `docs/ISSUE_AUDIT_2026_08_31.md`。
 
 ---
 
@@ -624,7 +624,7 @@ v3.1.0 build 4113 是 Android / Windows 稳定性与网络一致性更新。本�
 
 ## 证据与已知边界
 
-- 完整证据和根因：`docs/STAGE_UPDATE_3_1_0.md`、`docs/NETWORK_PROXY_AUDIT_3_1_0.md`、`docs/ISSUE_AUDIT_2026_08_31.md`、`docs/ACCEPTANCE_MATRIX_3_1_0.md`。
+- 完整证据和根因：`docs/STAGE_UPDATE_3_1_0.md`、`docs/16-网络代理说明.md`、`docs/ISSUE_AUDIT_2026_08_31.md`、`docs/ACCEPTANCE_MATRIX_3_1_0.md`。
 - 公开接口探针只证明当前匿名 API 合同；平台账号风控、地区限制、主播下播、CDN 与用户网络波动仍按运行时诊断处理。
 - Linux、macOS 和 iOS 本轮没有重新构建，继续使用已有 Release 资产。
 
@@ -1713,7 +1713,7 @@ v2.5.0 build 4072 聚焦首页首刷速度、设备刷新率分档、Windows 视
 - Linux x64、macOS Universal、iOS arm64 设备归档由对应系统的阶段构建补齐。
 - 同一 Release 提供 `SHA256SUMS.txt` 与 `BUILD_METADATA.json`，记录源码提交、签名状态和平台来源。
 
-完整设计和验收边界见 [v2.5.0 阶段稳定版](docs/STAGE_UPDATE_2_5_0.md)。
+完整设计和验收边界见 v2.5.0 阶段稳定版记录（已归档于 Git 历史）。
 
 ---
 

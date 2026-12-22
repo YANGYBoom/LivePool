@@ -5,7 +5,7 @@ description: Select and run LivePool validation, local platform builds, packagin
 
 # LivePool Build
 
-Read [BUILD_POLICY.md](../../../BUILD_POLICY.md) for resource and delivery invariants, then choose the applicable route in [AGENT_WORKFLOW.md](../../../docs/AGENT_WORKFLOW.md). Do not load unrelated release or device procedures.
+Read [BUILD_POLICY.md](../../../BUILD_POLICY.md) for resource and delivery invariants, then choose the applicable route in [01-项目协作与工作流.md](../../../docs/01-项目协作与工作流.md). Do not load unrelated release or device procedures.
 
 Identify the platform, variant and requested delivery stage. Related fixes share one version under `bugfix-android-release-default` in BUILD_POLICY.md.
 

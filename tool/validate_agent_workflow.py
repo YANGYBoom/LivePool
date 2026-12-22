@@ -90,7 +90,7 @@ def is_legacy_model_policy_copy(path):
 def main():
     root = Path(__file__).resolve().parent.parent
     errors = []
-    entries = [root / 'AGENTS.md', root / 'CLAUDE.md', root / 'docs/AGENT_WORKFLOW.md']
+    entries = [root / 'AGENTS.md', root / 'CLAUDE.md', root / 'docs/01-项目协作与工作流.md']
     entries += sorted((root / '.agents/skills').glob('*/SKILL.md'))
     for path in entries:
         text = path.read_text(encoding='utf-8-sig')
@@ -107,30 +107,30 @@ def main():
                 continue
             if not (path.parent / target.split('#')[0]).is_file():
                 errors.append(f'{path.relative_to(root)}: broken link {target}')
-    model_policy_owner = root / 'docs/AGENT_WORKFLOW.md'
+    model_policy_owner = root / 'docs/01-项目协作与工作流.md'
     model_policy_keyword = 'Astra Light'
     active_documents = [
         root / 'AGENTS.md',
         root / 'BUILD_POLICY.md',
         root / 'MAINTENANCE_POLICY.md',
         root / 'README.md',
-        root / 'docs/DAILY_OPTIMIZATION_PLAN.md',
-        root / 'docs/HARMONYOS_HAP_BUILD_EXPORT.md',
+        root / 'docs/02-每日优化计划.md',
+        root / 'docs/03-鸿蒙打包与签名.md',
     ]
     model_policy_text = model_policy_owner.read_text(encoding='utf-8-sig')
     if model_policy_text.count(model_policy_keyword) != 1:
-        errors.append('docs/AGENT_WORKFLOW.md: Windows GUI model/cost rule must have one policy keyword')
+        errors.append('docs/01-项目协作与工作流.md: Windows GUI model/cost rule must have one policy keyword')
     for path in active_documents:
         if model_policy_keyword in path.read_text(encoding='utf-8-sig'):
             errors.append(
-                f'{path.relative_to(root)}: duplicate Windows GUI model/cost rule; link to docs/AGENT_WORKFLOW.md'
+                f'{path.relative_to(root)}: duplicate Windows GUI model/cost rule; link to docs/01-项目协作与工作流.md'
             )
     for path in sorted((root / 'docs').glob('*.md')):
         if path == model_policy_owner or is_legacy_model_policy_copy(path):
             continue
         if model_policy_keyword in path.read_text(encoding='utf-8-sig'):
             errors.append(
-                f'{path.relative_to(root)}: new Windows GUI model/cost copy; link to docs/AGENT_WORKFLOW.md'
+                f'{path.relative_to(root)}: new Windows GUI model/cost copy; link to docs/01-项目协作与工作流.md'
             )
     workflows = {
         p.name: yaml.load(p.read_text(encoding='utf-8-sig'), Loader=Loader)

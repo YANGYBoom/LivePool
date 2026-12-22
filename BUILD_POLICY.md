@@ -6,7 +6,7 @@
 
 ## 按改动选择门禁
 
-先按 [AGENT_WORKFLOW.md](docs/AGENT_WORKFLOW.md) 选择路径。纯文档、技能、规则和工作流配置只进行相关静态检查；涉及应用行为时才进入定向测试与必要分析。已通过的同输入证据可以复用，只有新修改、失败、未解除风险或正式交付要求才扩大/重复验证。`local_ci.ps1` 和 `build_local_release.ps1` 自带重型互斥，调用者不再套第二层锁。窗口初始化不自动解析依赖；在需要验证/构建时由固定 SDK 的流程按锁文件解析。
+先按 [01-项目协作与工作流.md](docs/01-项目协作与工作流.md) 选择路径。纯文档、技能、规则和工作流配置只进行相关静态检查；涉及应用行为时才进入定向测试与必要分析。已通过的同输入证据可以复用，只有新修改、失败、未解除风险或正式交付要求才扩大/重复验证。`local_ci.ps1` 和 `build_local_release.ps1` 自带重型互斥，调用者不再套第二层锁。窗口初始化不自动解析依赖；在需要验证/构建时由固定 SDK 的流程按锁文件解析。
 
 ## 1. 范围与阶段
 
@@ -113,7 +113,7 @@ daemon 让后续阶段长期误排队。
 
 同一部 Android 手机还会被哔哩哔哩模块、小红书模块与 LivePool 三个任务共同使用。实机测试固定按
 `biliroaming → xhs → livepool → biliroaming` 轮转，并遵守
-[`docs/ANDROID_DEVICE_TEST_ROTATION.md`](docs/ANDROID_DEVICE_TEST_ROTATION.md)。LivePool 的安装、启动/停止、触控、旋转、UIAutomator、截图、日志清理和设备设置操作必须通过
+[`docs/09-安卓真机测试轮换.md`](docs/09-安卓真机测试轮换.md)。LivePool 的安装、启动/停止、触控、旋转、UIAutomator、截图、日志清理和设备设置操作必须通过
 `tool/run_android_device_test_turn.ps1` 取得 `livepool` lane；不得在其他 lane 的轮次直接操作设备。
 
 设备租约与重型构建锁相互独立：需要同时构建和实机验证时，先完成受构建资源守卫保护的构建，再以一个有边界的设备轮次执行安装与验证，避免持有手机租约等待长时间编译。

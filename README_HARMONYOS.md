@@ -67,7 +67,7 @@ hdc install -r build/ohos/hap/entry-default-signed.hap
 hdc shell aa start -b com.livepool.live_pool -a EntryAbility
 ```
 
-完整的打包、导出、签名与安装说明见 [docs/HARMONYOS_HAP_BUILD_EXPORT.md](docs/HARMONYOS_HAP_BUILD_EXPORT.md)。
+完整的打包、导出、签名与安装说明见 [docs/03-鸿蒙打包与签名.md](docs/03-鸿蒙打包与签名.md)。
 
 ## 已验证范围
 
