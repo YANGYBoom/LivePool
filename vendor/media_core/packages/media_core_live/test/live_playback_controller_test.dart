@@ -44,6 +44,45 @@ FakePlayerAdapter _fakeWithVideo(String id) {
   );
 }
 
+/// Hands out a fresh fake adapter for every created handle.
+///
+/// Releasing a handle disposes its adapter, so tests that let a sweep discard
+/// one player and create another must not reuse the same fake instance.
+final class _FreshEngineFactory implements PlayerAdapterFactory {
+  _FreshEngineFactory(this.backendId, {this.failOn = const {}});
+
+  final String backendId;
+  final Set<String> failOn;
+  final List<FakePlayerAdapter> adapters = <FakePlayerAdapter>[];
+
+  @override
+  FakePlayerAdapter create(String id) {
+    final adapter = _fake(id, failOn: failOn);
+    adapters.add(adapter);
+    return adapter;
+  }
+
+  @override
+  bool supports(String id) => id == backendId;
+
+  int get openedCount => adapters.fold(0, (sum, adapter) => sum + adapter.openedSources.length);
+}
+
+PlayerKernel _kernelFromFactories(List<_FreshEngineFactory> factories) {
+  final kernel = PlayerKernel();
+  for (final factory in factories) {
+    kernel.registerBackend(
+      PlayerAdapterRegistration(
+        id: factory.backendId,
+        factory: factory,
+        capabilities: FakePlayerAdapterBehavior.defaultCapabilities,
+        priority: 10,
+      ),
+    );
+  }
+  return kernel;
+}
+
 PlayerKernel _kernel(Map<String, FakePlayerAdapter> adapters) {
   final kernel = PlayerKernel();
   for (final entry in adapters.entries) {
@@ -417,8 +456,8 @@ void main() {
       // A play/switchLine while a dead candidate is being verified used to
       // leave that verification sitting out its whole sourceReadyTimeout while
       // the queued command waited behind the capacity-1 queue.
-      final adapters = {'engine-a': _fake('engine-a')};
-      final kernel = _kernel(adapters);
+      final factory = _FreshEngineFactory('engine-a');
+      final kernel = _kernelFromFactories(<_FreshEngineFactory>[factory]);
       final controller = _controller(kernel, sourceReadyTimeout: const Duration(seconds: 12));
 
       final failures = <PlayerFailure>[];
@@ -427,19 +466,23 @@ void main() {
       final first = controller.play(
         _request(['https://a.example/live.flv'], allowEngineFallback: false),
       );
-      await _untilPlayRequested(adapters['engine-a']!);
+      final deadline = DateTime.now().add(const Duration(seconds: 5));
+      while (DateTime.now().isBefore(deadline) &&
+          !factory.adapters.any((adapter) => adapter.calls.contains('play'))) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
 
       final started = DateTime.now();
       final second = controller.play(
         _request(['https://b.example/live.flv'], allowEngineFallback: false),
       );
 
-      final deadline = DateTime.now().add(const Duration(seconds: 5));
-      while (DateTime.now().isBefore(deadline) && adapters['engine-a']!.openedSources.length < 2) {
+      final openDeadline = DateTime.now().add(const Duration(seconds: 5));
+      while (DateTime.now().isBefore(openDeadline) && factory.openedCount < 2) {
         await Future<void>.delayed(const Duration(milliseconds: 20));
       }
       expect(
-        adapters['engine-a']!.openedSources.length,
+        factory.openedCount,
         2,
         reason: 'the superseding play must open its own candidate without waiting out the old verify window',
       );
@@ -449,7 +492,9 @@ void main() {
       var position = 500;
       final feedDeadline = DateTime.now().add(const Duration(seconds: 10));
       while (!secondDone && DateTime.now().isBefore(feedDeadline)) {
-        adapters['engine-a']!.updatePosition(Duration(milliseconds: position));
+        for (final adapter in List<FakePlayerAdapter>.of(factory.adapters)) {
+          adapter.updatePosition(Duration(milliseconds: position));
+        }
         position += 250;
         await Future<void>.delayed(const Duration(milliseconds: 30));
       }
@@ -472,11 +517,9 @@ void main() {
     }, timeout: const Timeout(Duration(seconds: 30)));
 
     test('a lagging engine-fallback refresh cannot overwrite a newer play', () async {
-      final adapters = {
-        'engine-a': _fake('engine-a', failOn: const {'open'}),
-        'engine-b': _fake('engine-b'),
-      };
-      final kernel = _kernel(adapters);
+      final engineA = _FreshEngineFactory('engine-a', failOn: const {'open'});
+      final engineB = _FreshEngineFactory('engine-b');
+      final kernel = _kernelFromFactories(<_FreshEngineFactory>[engineA, engineB]);
       final gate = Completer<List<PlayerSource>>();
       var calls = 0;
       final controller = _controller(
@@ -506,17 +549,24 @@ void main() {
       gate.complete(<PlayerSource>[_line('https://stale.example/live.flv')]);
 
       final deadline = DateTime.now().add(const Duration(seconds: 8));
-      while (DateTime.now().isBefore(deadline) && !adapters['engine-b']!.calls.contains('play')) {
+      while (DateTime.now().isBefore(deadline) &&
+          !engineB.adapters.any((adapter) => adapter.calls.contains('play'))) {
         await Future<void>.delayed(const Duration(milliseconds: 20));
       }
-      expect(adapters['engine-b']!.calls, contains('play'));
+      expect(
+        engineB.adapters.any((adapter) => adapter.calls.contains('play')),
+        isTrue,
+        reason: 'the newer play must start on engine-b',
+      );
 
       var nextDone = false;
       next.then((_) => nextDone = true);
       var position = 500;
       final feedDeadline = DateTime.now().add(const Duration(seconds: 10));
       while (!nextDone && DateTime.now().isBefore(feedDeadline)) {
-        adapters['engine-b']!.updatePosition(Duration(milliseconds: position));
+        for (final adapter in List<FakePlayerAdapter>.of(engineB.adapters)) {
+          adapter.updatePosition(Duration(milliseconds: position));
+        }
         position += 250;
         await Future<void>.delayed(const Duration(milliseconds: 30));
       }
@@ -525,9 +575,13 @@ void main() {
 
       expect(controller.sources.map((source) => source.uri.host), ['b.example']);
       expect(
-        adapters['engine-b']!.openedSources.map((source) => source.uri.host),
+        engineB.adapters.expand((adapter) => adapter.openedSources).map((source) => source.uri.host),
         isNot(contains('stale.example')),
         reason: 'a late fallback refresh from a superseded sweep must never reach an engine',
+      );
+      expect(
+        engineB.adapters.expand((adapter) => adapter.openedSources).map((source) => source.uri.host),
+        contains('b.example'),
       );
       expect(failures, isEmpty);
 

@@ -7,7 +7,10 @@ import 'package:media_core_list_playback/media_core_list_playback.dart';
 final class _FakePlayer implements PlaybackListPlayer {
   final List<String> opened = <String>[];
   final List<Duration> seeks = <Duration>[];
+  @override
   Duration position = Duration.zero;
+
+  @override
   Duration duration = const Duration(minutes: 10);
   Object? openError;
 

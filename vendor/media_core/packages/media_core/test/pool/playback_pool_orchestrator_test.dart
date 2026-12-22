@@ -312,7 +312,7 @@ void main() {
     });
 
     test('a failing pause still recycles and releases the player', () async {
-      final pool = await build();
+      final pool = await build(config: const PlayerPoolConfig(preloadCount: 0));
       await pool.onVisibilityChanged(2, 1);
       final handle = host.handles.firstWhere((item) => item.openedSource == 'item2');
       handle.failPause = true;

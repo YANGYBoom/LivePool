@@ -716,8 +716,11 @@ final class PlaybackPoolOrchestrator {
       // escape here would strand the player in the host's pool.
       _log.debug(
         'release: pausing the player failed; releasing it anyway',
-        error: error,
-        fields: <String, Object?>{'playerId': assignment.handle.id, 'role': assignment.role.name},
+        fields: <String, Object?>{
+          'playerId': assignment.handle.id,
+          'role': assignment.role.name,
+          'error': '$error',
+        },
       );
     }
     if (_config.enableRecycle) {
