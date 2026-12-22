@@ -119,7 +119,9 @@ final class KernelPoolPlayerHost implements PoolPlayerHost {
       // `kernel.release` here would dispose it, so nothing would ever be
       // reused and every take would pay for a cold player - which is exactly
       // what the pool exists to avoid.
-      await handle.handle.recycle();
+      // The orchestrator already recycled the handle before handing it back;
+      // recycle is idempotent, and `PlayerKernel.acquire` recycles again on
+      // take. Calling it here too would close the backend twice per return.
       kernel.pool.release(handle.handle.id);
 
       return;

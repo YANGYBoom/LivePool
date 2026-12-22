@@ -219,13 +219,22 @@ extension PlayerHandleLifecycle on PlayerHandle {
   Future<void> recycle() {
     _ensureNotDisposed();
 
+    final hadSource = _currentSource != null;
+    final needsReset = hadSource || _backendReady || _runtime.session.state.active;
+
+    if (!needsReset) {
+      return Future<void>.value();
+    }
+
     _invalidateOperations();
 
     _currentSource = null;
     _backendReady = false;
     _playIntent = false;
     _ladder.reset();
-    _announceSource(null);
+    if (hadSource) {
+      _announceSource(null);
+    }
 
     return _enqueue(() async {
       if (_disposed) return;

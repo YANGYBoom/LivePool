@@ -202,11 +202,17 @@ final class PlaybackPoolOrchestrator {
   /// not restart what is playing. Everything else is released.
   Future<PlaybackPoolPlan> setItems(List<PlayerSource> sources) {
     _ensureNotDisposed();
+    final previous = List<PlayerSource>.of(_sources);
     _sources
       ..clear()
       ..addAll(sources);
 
-    _ratios.removeWhere((index, _) => index >= _sources.length);
+    // Visibility is reported per index. When the list changes, an old index no
+    // longer describes the same item, so its ratio must not carry over to
+    // whatever moved into that slot; unchanged entries keep their ratio.
+    bool isStale(int index) => index >= _sources.length || _sources[index] != previous[index];
+    _ratios.removeWhere((index, _) => isStale(index));
+    _reportOrder.removeWhere((index, _) => isStale(index));
     return _enqueue(() async {
       final stale = _assignments.values.where((assignment) => assignment.index >= _sources.length).toList();
       for (final assignment in stale) {
@@ -497,7 +503,15 @@ final class PlaybackPoolOrchestrator {
       'opening the active item',
       fields: <String, Object?>{'index': index, 'playerId': handle.id, 'uri': _sources[index].uri},
     );
-    await handle.open(_sources[index], autoPlay: true);
+    try {
+      await handle.open(_sources[index], autoPlay: true);
+    } catch (_) {
+      // An open that failed leaves no assignment behind: keeping the row would
+      // make later reconciliations drive a player that has gone back to the host.
+      _assignments.remove(handle.id);
+      await _host.release(handle);
+      rethrow;
+    }
     _assign(handle, index, PooledItemRole.active);
     playing.add(index);
   }
@@ -540,8 +554,13 @@ final class PlaybackPoolOrchestrator {
           'warm open timed out; the player goes back',
           fields: <String, Object?>{'index': index, 'playerId': handle.id, 'timeoutMs': timeout?.inMilliseconds},
         );
+        _assignments.remove(handle.id);
         await _host.release(handle);
         continue;
+      } catch (_) {
+        _assignments.remove(handle.id);
+        await _host.release(handle);
+        rethrow;
       }
       final assignment = _assign(handle, index, PooledItemRole.warming);
       assignment.openedFor = _now;
@@ -680,7 +699,11 @@ final class PlaybackPoolOrchestrator {
     if (assignment.handle.isDisposed) {
       return;
     }
-    await assignment.handle.pause();
+    try {
+      await assignment.handle.pause();
+    } catch (_) {
+      // Releasing must continue even when the backend is already gone.
+    }
     if (_config.enableRecycle) {
       // Back to the host, which may return it from the kernel's instance pool.
       await assignment.handle.recycle();
@@ -717,9 +740,13 @@ final class PlaybackPoolOrchestrator {
   }
 
   PlaybackPoolPlan _buildPlan(Set<int> playing, Set<int> warming, Set<int> released) {
+    final byIndex = <int, _Assignment>{};
+    for (final assignment in _assignments.values) {
+      byIndex[assignment.index] = assignment;
+    }
     final items = <PooledItemState>[];
     for (var index = 0; index < _sources.length; index++) {
-      final assignment = _findAssignment(index);
+      final assignment = byIndex[index];
       items.add(
         PooledItemState(
           index: index,

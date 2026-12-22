@@ -12,6 +12,8 @@ final class _FakeHandle implements PoolPlayerHandle {
   String? openedSource;
   bool isPlaying = false;
   bool stallNonAutoplayOpens = false;
+  bool failOpen = false;
+  bool failPause = false;
   int openCount = 0;
   int playCount = 0;
   int pauseCount = 0;
@@ -24,6 +26,9 @@ final class _FakeHandle implements PoolPlayerHandle {
 
   @override
   Future<void> open(PlayerSource source, {bool autoPlay = false}) async {
+    if (failOpen) {
+      throw StateError('open failed');
+    }
     if (stallNonAutoplayOpens && !autoPlay) {
       // Never completes: the orchestrator's preload timeout is what ends it.
       await Completer<void>().future;
@@ -42,6 +47,9 @@ final class _FakeHandle implements PoolPlayerHandle {
   @override
   Future<void> pause() async {
     pauseCount++;
+    if (failPause) {
+      throw StateError('pause failed');
+    }
     isPlaying = false;
   }
 
@@ -67,11 +75,14 @@ final class _FakeHost implements PoolPlayerHost {
   /// When true, handles opened *not* as the active item never complete —
   /// standing in for a slow or broken preload.
   bool stallOpens = false;
+  bool failOpens = false;
 
   @override
   Future<PoolPlayerHandle> acquire() async {
     acquireCount++;
-    final handle = _FakeHandle('player${handles.length}')..stallNonAutoplayOpens = stallOpens;
+    final handle = _FakeHandle('player${handles.length}')
+      ..stallNonAutoplayOpens = stallOpens
+      ..failOpen = failOpens;
     handles.add(handle);
     return handle;
   }
@@ -265,6 +276,37 @@ void main() {
       expect(plan.activeIndex, 2);
       expect(plan.warming, isEmpty, reason: 'a warm player that cannot open is not worth holding');
       expect(host.releaseCount, greaterThan(0));
+      expect(pool.heldCount, 1, reason: 'only the active item remains assigned');
+    });
+
+    test('a failed active open leaves no assignment behind', () async {
+      final pool = await build();
+      host.failOpens = true;
+
+      await expectLater(pool.onVisibilityChanged(2, 1), throwsA(isA<StateError>()));
+
+      expect(pool.heldCount, 0);
+      expect(pool.handleFor(2), isNull);
+      expect(host.releaseCount, 1);
+
+      host.failOpens = false;
+      final plan = await pool.reconcile();
+
+      expect(plan.activeIndex, 2);
+      expect(pool.heldCount, greaterThan(0));
+    });
+
+    test('a failing pause still recycles and releases the player', () async {
+      final pool = await build();
+      await pool.onVisibilityChanged(2, 1);
+      final handle = host.handles.firstWhere((item) => item.openedSource == 'item2');
+      handle.failPause = true;
+
+      await pool.releaseAll();
+
+      expect(handle.recycleCount, 1);
+      expect(host.releaseCount, 1);
+      expect(pool.heldCount, 0);
     });
 
     test('keepWarm keeps an idle player instead of releasing it', () async {
@@ -375,6 +417,23 @@ void main() {
 
       expect(pool.heldCount, lessThanOrEqualTo(1));
       expect(host.releaseCount, greaterThan(0));
+    });
+
+    test('a refresh keeps visibility for unchanged items and drops stale ratios', () async {
+      final pool = await build(count: 3);
+      await pool.onVisibilityChanged(1, 1);
+      expect(pool.activeIndex, 1);
+
+      final same = await pool.setItems(_sources(3));
+      expect(same.activeIndex, 1, reason: 'equal sources keep their visibility ratio');
+      expect(pool.roleOf(1), PooledItemRole.active);
+
+      final changed = await pool.setItems(<PlayerSource>[
+        _source('item0'),
+        _source('other'),
+        _source('item2'),
+      ]);
+      expect(changed.activeIndex, isNull, reason: 'the old ratio must not stick to a different source');
     });
 
     test('releaseAll gives every player back', () async {
