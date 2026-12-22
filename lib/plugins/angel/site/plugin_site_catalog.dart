@@ -47,6 +47,7 @@ class AngelPluginSiteHandle {
     displayName: displayName,
     invoker: invoker,
     supportsHomeFeed: _declaresHomeFeed,
+    verifyStateFromRoomList: roomListStateVerificationFor(siteId),
     hiddenAreaGroupIds: hiddenAreaGroupsFor(siteId),
     hiddenAreaIds: hiddenAreaIdsFor(siteId),
   );
@@ -75,6 +76,23 @@ const Map<String, Set<String>> kHiddenAngelAreaIds = <String, Set<String>>{
   // 来秀的「男主播」分区。
   'liveall': <String>{'laixiu_male'},
 };
+
+/// 自报开播状态不可信的聚合插件。
+///
+/// 「直播聚合」（liveall）的 `getLiveState` 是固定返回在播的占位实现，
+/// `getRoomDetail` 也只回写死在播和占位资料；关注页照着刷新会把所有房间都
+/// 显示成正在直播，分不出开播还是没开播。列在这里的插件改由宿主核对
+/// 「房间是否还出现在对应子平台的直播列表里」，不再相信 `getLiveState`。
+const Set<String> kRoomListVerifiedAngelPlugins = <String>{'liveall'};
+
+/// 某个插件站点的开播状态是否要用直播列表核验。站点 id 可能是插件 id，
+/// 也可能带 `angel_` 前缀，两种都认。
+bool roomListStateVerificationFor(String siteId) {
+  final String id = siteId.trim().toLowerCase();
+  if (kRoomListVerifiedAngelPlugins.contains(id)) return true;
+  const String prefix = 'angel_';
+  return id.startsWith(prefix) && kRoomListVerifiedAngelPlugins.contains(id.substring(prefix.length));
+}
 
 /// 站点 id 可能是插件 id，也可能带 `angel_` 前缀（宿主站点 id 约定），两种都认。
 Set<String> _hiddenFor(Map<String, Set<String>> table, String siteId) {

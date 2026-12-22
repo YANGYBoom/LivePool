@@ -28,6 +28,7 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
     required String displayName,
     required this.invoker,
     this.supportsHomeFeed = false,
+    this.verifyStateFromRoomList = false,
     this.hiddenAreaGroupIds = const <String>{},
     this.hiddenAreaIds = const <String>{},
     this.playbackCacheTtl = const Duration(seconds: 20),
@@ -39,6 +40,11 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
 
   final AngelPluginInvoker invoker;
   final bool supportsHomeFeed;
+
+  /// 插件自报的开播状态不可信时（例如「直播聚合」liveall 的 `getLiveState`
+  /// 固定返回在播），关注刷新改为核对该房间是否还出现在插件对应子平台的
+  /// 直播列表里：列表里没有就是未开播。见 [kRoomListVerifiedAngelPlugins]。
+  final bool verifyStateFromRoomList;
 
   /// 不展示的分区组 id（聚合类插件里用来砍掉不需要的子平台/分组）。
   final Set<String> hiddenAreaGroupIds;
@@ -78,6 +84,13 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
   String get _roomMetadataPrefKey => 'angelRoomMeta_$id';
 
   List<LiveArea>? _categoryAreas;
+
+  /// 聚合插件子平台（roomId 第一个 `@` 前的前缀）→ 该子平台当前直播列表。
+  /// 一轮关注刷新里同子平台的多个房间共享一次列表请求；过期的缓存见
+  /// [_roomListTtl]。
+  final Map<String, _RoomListSnapshot> _roomListCache = <String, _RoomListSnapshot>{};
+  final Map<String, Future<_RoomListSnapshot?>> _roomListInflight = <String, Future<_RoomListSnapshot?>>{};
+  static const Duration _roomListTtl = Duration(seconds: 30);
 
   /// 首次目录装配后是否已经做过一次静默复查（每个进程一次）。
   bool _catalogueRevalidated = false;
@@ -408,6 +421,12 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
   Future<LiveRoom> getRoomDetailForRefresh(LiveRoom liveroom) async {
     final String roomId = liveroom.roomId ?? '';
     final String userId = _userIdFor(liveroom);
+    if (verifyStateFromRoomList && roomId.isNotEmpty) {
+      final String? subPlatform = _aggregateSubPlatformOf(roomId);
+      if (subPlatform != null) {
+        return _refreshFromLiveRoomList(liveroom, subPlatform);
+      }
+    }
     if (roomId.isNotEmpty) {
       final Stopwatch watch = Stopwatch()..start();
       try {
@@ -507,6 +526,180 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
     }, PluginRoomDto.fromJson);
     detail = await _recoverMetadata(liveroom, detail, timeout: statusCallTimeout);
     return _merge(liveroom, detail, null);
+  }
+
+  /// 聚合插件的房间号形如 `laixiu@123`、`vvxq@LP1@@https://...`，第一个 `@`
+  /// 前就是子平台标识。不像聚合房间号时返回 null，交回普通的 `getLiveState` 流程。
+  String? _aggregateSubPlatformOf(String roomId) {
+    final String trimmed = roomId.trim();
+    final int at = trimmed.indexOf('@');
+    if (at <= 0) {
+      return null;
+    }
+    final String key = trimmed.substring(0, at).trim().toLowerCase();
+    return key.isEmpty ? null : key;
+  }
+
+  /// 用插件自己的直播列表判断关注房间的开播状态。
+  ///
+  /// 聚合插件的 `getLiveState` 只是占位实现（固定回在播），`getRoomDetail`
+  /// 也只回占位资料；而 `getRooms` 返回的就是该子平台当前的直播列表，
+  /// 房间还在列表里就是在播，不在就是未开播。列表里顺手带回的标题、主播名、
+  /// 封面正是刷新想要的元数据，所以这里不需要再调 `getLiveState`/`getRoomDetail`。
+  Future<LiveRoom> _refreshFromLiveRoomList(LiveRoom liveroom, String subPlatform) async {
+    final _RoomListSnapshot? snapshot = await _liveRoomListFor(subPlatform);
+    if (snapshot == null) {
+      // 列表拿不到（接口失败/超时）时不能沿用插件固定返回的「在播」：
+      // 让这次刷新失败，关注页按「状态待确认」处理，进入失败冷却。
+      throw _LiveListUnavailableException('无法获取 $id/$subPlatform 的直播列表');
+    }
+    final PluginRoomDto? listed = snapshot.rooms[_roomListRoomKey(liveroom.roomId ?? '')];
+    if (listed == null) {
+      // 直播列表里已经没有这个房间：未开播。保留本地已存的资料与封面。
+      return liveroom.copyWith(status: false, liveStatus: LiveStatus.offline);
+    }
+    // 聚合列表里的房间通常没写 liveState（列表本身就是在播房间）；个别
+    // 子平台（Stripchat、体育直播）会带 0/2 状态，那就按状态字段翻译。
+    final String? state = listed.liveState;
+    final PluginRoomDto effective = state == null || state.trim().isEmpty
+        ? PluginRoomDto(
+            userName: listed.userName,
+            roomTitle: listed.roomTitle,
+            roomCover: listed.roomCover,
+            userHeadImg: listed.userHeadImg,
+            userId: listed.userId,
+            roomId: listed.roomId,
+            liveState: '1',
+            liveWatchedCount: listed.liveWatchedCount,
+          )
+        : listed;
+    return _merge(liveroom, effective, null);
+  }
+
+  /// 房间身份在聚合列表里的比对键。VV 星球的 roomId 带着播放地址
+  /// （`vvxq@LP1@@https://...`），地址变了还是同一个房间，所以 `@@` 之后不参与
+  /// 比对；大小写不同的编号视为同一间。
+  String _roomListRoomKey(String roomId) {
+    final String trimmed = roomId.trim().toLowerCase();
+    final int at = trimmed.indexOf('@@');
+    return at >= 0 ? trimmed.substring(0, at) : trimmed;
+  }
+
+  Future<_RoomListSnapshot?> _liveRoomListFor(String subPlatform) {
+    final _RoomListSnapshot? cached = _roomListCache[subPlatform];
+    if (cached != null && cached.isFresh(_roomListTtl)) {
+      return Future<_RoomListSnapshot?>.value(cached);
+    }
+    final Future<_RoomListSnapshot?>? pending = _roomListInflight[subPlatform];
+    if (pending != null) {
+      return pending;
+    }
+    late final Future<_RoomListSnapshot?> tracked;
+    tracked = _fetchLiveRoomList(subPlatform)
+        .then((_RoomListSnapshot? snapshot) {
+          if (snapshot != null) {
+            _roomListCache[subPlatform] = snapshot;
+          }
+          return snapshot;
+        })
+        .timeout(statusCallTimeout, onTimeout: () => null)
+        .whenComplete(() {
+          if (identical(_roomListInflight[subPlatform], tracked)) {
+            _roomListInflight.remove(subPlatform);
+          }
+        });
+    _roomListInflight[subPlatform] = tracked;
+    return tracked;
+  }
+
+  Future<_RoomListSnapshot?> _fetchLiveRoomList(String subPlatform) async {
+    try {
+      final List<PluginCategoryDto> groups = await _call<List<PluginCategoryDto>>(
+        'getCategories',
+        const <String, Object?>{},
+        (Object? json) => _asList(json).map(PluginCategoryDto.fromJson).toList(),
+      );
+      final List<({String id, String parentId})> queries = _liveListQueriesFor(groups, subPlatform);
+      if (queries.isEmpty) {
+        return null;
+      }
+      final List<List<PluginRoomDto>> pages = await Future.wait(
+        queries.map(
+          (({String id, String parentId}) query) => _call<List<PluginRoomDto>>('getRooms', <String, Object?>{
+            'id': query.id,
+            'parentId': query.parentId,
+            'page': 1,
+          }, (Object? json) => _asList(json).map(PluginRoomDto.fromJson).toList()),
+        ),
+      );
+      final Map<String, PluginRoomDto> rooms = <String, PluginRoomDto>{};
+      for (final List<PluginRoomDto> page in pages) {
+        for (final PluginRoomDto dto in page) {
+          final String key = _roomListRoomKey(dto.roomId);
+          if (key.isNotEmpty) {
+            rooms.putIfAbsent(key, () => dto);
+          }
+        }
+      }
+      return _RoomListSnapshot(rooms: rooms, createdAt: DateTime.now());
+    } on Object catch (error) {
+      if (kDebugMode) {
+        debugPrint('Angel $id 直播列表核验失败（$subPlatform）：$error');
+      }
+      return null;
+    }
+  }
+
+  /// 子平台 → 要查的直播列表分区。普通平台是「平台」分组及其「全部/正在直播」
+  /// 子项；Stripchat 是 4 个性别分组（每个分组本身就是一份完整列表）。
+  List<({String id, String parentId})> _liveListQueriesFor(List<PluginCategoryDto> groups, String subPlatform) {
+    final String key = subPlatform.trim().toLowerCase();
+    final List<({String id, String parentId})> queries = <({String id, String parentId})>[];
+    void add(String id, String parentId) {
+      final String trimmed = id.trim();
+      if (trimmed.isEmpty) {
+        return;
+      }
+      if (queries.any((({String id, String parentId}) q) => q.id == trimmed && q.parentId == parentId)) {
+        return;
+      }
+      queries.add((id: trimmed, parentId: parentId));
+    }
+
+    for (final PluginCategoryDto group in groups) {
+      final String groupId = group.id.trim().toLowerCase();
+      if (groupId != key && !groupId.startsWith('${key}_')) {
+        continue;
+      }
+      final PluginCategoryDto? allEntry = _liveListAllEntry(group);
+      if (allEntry != null) {
+        add(allEntry.id, group.id);
+      } else {
+        // 没有「全部 / 正在直播」子项：扁平分组按插件自己的首个分区（对聚合
+        // 插件就是全部直播）返回；Stripchat 性别分组则返回整组。
+        add(group.id, group.parentId);
+      }
+    }
+    return queries;
+  }
+
+  PluginCategoryDto? _liveListAllEntry(PluginCategoryDto group) {
+    final String groupId = group.id.trim().toLowerCase();
+    for (final PluginCategoryDto child in group.children) {
+      final String title = child.title.trim().toLowerCase();
+      final String childId = child.id.trim().toLowerCase();
+      if (title.startsWith('全部') ||
+          title.startsWith('所有') ||
+          title.contains('正在直播') ||
+          title.contains('直播中') ||
+          title == 'all' ||
+          title == 'live' ||
+          title == 'online' ||
+          (groupId.isNotEmpty && (childId == '${groupId}_all' || childId == '${groupId}_live'))) {
+        return child;
+      }
+    }
+    return null;
   }
 
   @override
@@ -1183,6 +1376,28 @@ class _PlaybackCacheEntry {
   final DateTime createdAt;
 
   bool isFresh(Duration ttl) => DateTime.now().difference(createdAt) < ttl;
+}
+
+/// 聚合插件某个子平台当前的直播列表快照：比对键 → 列表里的房间。
+class _RoomListSnapshot {
+  _RoomListSnapshot({required this.rooms, required this.createdAt});
+
+  final Map<String, PluginRoomDto> rooms;
+  final DateTime createdAt;
+
+  bool isFresh(Duration ttl) => DateTime.now().difference(createdAt) < ttl;
+}
+
+/// 聚合插件的直播列表拉不到时抛出：这次刷新按失败处理（房间保持「状态待确认」），
+/// 不能退回插件固定返回的「在播」。实现 [Exception] 而不是 [Error]，避免被
+/// 关注页刷新当成程序错误打完整堆栈。
+class _LiveListUnavailableException implements Exception {
+  _LiveListUnavailableException(this.message);
+
+  final String message;
+
+  @override
+  String toString() => 'AngelLiveListUnavailable: $message';
 }
 
 /// 插件的 `getLiveState` 按合约回 `{ "liveState": "..." }`，老插件会把状态
