@@ -35,6 +35,7 @@ Layering is `app -> core, shared, domains, features`; `core -> nothing above`;
 - Read [UPSTREAM_REVIEW_POLICY.md](UPSTREAM_REVIEW_POLICY.md) only for upstream comparison/integration. Every incoming commit/file needs review before an authorized merge. A local fix does not imply an upstream merge.
 - Android and Windows are maintained first. New feature requests in fork Issues route upstream; explicit user-requested development retains its requested scope.
 - Preserve playback/session ownership, user pause/exit intent, source-generation fences, bounded caches and existing settings migration. Avoid replacing diagnosis with repeated delays, refreshes or retries.
+- 公开更新说明（`RELEASE_NOTES_OHOS.md`、GitHub Release 正文等）只写面向用户的功能与修复，不列出内部扩展/插件相关条目；内部插件相关改动不要放进公开发布内容。
 
 ## Validation and delivery
 

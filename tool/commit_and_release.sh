@@ -204,6 +204,9 @@ if [ ! -s "$section_file" ]; then
 fi
 
 cp "$section_file" "$notes_file"
+if grep -qi 'angel' "$notes_file"; then
+  die "更新说明包含内部插件相关条目，请先从 RELEASE_NOTES_OHOS.md 中移除后再发布。"
+fi
 if ! grep -q '未签名' "$notes_file"; then
   {
     printf '\n> 本 Release 提供的 HAP 为未签名包（release 模式构建），下载后需自行签名再安装。\n'
