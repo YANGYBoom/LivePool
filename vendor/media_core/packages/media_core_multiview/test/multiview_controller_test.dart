@@ -249,6 +249,124 @@ void main() {
 
       expect(await wall.advanceCell(0), isFalse);
     });
+
+    test('assignAll fills a 3x3 wall concurrently', () async {
+      final gate = Completer<void>();
+      var resolving = 0;
+      final nine = MultiviewController(
+        players: host,
+        clock: () => now,
+        config: MultiviewConfig.defaults.copyWith(
+          layout: MultiviewLayout.nine,
+          maxCells: 9,
+        ),
+        qualityResolver: (source, preference) async {
+          resolving++;
+          await gate.future;
+          return source;
+        },
+      );
+      addTearDown(nine.dispose);
+
+      final filling = nine.assignAll(
+        List<MultiviewCellSource>.generate(9, (index) => _room('r$index')),
+      );
+
+      final deadline = DateTime.now().add(const Duration(milliseconds: 500));
+      while (DateTime.now().isBefore(deadline) && resolving < 9) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      expect(
+        resolving,
+        9,
+        reason: 'all nine cells must begin opening in parallel, not one by one',
+      );
+
+      gate.complete();
+      await filling;
+
+      expect(nine.snapshot.playingCount, 9);
+      expect(host.acquireCount, 9);
+    });
+
+    test('a failing cell in assignAll does not take down the rest of the wall', () async {
+      final mixed = MultiviewController(
+        players: host,
+        clock: () => now,
+        qualityResolver: (source, preference) async {
+          if (source.roomId == 'b') {
+            throw StateError('room b refused');
+          }
+          return source;
+        },
+      );
+      addTearDown(mixed.dispose);
+
+      await mixed.assignAll(<MultiviewCellSource>[
+        _room('a'),
+        _room('b'),
+        _room('c'),
+      ]);
+
+      expect(mixed.cells[0].status, MultiviewCellStatus.playing);
+      expect(mixed.cells[1].status, MultiviewCellStatus.failed);
+      expect(mixed.cells[1].failure?.kind, MultiviewCellFailureKind.startFailure);
+      expect(mixed.cells[1].failure?.message, contains('room b refused'));
+      expect(mixed.cells[2].status, MultiviewCellStatus.playing);
+      expect(mixed.snapshot.playingCount, 2);
+    });
+
+    test('restart and advance serialize on one cell without taking extra handles', () async {
+      final firstResolve = Completer<void>();
+      var resolveCalls = 0;
+      final serial = MultiviewController(
+        players: host,
+        clock: () => now,
+        qualityResolver: (source, preference) async {
+          resolveCalls++;
+          if (resolveCalls == 1) {
+            await firstResolve.future;
+          }
+          return source;
+        },
+      );
+      addTearDown(serial.dispose);
+
+      final playlist = <MultiviewCellSource>[
+        _room('a'),
+        _room('b'),
+        _room('c'),
+      ];
+      final assigning = serial.assign(0, playlist.first, playlist: playlist);
+
+      final deadline = DateTime.now().add(const Duration(seconds: 1));
+      while (DateTime.now().isBefore(deadline) && resolveCalls < 1) {
+        await Future<void>.delayed(const Duration(milliseconds: 5));
+      }
+      expect(resolveCalls, 1);
+
+      final restarting = serial.restartCell(0);
+      final advancing = serial.advanceCell(0);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      expect(resolveCalls, 1, reason: 'restart and advance must queue behind the in-flight assign');
+      expect(serial.cells[0].status, MultiviewCellStatus.starting);
+
+      firstResolve.complete();
+      await assigning;
+      await restarting;
+      final advanced = await advancing;
+
+      expect(advanced, isTrue);
+      expect(serial.cells[0].source?.roomId, 'b');
+      expect(serial.cells[0].status, MultiviewCellStatus.playing);
+      expect(
+        host.acquireCount,
+        2,
+        reason: 'assign and restart acquire once each; advance reuses the live handle',
+      );
+      expect(host.releaseCount, 1);
+    });
   });
 
   group('MultiviewController audio focus', () {

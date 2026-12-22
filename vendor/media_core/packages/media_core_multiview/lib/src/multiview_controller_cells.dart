@@ -4,6 +4,34 @@ part of 'multiview_controller.dart';
 /// inside the device's limits, and per-cell danmaku sessions.
 extension MultiviewControllerCells on MultiviewController {
   // ---------------------------------------------------------------------------
+  // Per-cell operation queue
+  // ---------------------------------------------------------------------------
+
+  /// Serializes every operation on [index].
+  ///
+  /// The chain entry is registered before [action] can run, so operations
+  /// called from inside an action (or synchronously right after dispatch)
+  /// queue behind it instead of racing or self-locking.
+  Future<T> _runCellOp<T>(int index, Future<T> Function() action) {
+    final previous = _cellChains[index] ?? Future<void>.value();
+    final result = Completer<T>();
+    late final Future<void> chain;
+    chain = previous.then((_) async {
+      try {
+        result.complete(await action());
+      } catch (error, stackTrace) {
+        result.completeError(error, stackTrace);
+      }
+    }).whenComplete(() {
+      if (identical(_cellChains[index], chain)) {
+        _cellChains.remove(index);
+      }
+    });
+    _cellChains[index] = chain;
+    return result.future;
+  }
+
+  // ---------------------------------------------------------------------------
   // Cells
   // ---------------------------------------------------------------------------
 
@@ -14,7 +42,20 @@ extension MultiviewControllerCells on MultiviewController {
     List<MultiviewCellSource>? playlist,
   }) async {
     _ensureNotDisposed();
-    final cell = _cellAt(index);
+    _cellAt(index);
+    return _runCellOp<void>(
+      index,
+      () => _assignCell(index, source, playlist: playlist),
+    );
+  }
+
+  /// Body of [assign]; runs already inside [index]'s operation chain.
+  Future<void> _assignCell(
+    int index,
+    MultiviewCellSource source, {
+    List<MultiviewCellSource>? playlist,
+  }) async {
+    final cell = _cells[index];
 
     if (_config.budgetPolicy == MultiviewBudgetPolicy.refuseNewCells &&
         _isAtBudget &&
@@ -60,13 +101,40 @@ extension MultiviewControllerCells on MultiviewController {
   }
 
   /// Fills the wall from [sources], one per cell, in order.
+  ///
+  /// Cells fill concurrently so one slow or failing room does not hold up the
+  /// rest of the wall. A failing cell is marked failed with its failure
+  /// recorded; the other cells are still assigned.
   Future<void> assignAll(List<MultiviewCellSource> sources) async {
     _ensureNotDisposed();
     final limit = sources.length < _config.effectiveMaxCells
         ? sources.length
         : _config.effectiveMaxCells;
-    for (var index = 0; index < limit; index++) {
-      await assign(index, sources[index]);
+    await Future.wait(<Future<void>>[
+      for (var index = 0; index < limit; index++)
+        _assignAllCell(index, sources[index]),
+    ]);
+  }
+
+  Future<void> _assignAllCell(int index, MultiviewCellSource source) async {
+    try {
+      await assign(index, source);
+    } catch (error, stackTrace) {
+      final cell = _cells[index];
+      cell.failure ??= MultiviewCellFailure(
+        kind: MultiviewCellFailureKind.startFailure,
+        message: error.toString(),
+        attempt: cell.restarts + 1,
+        cause: error,
+      );
+      cell.status = MultiviewCellStatus.failed;
+      _log.error(
+        'cell failed while filling the wall',
+        error: error,
+        stackTrace: stackTrace,
+        fields: <String, Object?>{'index': index, 'roomId': source.roomId},
+      );
+      _emit();
     }
   }
 
@@ -77,6 +145,11 @@ extension MultiviewControllerCells on MultiviewController {
   /// keeps cycling through the rooms that are live.
   Future<bool> advanceCell(int index) async {
     _ensureNotDisposed();
+    _cellAt(index);
+    return _runCellOp<bool>(index, () => _advanceCell(index));
+  }
+
+  Future<bool> _advanceCell(int index) async {
     final playlist = _playlists[index];
     final current = _cells[index].source;
     if (playlist == null || playlist.isEmpty || current == null) {
@@ -96,22 +169,25 @@ extension MultiviewControllerCells on MultiviewController {
         'playlistSize': playlist.length,
       },
     );
-    await assign(index, next, playlist: playlist);
+    await _assignCell(index, next, playlist: playlist);
     return true;
   }
 
   /// Clears [index]: stops it and gives its player back.
   Future<void> clear(int index) async {
     _ensureNotDisposed();
-    final cell = _cells[index];
-    cell.source = null;
-    cell.qualityLabel = null;
-    cell.failure = null;
-    cell.restarts = 0;
-    cell.status = MultiviewCellStatus.empty;
-    _playlists.remove(index);
-    await _releaseCell(index);
-    _emit();
+    _cellAt(index);
+    return _runCellOp<void>(index, () async {
+      final cell = _cells[index];
+      cell.source = null;
+      cell.qualityLabel = null;
+      cell.failure = null;
+      cell.restarts = 0;
+      cell.status = MultiviewCellStatus.empty;
+      _playlists.remove(index);
+      await _releaseCell(index);
+      _emit();
+    });
   }
 
   /// Clears every cell.
@@ -127,55 +203,67 @@ extension MultiviewControllerCells on MultiviewController {
   /// Starts [index] again from its current source.
   Future<void> restartCell(int index) async {
     _ensureNotDisposed();
-    final cell = _cells[index];
-    if (cell.source == null) {
-      return;
-    }
-    await _releaseCell(index);
-    await _openCell(cell);
-    _emit();
+    _cellAt(index);
+    return _runCellOp<void>(index, () async {
+      final cell = _cells[index];
+      if (cell.source == null) {
+        return;
+      }
+      await _releaseCell(index);
+      await _openCell(cell);
+      _emit();
+    });
   }
 
   /// Stops [index] but keeps its room assigned.
   Future<void> stopCell(int index) async {
     _ensureNotDisposed();
-    final handle = _handles[index];
-    if (handle != null) {
-      await handle.pause();
-    }
-    _cells[index].status = MultiviewCellStatus.empty;
-    _emit();
+    _cellAt(index);
+    return _runCellOp<void>(index, () async {
+      final handle = _handles[index];
+      if (handle != null) {
+        await handle.pause();
+      }
+      _cells[index].status = MultiviewCellStatus.empty;
+      _emit();
+    });
   }
 
   /// Pauses [index]; the stall watchdog skips paused cells.
   Future<void> pauseCell(int index) async {
     _ensureNotDisposed();
-    final handle = _handles[index];
-    final cell = _cellAt(index);
-    if (handle == null || !cell.isPlaying) {
-      return;
-    }
-    await handle.pause();
-    cell.status = MultiviewCellStatus.paused;
-    _emit();
+    _cellAt(index);
+    return _runCellOp<void>(index, () async {
+      final handle = _handles[index];
+      final cell = _cells[index];
+      if (handle == null || !cell.isPlaying) {
+        return;
+      }
+      await handle.pause();
+      cell.status = MultiviewCellStatus.paused;
+      _emit();
+    });
   }
 
   /// Resumes a [MultiviewCellStatus.paused] cell and restarts its stall clock.
   Future<void> resumeCell(int index) async {
     _ensureNotDisposed();
-    final handle = _handles[index];
-    final cell = _cellAt(index);
-    if (handle == null || !cell.isPaused) {
-      return;
-    }
-    _progress[index] = (
-      position: _progress[index]?.position ?? Duration.zero,
-      at: _clock(),
-    );
-    await handle.play();
-    cell.status = MultiviewCellStatus.playing;
-    await _applyAudio();
-    _emit();
+    _cellAt(index);
+    return _runCellOp<void>(index, () async {
+      final handle = _handles[index];
+      final cell = _cells[index];
+      if (handle == null || !cell.isPaused) {
+        return;
+      }
+      _progress[index] = (
+        position: _progress[index]?.position ?? Duration.zero,
+        at: _clock(),
+      );
+      await handle.play();
+      cell.status = MultiviewCellStatus.playing;
+      await _applyAudio();
+      _emit();
+    });
   }
 
   /// Overrides the audio-mode volume of [index].

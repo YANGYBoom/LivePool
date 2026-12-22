@@ -135,15 +135,20 @@ extension _MultiviewControllerInternals on MultiviewController {
   }
 
   Future<void> _releaseCell(int index) async {
+    // Detach the cell synchronously before any await so a concurrent reader
+    // (snapshot, memory report, next assignment) never sees a half-cleared
+    // cell still holding a player or progress entry.
     final subscription = _progressSubscriptions.remove(index);
-    await subscription?.cancel();
     _progress.remove(index);
     _cellVolumes.remove(index);
     final handle = _handles.remove(index);
+    if (handle != null && index < _cells.length) {
+      _cells[index].playerId = null;
+    }
+    await subscription?.cancel();
     if (handle == null) {
       return;
     }
-    _cells[index].playerId = null;
     await handle.pause();
     await handle.recycle();
     // Back to the host, which may return it from the kernel's instance pool: a

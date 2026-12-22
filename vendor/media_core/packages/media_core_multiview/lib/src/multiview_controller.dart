@@ -108,6 +108,9 @@ final class MultiviewController {
   /// Cell index → its player handle.
   final Map<int, PoolPlayerHandle> _handles = <int, PoolPlayerHandle>{};
 
+  /// Cell index → tail of that cell's serialized operation chain.
+  final Map<int, Future<void>> _cellChains = <int, Future<void>>{};
+
   /// Cell index → per-cell substreams.
   final Map<int, StreamSubscription<PlayerTransportState>>
   _progressSubscriptions = <int, StreamSubscription<PlayerTransportState>>{};
