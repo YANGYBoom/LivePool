@@ -473,6 +473,82 @@ void main() {
       expect(layout.cells[1].width, closeTo(0.5, 0.08));
     });
 
+    test('1 大格 + 右侧田字四格（斗鱼 5 人连麦）→ 5 格', () {
+      // 左半是主画面，右半按 2 列 × 2 行排四个小窗。只看垂直或水平方向
+      // 都只能把右侧分成两格，合起来才是五个独立格位。
+      final frame = _paintRgb(480, 270, (x, y) {
+        if (x < 240) {
+          return _shift(const _Rgb3(50, 90, 150), _grain(x, y));
+        }
+        final right = x < 360;
+        final top = y < 135;
+        final base = right
+            ? (top ? const _Rgb3(220, 90, 70) : const _Rgb3(160, 70, 180))
+            : (top ? const _Rgb3(80, 180, 100) : const _Rgb3(200, 170, 60));
+        return _shift(base, _grain(x, y));
+      });
+
+      final layout = detector.detect(frame, width: 480, height: 270);
+
+      expect(layout, isNotNull, reason: '5 人连麦的田字侧栏不该被漏掉');
+      expect(layout!.cellCount, 5);
+      expect(layout.isTrustworthy, isTrue);
+      // 第一格是左侧大格，右边四格各占宽 1/4、高 1/2。
+      expect(layout.cells[0].width, closeTo(0.5, 0.05));
+      expect(layout.cells[0].height, 1);
+      for (var i = 1; i < 5; i++) {
+        expect(layout.cells[i].width, closeTo(0.25, 0.06));
+        expect(layout.cells[i].height, closeTo(0.5, 0.06));
+      }
+    });
+
+    test('上方大格 + 下方两小格并排（反向 1+2）→ 3 格', () {
+      // 抖音/快手三人 PK 常见构图：主画面占上半幅，下半幅左右并排两位。
+      // 主切分是横向的，下方那条竖切线平行于主切分 —— 旧实现只找垂直
+      // 子切线，会把下半幅当成一整格。
+      final frame = _paintRgb(320, 480, (x, y) {
+        // 用棋盘噪声：默认 grain 的 x 相位差会在上半幅凭空造出一条
+        // 「竖直硬切」，把这张图变成 2×2 而不是 1+2。
+        final n = (x + y).isEven ? 18 : -18;
+        if (y < 240) {
+          return _shift(const _Rgb3(60, 110, 170), n);
+        }
+        final base = x < 160 ? const _Rgb3(200, 110, 70) : const _Rgb3(90, 160, 100);
+        return _shift(base, n);
+      });
+
+      final layout = detector.detect(frame, width: 320, height: 480);
+
+      expect(layout, isNotNull);
+      expect(layout!.cellCount, 3);
+      expect(layout.cells[0].height, closeTo(0.5, 0.06));
+      expect(layout.cells[0].width, 1);
+      expect(layout.cells[1].width, closeTo(0.5, 0.06));
+      expect(layout.cells[2].width, closeTo(0.5, 0.06));
+    });
+
+    test('2×4 八人页面（斗鱼 8 人连麦）→ 8 格', () {
+      final frame = _paintRgb(480, 270, (x, y) {
+        final col = x < 120
+            ? 0
+            : x < 240
+            ? 1
+            : x < 360
+            ? 2
+            : 3;
+        final row = y < 135 ? 0 : 1;
+        final base = (col + row).isEven ? const _Rgb3(60, 80, 150) : const _Rgb3(210, 140, 70);
+        return _shift(base, _grain(x, y));
+      });
+
+      final layout = detector.detect(frame, width: 480, height: 270);
+
+      expect(layout, isNotNull, reason: '8 人宫格连麦不能因为格数多就漏检');
+      expect(layout!.cellCount, 8);
+      expect(layout.columns, 4);
+      expect(layout.rows, 2);
+    });
+
     test('非对等的竖边（单人游戏画面贴着 UI 面板）不再认成两格', () {
       // 设备实测的单人游戏房误判：游戏画面占左 76%，右侧是阵容面板。
       // 旧判据把它当成 1v1 分屏；网格均衡闸要求两格尺寸相近，必须拒绝。

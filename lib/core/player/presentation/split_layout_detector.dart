@@ -210,13 +210,18 @@ class SplitLayoutDetector {
   ///    放宽是因为真实合成画面里相邻两格的亮度经常接近（两路都是室内人像），
   ///    只有部分行能看出落差 —— 设备实测 1+3 的主切分贯穿率只有 0.51。
   /// 2. **子切分**：在主切分某一侧区域内找垂直于它的边，门槛反而收紧
-  ///    （0.6 / 40 / 连续性 0.2），因为区域小、噪声占比高。
+  ///    （0.6 / 40 / 连续性 0.2），因为区域小、噪声占比高。同一侧里还会找
+  ///    平行于主切分的边：它们覆盖「上方大格 + 下方两小格并排」以及
+  ///    「一大格 + 右侧田字四格」这类布局（斗鱼 5 人 / 7 人连麦、抖音多人
+  ///    PK 都会用到）。两种方向的子切线同时存在时，按行列交叉切成小网格。
   /// 3. **只落在一侧**：两侧都有子切线时整条放弃。那种形状说明这条「子切线」
   ///    其实是横贯整幅的内容边缘（桌沿、字幕条、地板线），不是合成器的格子
   ///    边界。单人房实测：把画面竖切一半后，左右两半各自都会切出同一道横线。
-  /// 4. 结果至少 3 格才认 —— 两条切线只切出 2 格的话，那是硬切路径已经覆盖
+  /// 4. **格子均衡**：被切分那一侧的所有格子，宽高各自都要接近（最大/最小
+  ///    不超过 [asymCellRatio]）。合成器按等分排版，参差的尺寸是画面内容边。
+  /// 5. 结果至少 3 格才认 —— 两条切线只切出 2 格的话，那是硬切路径已经覆盖
   ///    过的情形，这里不重复下注，也顺手挡掉「一条竖边 + 无子切分」的误判。
-  /// 5. 先裁掉画幅黑边再扫 —— 否则上下黑条会被当成一条横向主切分，把
+  /// 6. 先裁掉画幅黑边再扫 —— 否则上下黑条会被当成一条横向主切分，把
   ///    「黑边 / 画面」认成两格（实测会破坏硬切路径已有的黑边用例）。
   SplitLayout? _detectAsymmetric(Uint8List rgba, {required int width, required int height}) {
     final List<int>? content = _contentRect(rgba, width: width, height: height);
@@ -250,12 +255,16 @@ class SplitLayoutDetector {
     ]..sort((a, b) => b.score.compareTo(a.score));
     if (candidates.isEmpty) return null;
 
+    // 不直接返回第一条通过的候选：1+4 里「右侧两列之间的竖线」也贯穿全高，
+    // 可能先被当成主切分，给出「左大格 + 右两列」的 3 格近似结果。把所有
+    // 候选都走完，优先取格数更多的那个，和 detect() 里网格/非对称的取舍一致。
+    SplitLayout? best;
     for (final cut in candidates) {
       final bool alongX = cut.alongX;
       // 主切分把内容区分成两块：沿 X 切是左右，沿 Y 切是上下。
       final List<int> a = alongX ? <int>[cx0, cy0, cut.at, cy1] : <int>[cx0, cy0, cx1, cut.at];
       final List<int> b = alongX ? <int>[cut.at, cy0, cx1, cy1] : <int>[cx0, cut.at, cx1, cy1];
-      final List<_Cut> cutsA = _collectCuts(
+      final List<_Cut> cutsAPerp = _collectCuts(
         rgba,
         a[0],
         a[1],
@@ -267,7 +276,7 @@ class SplitLayoutDetector {
         contrastMin: _asymChildContrast,
         continuityMin: _asymChildContinuity,
       );
-      final List<_Cut> cutsB = _collectCuts(
+      final List<_Cut> cutsBPerp = _collectCuts(
         rgba,
         b[0],
         b[1],
@@ -279,12 +288,44 @@ class SplitLayoutDetector {
         contrastMin: _asymChildContrast,
         continuityMin: _asymChildContinuity,
       );
-      if (cutsA.isEmpty && cutsB.isEmpty) continue;
-      // 两侧都切得动 → 那道「子切线」贯穿整幅，是内容边缘而不是格子边界。
-      if (cutsA.isNotEmpty && cutsB.isNotEmpty) continue;
+      // 两侧的「垂直子切线」都成立 → 那道线贯穿整幅，是内容边缘而不是格子边界。
+      if (cutsAPerp.isNotEmpty && cutsBPerp.isNotEmpty) continue;
 
-      final List<List<int>> rectsA = _partition(a, alongX: !alongX, cuts: cutsA);
-      final List<List<int>> rectsB = _partition(b, alongX: !alongX, cuts: cutsB);
+      // 平行于主切分的子切线（只在一侧内部）：支持 1 大格 + 一侧并排小格，
+      // 以及 1 大格 + 一侧田字小网格（斗鱼/抖音多人 PK 常见）。
+      final List<_Cut> cutsAPar = _collectCuts(
+        rgba,
+        a[0],
+        a[1],
+        a[2],
+        a[3],
+        width: width,
+        alongX: alongX,
+        spanMin: _asymChildSpan,
+        contrastMin: _asymChildContrast,
+        continuityMin: _asymChildContinuity,
+      );
+      final List<_Cut> cutsBPar = _collectCuts(
+        rgba,
+        b[0],
+        b[1],
+        b[2],
+        b[3],
+        width: width,
+        alongX: alongX,
+        spanMin: _asymChildSpan,
+        contrastMin: _asymChildContrast,
+        continuityMin: _asymChildContinuity,
+      );
+
+      final List<List<int>> rectsA = _subdivideSide(a, mainAlongX: alongX, perpCuts: cutsAPerp, parCuts: cutsAPar);
+      final List<List<int>> rectsB = _subdivideSide(b, mainAlongX: alongX, perpCuts: cutsBPerp, parCuts: cutsBPar);
+      final bool aSplit = rectsA.length > 1;
+      final bool bSplit = rectsB.length > 1;
+      if (!aSplit && !bSplit) continue;
+      // 两侧各自又切出多格 → 交给网格路径（规则形状），这里不重复判。
+      if (aSplit && bSplit) continue;
+
       final List<List<int>> rects = <List<int>>[...rectsA, ...rectsB];
       if (rects.length < 3) continue;
       if (rects.length > maxCells * maxCells) continue;
@@ -292,20 +333,29 @@ class SplitLayoutDetector {
       // 结构闸一：切出多个格子的那一侧，本身必须占内容区足够大。
       // 单人房底部那条礼物/弹幕横幅（高 0.167）会被横切出 5 个「格子」——
       // 它是一条叠在画面上的 UI 带，不是一格连麦画面。
-      final int sideExtent = alongX
-          ? (cutsA.isEmpty ? cx1 - cut.at : cut.at - cx0)
-          : (cutsA.isEmpty ? cy1 - cut.at : cut.at - cy0);
+      final int sideExtent = alongX ? (aSplit ? a[2] - a[0] : b[2] - b[0]) : (aSplit ? a[3] - a[1] : b[3] - b[1]);
       final int mainAxisExtent = alongX ? (cx1 - cx0) : (cy1 - cy0);
       if (sideExtent < mainAxisExtent * _asymMinSideShare) continue;
 
-      // 结构闸二：同一侧里切出来的格子必须尺寸相近。合成器是按等分排版的
-      // （1+3 实测三格高度 0.331 / 0.333 / 0.336），而画面里的零碎内容边
-      // 切出来大小参差（单人房实测 0.152 ~ 0.265）。
-      if (!_subCellsUniform(cutsA.isEmpty ? rectsB : rectsA, alongX: !alongX)) continue;
+      // 结构闸二：同一侧里切出来的格子必须尺寸相近（宽、高各自比较）。
+      // 合成器是按等分排版的（1+3 实测三格高度 0.331 / 0.333 / 0.336），
+      // 而画面里的零碎内容边切出来大小参差（单人房实测 0.152 ~ 0.265）。
+      final List<List<int>> subRects = aSplit ? rectsA : rectsB;
+      if (!_subCellsUniform(subRects, alongX: true) || !_subCellsUniform(subRects, alongX: false)) continue;
 
-      return _layoutFromRects(rects, width: width, height: height, cuts: <_Cut>[cut, ...cutsA, ...cutsB]);
+      final SplitLayout layout = _layoutFromRects(
+        rects,
+        width: width,
+        height: height,
+        cuts: <_Cut>[cut, ...cutsAPerp, ...cutsBPerp, ...cutsAPar, ...cutsBPar],
+      );
+      if (best == null ||
+          layout.cellCount > best.cellCount ||
+          (layout.cellCount == best.cellCount && layout.confidence > best.confidence)) {
+        best = layout;
+      }
     }
-    return null;
+    return best;
   }
 
   /// 画面里真正有内容的矩形（裁掉四边贴边、整条近黑的画幅黑边）。
@@ -354,6 +404,41 @@ class SplitLayoutDetector {
     }
     if (bottom - top < 48 || right - left < 48) return null;
     return <int>[left, top, right, bottom];
+  }
+
+  /// 把主切分的一侧按子切线切成格子。
+  ///
+  /// 垂直于主切分的子切线把一侧切成多行（主切分竖直）或多列（主切分水平），
+  /// 和以前一致；平行于主切分的子切线则把这一侧并排切开。两种同时存在时
+  /// 按交叉位置组成小网格：比如「左大格 + 右侧田字四格」的右侧是 2 列 × 2 行，
+  /// 单看任一方向都只能切出两格，合起来才是四个独立小窗。
+  List<List<int>> _subdivideSide(
+    List<int> rect, {
+    required bool mainAlongX,
+    required List<_Cut> perpCuts,
+    required List<_Cut> parCuts,
+  }) {
+    // _partition 的 alongX 参数描述「切线方向」：true 是竖切线（切列），
+    // false 是横切线（切行）。垂直于主切分的方向 = !mainAlongX。
+    final List<List<int>> perp = _partition(rect, alongX: !mainAlongX, cuts: perpCuts);
+    final List<List<int>> par = _partition(rect, alongX: mainAlongX, cuts: parCuts);
+    if (perp.length == 1 && par.length == 1) return <List<int>>[rect];
+    if (perp.length == 1) return par;
+    if (par.length == 1) return perp;
+
+    final List<List<int>> out = <List<int>>[];
+    for (final row in perp) {
+      for (final col in par) {
+        final int x0 = math.max(row[0], col[0]);
+        final int y0 = math.max(row[1], col[1]);
+        final int x1 = math.min(row[2], col[2]);
+        final int y1 = math.min(row[3], col[3]);
+        if (x1 > x0 && y1 > y0) {
+          out.add(<int>[x0, y0, x1, y1]);
+        }
+      }
+    }
+    return out.isEmpty ? <List<int>>[rect] : out;
   }
 
   /// 把一条子切线列表变成矩形列表（区域本身 + 每个切线切出的格子）。
