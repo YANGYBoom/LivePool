@@ -1,7 +1,7 @@
 name: livepool
 description: LivePool・直播聚合播放器 — 一款开源的第三方多平台直播聚合播放器.
 publish_to: none
-version: 1.0.3+4
+version: 1.1.0+5
 
 environment:
   sdk: ^3.13.0
