@@ -51,6 +51,17 @@ List<LiveRoom> filterFavoriteRoomsByKeyword(Iterable<LiveRoom> rooms, String key
       .toList(growable: false);
 }
 
+/// 首页「正在直播 → 全部」进入关注页时要定位的平台标签索引。
+///
+/// 首页当前平台在关注页平台栏中存在（该平台有显示中的已关注主播）时定位到
+/// 对应标签；否则退回「全部」（平台栏首项，索引 0）。
+int resolveFavoriteEntrySiteIndex({required List<String> siteIds, required String platformId}) {
+  final String normalized = platformId.trim().toLowerCase();
+  if (normalized.isEmpty || normalized == Sites.allSite) return 0;
+  final int index = siteIds.indexWhere((String id) => id.trim().toLowerCase() == normalized);
+  return index >= 0 ? index : 0;
+}
+
 /// 关注平台栏：已关显示的平台不占位；平台字段缺失的旧数据不误伤。
 Set<String> favoriteSiteIdsForRooms(Iterable<LiveRoom> rooms, Iterable<String> shownPlatformIds) {
   final Set<String> shown = favoriteShownPlatformIds(shownPlatformIds);
@@ -424,6 +435,13 @@ class FavoriteController extends LocalReactivePageController<LiveRoom>
     currentPage = 1;
     applyLocalFilter(resyncSource: false);
     _verifyPlatformIfNeeded(nextPlatformId);
+  }
+
+  /// 从首页某个平台的「正在直播 → 全部」进入关注页时定位到该平台标签。
+  void openFavoriteSiteForPlatform(String platformId) {
+    if (isClosed) return;
+    final List<String> siteIds = availableFavoriteSites.map((Site site) => site.id).toList(growable: false);
+    selectSiteIndex(resolveFavoriteEntrySiteIndex(siteIds: siteIds, platformId: platformId));
   }
 
   void selectStatusIndex(int index) {

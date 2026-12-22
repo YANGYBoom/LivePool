@@ -49,6 +49,16 @@ void main() {
     expect(filterFavoriteRoomsByKeyword(rooms, '不存在的主播'), isEmpty);
   });
 
+  test('首页平台「全部」进入关注页时定位到该平台，平台不在关注栏时退回全部', () {
+    final List<String> siteIds = <String>['all', 'bilibili', 'angel_xiaoxinxin', 'huya'];
+    expect(resolveFavoriteEntrySiteIndex(siteIds: siteIds, platformId: 'angel_xiaoxinxin'), 2);
+    expect(resolveFavoriteEntrySiteIndex(siteIds: siteIds, platformId: ' HUYA '), 3);
+    expect(resolveFavoriteEntrySiteIndex(siteIds: siteIds, platformId: 'douyu'), 0);
+    expect(resolveFavoriteEntrySiteIndex(siteIds: siteIds, platformId: 'all'), 0);
+    expect(resolveFavoriteEntrySiteIndex(siteIds: siteIds, platformId: ''), 0);
+    expect(resolveFavoriteEntrySiteIndex(siteIds: const <String>[], platformId: 'huya'), 0);
+  });
+
   test('平台显示里关掉的平台，其关注直播间不再展示', () {
     final Set<String> shown = favoriteShownPlatformIds(<String>[' Douyu ', 'huya']);
     expect(isFavoriteRoomPlatformShown(_room('douyu', '1'), shown), isTrue);

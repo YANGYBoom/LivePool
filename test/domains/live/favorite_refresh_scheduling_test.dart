@@ -138,6 +138,29 @@ void main() {
     expect(controller.list.map((room) => room.title), <String>['新标题']);
   });
 
+  test('从首页平台进入关注页时选中该平台标签，没有该平台关注时回到全部', () async {
+    final site = _ControllableRefreshSite();
+    final controller = _ControlledFavoriteController(site);
+    Get.put<FavoriteController>(controller, permanent: true);
+    await Future<void>.delayed(Duration.zero);
+
+    // 关注页平台栏：全部 / bilibili / huya，顺序跟随平台显示列表。
+    FavoriteRoomController.to.favoriteRooms.v = <LiveRoom>[
+      LiveRoom(platform: 'bilibili', roomId: '1', title: 'B站主播'),
+      LiveRoom(platform: 'huya', roomId: '2', title: '虎牙主播'),
+    ];
+    FavoriteRoomController.to.hotAreasList.assignAll(<String>['bilibili', 'huya']);
+
+    controller.openFavoriteSiteForPlatform('huya');
+    expect(controller.selectedPlatformId, 'huya');
+    expect(controller.tabSiteIndex.value, 2);
+
+    // 该平台没有已关注主播时，关注页平台栏里不存在这个标签，退回「全部」。
+    controller.openFavoriteSiteForPlatform('douyu');
+    expect(controller.selectedPlatformId, 'all');
+    expect(controller.tabSiteIndex.value, 0);
+  });
+
   test('显式刷新（下拉刷新）才显示进度条', () async {
     FavoriteRoomController.to.favoriteRooms.v = <LiveRoom>[_room('1')];
     final site = _ControllableRefreshSite();

@@ -45,7 +45,11 @@ class _PopularGridViewState extends State<PopularGridView> {
         title: i18n('popular_following_hosts'),
         seeAllLabel: canOpenFavorites ? i18n('all') : null,
         onSeeAll: canOpenFavorites
-            ? () => Get.find<FavoriteController>().tabBottomIndex.value = HomeMenu.favorites.index
+            ? () {
+                final favoriteController = Get.find<FavoriteController>();
+                favoriteController.openFavoriteSiteForPlatform(widget.tag);
+                favoriteController.tabBottomIndex.value = HomeMenu.favorites.index;
+              }
             : null,
         onRoomTap: (room) => AppNavigator.toLiveRoomDetail(liveRoom: room),
       );
