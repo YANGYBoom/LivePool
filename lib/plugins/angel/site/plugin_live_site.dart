@@ -434,9 +434,10 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
         // 状态检查准备的：它通常一次请求就能返回，而 `getRoomDetail` 还要
         // 解析主播资料、弹幕信息等，任一环节失败都会让整次刷新失败，房间
         // 随即被标成 unknown（关注页显示「未开播」），并进入失败冷却。
+        final String stateRoomId = _stateQueryRoomId(liveroom, roomId);
         final Object? rawState = await _call<Object?>(
           'getLiveState',
-          <String, Object?>{'roomId': roomId, 'userId': userId},
+          <String, Object?>{'roomId': stateRoomId, 'userId': userId},
           (Object? json) => json,
           timeout: statusCallTimeout,
         );
@@ -524,8 +525,47 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
       'roomId': roomId,
       'userId': userId,
     }, PluginRoomDto.fromJson);
+    final bool syntheticDetail = _isSyntheticMetadata(detail);
     detail = await _recoverMetadata(liveroom, detail, timeout: statusCallTimeout);
-    return _merge(liveroom, detail, null);
+    final LiveRoom merged = _merge(liveroom, detail, null);
+    // 详情只是占位资料（主播名/标题就是房间号）却自称「在播」时，这个状态
+    // 不可信：来秀直播 laixiu 1.2.0 没有导出 getLiveState，getRoomDetail 固定
+    // 回 liveState:"1"。占位详情的「在播」不是平台返回的真实状态，按状态
+    // 待确认处理，别把关注页全刷成正在直播。
+    if (syntheticDetail && merged.effectiveLiveStatus == LiveStatus.live) {
+      return merged.copyWith(status: false, liveStatus: LiveStatus.unknown);
+    }
+    return merged;
+  }
+
+  /// 查询开播状态时传给 `getLiveState` 的房间号。
+  ///
+  /// Stripchat 插件（fengxue12579 的 `stripchat` 1.1.1）的 `getLiveState`/
+  /// `getRoomDetail` 遇到纯数字房间号会直接回写死的 `liveState:"1"`，只有传
+  /// 主播用户名才会去查真实状态；而列表/搜索收藏下来的房间号恰好是数字 ID。
+  /// 关注记录里的主播名是插件拼过国旗的 `🇺🇸用户名`，去掉国旗还能还原出
+  /// 用户名，用它查询就能拿到真实开播状态。
+  String _stateQueryRoomId(LiveRoom liveroom, String roomId) {
+    if (_pluginKey != 'stripchat' || !RegExp(r'^\d+$').hasMatch(roomId.trim())) {
+      return roomId;
+    }
+    final String? username = _usernameFromNick(liveroom.nick);
+    return username ?? roomId;
+  }
+
+  String? _usernameFromNick(String? nick) {
+    String text = (nick ?? '').trim();
+    if (text.isEmpty) {
+      return null;
+    }
+    // 国旗是两个区域指示符（U+1F1E6..U+1F1FF），插件把它拼在用户名前面。
+    final List<int> runes = text.runes.toList(growable: false);
+    int start = 0;
+    while (start < runes.length && runes[start] >= 0x1F1E6 && runes[start] <= 0x1F1FF) {
+      start++;
+    }
+    text = String.fromCharCodes(runes.skip(start)).trim();
+    return RegExp(r'^[A-Za-z0-9_.-]{2,64}$').hasMatch(text) ? text : null;
   }
 
   /// 聚合插件的房间号形如 `laixiu@123`、`vvxq@LP1@@https://...`，第一个 `@`
@@ -1329,9 +1369,40 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
     return '$base · ${group.cdn}';
   }
 
+  /// 插件自身 id（去掉站点 id 的 `angel_` 前缀）。
+  String get _pluginKey {
+    final String normalized = id.trim().toLowerCase();
+    const String prefix = 'angel_';
+    return normalized.startsWith(prefix) ? normalized.substring(prefix.length) : normalized;
+  }
+
+  /// 数字状态码 `3` 表示「未知/待确认」而不是「未开播」的插件。
+  ///
+  /// 这些插件事先核对过源码：查询失败 / 尚未开播的预约 / 平台返回状态缺失时
+  /// 回 `3`，把它当未开播会把网络问题显示成主播没播。
+  static const Set<String> _kUnknownStateThreePlugins = <String>{
+    'binance',
+    'okx',
+    'youtube-tw',
+    'twitch-live',
+    'twitch-live-test',
+    'stripchat',
+  };
+
+  /// 数字状态码 `2` 表示「回放」而不是「在播」的插件。
+  static const Set<String> _kReplayStateTwoPlugins = <String>{'huajiao', 'binance', 'okx'};
+
+  /// 数字状态码 `2` 表示「门票房/购票房」的插件：既不是公开直播也不是回放，
+  /// 只能算状态待确认（插件合约里也只有 `1` 是可播状态）。
+  static const Set<String> _kGatedStateTwoPlugins = <String>{'stripchat'};
+
   /// 直播状态是平台私有的字符串，宿主只能按已确认的约定翻译：
-  /// - `0` / `3` / `close` / `closed` / `off` / `offline` → 关播；
-  /// - `2` → 斗鱼是轮播、其它站点按开播处理；
+  /// - `0` / `close` / `closed` / `off` / `offline` → 关播；
+  /// - `3` → 默认关播（小心心等插件：1=直播中，3=未开播/已下播）；Binance/OKX/
+  ///   YouTube-TW/Twitch-Live/Stripchat 的 `3` 是未知/预约，翻成 unknown；
+  /// - `2` → 斗鱼是轮播、huajiao/Binance/OKX 是回放、Stripchat 是门票房
+  ///   （unknown），其它站点按开播处理；
+  /// - `video` → 斗鱼插件对 videoLoop 轮播房的取值，按回放处理；
   /// - `1` / `live` / `on` / `online` / `true` → 开播；
   /// - `unknow` / `unknown` 以及没见过的取值 → unknown，绝不猜成在播；
   /// - 空值：列表里当开播（插件只返回在播房间），详情/刷新时保持 unknown，
@@ -1341,6 +1412,7 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
     if (value.isEmpty) {
       return assumeLiveWhenBlank ? LiveStatus.live : LiveStatus.unknown;
     }
+    final String plugin = _pluginKey;
     switch (value) {
       case '1':
       case 'live':
@@ -1349,15 +1421,22 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
       case 'true':
         return LiveStatus.live;
       case '0':
-      case '3': // 小心心等插件：1=直播中，3=未开播/已下播
       case 'close':
       case 'closed':
       case 'off':
       case 'offline':
       case 'false':
         return LiveStatus.offline;
+      case '3':
+        return _kUnknownStateThreePlugins.contains(plugin) ? LiveStatus.unknown : LiveStatus.offline;
       case '2':
-        return id.toLowerCase().contains('douyu') ? LiveStatus.carousel : LiveStatus.live;
+        if (plugin.contains('douyu')) return LiveStatus.carousel;
+        if (_kReplayStateTwoPlugins.contains(plugin)) return LiveStatus.replay;
+        if (_kGatedStateTwoPlugins.contains(plugin)) return LiveStatus.unknown;
+        return LiveStatus.live;
+      case 'video':
+        // 斗鱼插件的 videoLoop 轮播房：内置斗鱼适配器同样按回放处理。
+        return plugin.contains('douyu') ? LiveStatus.replay : LiveStatus.unknown;
       case 'replay':
         return LiveStatus.replay;
       case 'unknow': // B 站插件列表里的拼写
