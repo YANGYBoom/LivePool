@@ -420,7 +420,6 @@ foreach ($marker in @(
     '& $flutterw dart format --output=none --set-exit-if-changed @dartFiles',
     '[int] $TestConcurrency = 12',
     'Enter-LivePoolHeavyTaskSlot',
-    'test_acceptance_status_alignment.py',
     'failed_phase = $failurePhase',
     'source_worktree_dirty = $sourceDirty',
     'source_changed_during_run = $sourceCommit -ne $sourceCommitEnd',

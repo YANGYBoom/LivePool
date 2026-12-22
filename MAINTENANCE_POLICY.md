@@ -107,7 +107,7 @@ Linux、macOS、iOS 等社区验证平台的问题可以保留为技术记录；
 
 ### 5.1 快速分流与停止条件
 
-Issue 首轮只执行足以决定下一步的证据链，结果集中写入 [`docs/ISSUE_TRIAGE_LEDGER_3_2_0.md`](docs/ISSUE_TRIAGE_LEDGER_3_2_0.md)：
+Issue 首轮只执行足以决定下一步的证据链，结果集中记录在当前 Issue 或 [每日优化计划表](docs/DAILY_OPTIMIZATION_PLAN.md)：
 
 1. 一次读取 Issue 正文、评论、版本和附件清单；冻结当前 `HEAD`，将报告版本映射到本地 tag。
 2. 先检查 `tag..HEAD` 的相关提交、当前调用链、既有测试和既有审计；用路径和关键词检索，不顺序加载整个历史文档库。

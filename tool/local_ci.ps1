@@ -143,9 +143,6 @@ try {
         python -m unittest discover -s (Join-Path $PSScriptRoot 'tests') -p test_verify_ffmpeg_native.py
         Assert-LivePoolCommandSucceeded 'FFmpeg native asset verification regression tests'
 
-        python -m unittest discover -s (Join-Path $PSScriptRoot 'tests') -p test_acceptance_status_alignment.py
-        Assert-LivePoolCommandSucceeded 'Acceptance status alignment regression tests'
-
         python (Join-Path $PSScriptRoot 'audit_repository.py') --output $repositoryAuditPath
         Assert-LivePoolCommandSucceeded 'Whole repository integrity audit'
 

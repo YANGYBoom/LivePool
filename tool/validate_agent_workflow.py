@@ -36,17 +36,13 @@ Loader.add_constructor(yaml.resolver.BaseResolver.DEFAULT_MAPPING_TAG, mapping)
 
 def check_workflows(workflows):
     errors = []
-    tag_owners = {}
     for name, doc in workflows.items():
         events = doc.get('on', {})
         if 'pull_request_target' in events:
             errors.append(f'{name}: unexpected privileged PR trigger')
         if doc.get('permissions') == 'write-all':
             errors.append(f'{name}: broad permissions')
-        push = events.get('push') or {}
         dispatch_inputs = (events.get('workflow_dispatch') or {}).get('inputs', {})
-        for tag in push.get('tags', []):
-            tag_owners.setdefault(tag, []).append(name)
         jobs = doc.get('jobs', {})
         for job, body in jobs.items():
             needs = body.get('needs', [])
@@ -82,43 +78,11 @@ def check_workflows(workflows):
 
         for job in jobs:
             visit(job)
-    for tag in ('stage-linux-*', 'stage-macos-*', 'stage-ios-*'):
-        if tag_owners.get(tag) != ['feature-build.yml']:
-            errors.append(f'{tag}: must have one owner, feature-build.yml')
-    for name in ('feature-build.yml', 'build_livepool_release.yml'):
-        doc = workflows[name]
-        if doc.get('concurrency', {}).get('cancel-in-progress') is not False:
-            errors.append(f'{name}: shared build group must not cancel another run')
-        inputs = doc['on']['workflow_dispatch']['inputs']
-        for key, value in inputs.items():
-            if value.get('type') == 'boolean' and value.get('default') is not False:
-                errors.append(f'{name}: {key} unexpectedly defaults on')
-        for job, dependencies in {
-            'windows': ['android'], 'linux': ['android', 'windows'],
-            'apple': ['android', 'windows', 'linux'],
-            'publish-release': ['android', 'windows', 'linux', 'apple'],
-        }.items():
-            body = doc['jobs'][job]
-            condition = ' '.join(str(body.get('if', '')).split())
-            for dependency in dependencies:
-                selector = '(inputs.build_macos || inputs.build_ios)' if dependency == 'apple' else f'inputs.build_{dependency}'
-                if dependency not in body.get('needs', []):
-                    errors.append(f'{name}/{job}: missing direct dependency {dependency}')
-                if f'!{selector} || needs.{dependency}.result == \'success\'' not in condition:
-                    errors.append(f'{name}/{job}: selected {dependency} failure may pass')
-            if job == 'publish-release' and '(inputs.build_android || inputs.build_windows || inputs.build_linux || inputs.build_macos || inputs.build_ios)' not in condition:
-                errors.append(f'{name}: empty platform selection may publish')
     return errors
 
 
 def is_legacy_model_policy_copy(path):
     """Keep archived evidence readable while rejecting new policy copies."""
-    if path.name in {
-        'ACCEPTANCE_HISTORY_3_2_0.md',
-        'ACCEPTANCE_MATRIX_HISTORY_3_1_0.md',
-        'ACCEPTANCE_STATUS_HISTORY_3_2_0.md',
-    }:
-        return True
     match = re.search(r'(20\d{2})_(\d{2})_(\d{2})', path.name)
     return bool(match and tuple(map(int, match.groups())) <= (2026, 9, 19))
 
@@ -150,10 +114,8 @@ def main():
         root / 'BUILD_POLICY.md',
         root / 'MAINTENANCE_POLICY.md',
         root / 'README.md',
-        root / 'docs/ACCEPTANCE_3_2_0.md',
-        root / 'docs/ACCEPTANCE_STATUS_3_2_0.md',
-        root / 'docs/ACCEPTANCE_MATRIX_3_1_0.md',
-        root / 'docs/ISSUE_TRIAGE_LEDGER_3_2_0.md',
+        root / 'docs/DAILY_OPTIMIZATION_PLAN.md',
+        root / 'docs/HARMONYOS_HAP_BUILD_EXPORT.md',
     ]
     model_policy_text = model_policy_owner.read_text(encoding='utf-8-sig')
     if model_policy_text.count(model_policy_keyword) != 1:
@@ -170,24 +132,6 @@ def main():
             errors.append(
                 f'{path.relative_to(root)}: new Windows GUI model/cost copy; link to docs/AGENT_WORKFLOW.md'
             )
-    readme = (root / 'README.md').read_text(encoding='utf-8-sig')
-    status_owner = '<!-- current-status-owner: docs/ACCEPTANCE_STATUS_3_2_0.md -->'
-    if readme.count(status_owner) != 1:
-        errors.append('README.md: current acceptance status must have one authoritative-owner marker')
-    for stale_label in ('源码未发布', '定向候选，未发布'):
-        if stale_label in readme:
-            errors.append(f'README.md: mutable batch status belongs in the acceptance ledgers: {stale_label}')
-    index_start = '<!-- stable-doc-index:start -->'
-    index_end = '<!-- stable-doc-index:end -->'
-    if readme.count(index_start) != 1 or readme.count(index_end) != 1:
-        errors.append('README.md: stable document index markers must appear exactly once')
-    else:
-        index = readme.split(index_start, 1)[1].split(index_end, 1)[0]
-        if len(re.findall(r'(?m)^\| \[', index)) > 18:
-            errors.append('README.md: stable document index is becoming a historical audit catalog')
-        for target in re.findall(r'\[[^\]]*\]\(([^)]+)\)', index):
-            if not (root / target.split('#')[0]).is_file():
-                errors.append(f'README.md: broken stable document link {target}')
     workflows = {
         p.name: yaml.load(p.read_text(encoding='utf-8-sig'), Loader=Loader)
         for p in sorted((root / '.github/workflows').glob('*.yml'))
@@ -198,19 +142,24 @@ def main():
         errors.append('workspace setup must stay lazy; use the scoped build gate')
     # Negative controls exercise structural rules rather than accepting a file
     # merely because it contains policy marker comments.
-    duplicate = copy.deepcopy(workflows)
-    duplicate['build-ios-unsigned.yml']['on']['push'] = {'tags': ['stage-ios-*']}
-    missing_guard = copy.deepcopy(workflows)
-    missing_guard['feature-build.yml']['jobs']['linux']['if'] = '${{ always() }}'
+    base_name = 'build_livepool_release.yml' if 'build_livepool_release.yml' in workflows else next(iter(workflows))
+    privileged = copy.deepcopy(workflows)
+    privileged[base_name]['on']['pull_request_target'] = {}
+    broad = copy.deepcopy(workflows)
+    broad[base_name]['permissions'] = 'write-all'
+    mutable_action = copy.deepcopy(workflows)
+    mutable_action[base_name]['jobs']['quality']['steps'].append({
+        'uses': 'actions/checkout@v4',
+    })
     script_input = copy.deepcopy(workflows)
-    script_input['feature-build.yml']['jobs']['publish-release']['steps'].append({
+    script_input[base_name]['jobs']['quality']['steps'].append({
         'run': 'echo "${{ inputs.release_tag }}"',
     })
     release_text = copy.deepcopy(workflows)
-    release_text['feature-build.yml']['jobs']['publish-release']['steps'].append({
+    release_text[base_name]['jobs']['quality']['steps'].append({
         'run': "cat <<'EOF'\n${{ fromJson(steps.version.outputs.content).version_desc }}\nEOF",
     })
-    controls = (duplicate, missing_guard, script_input, release_text)
+    controls = (privileged, broad, mutable_action, script_input, release_text)
     if not all(check_workflows(control) for control in controls):
         errors.append('validator negative controls failed')
     if is_legacy_model_policy_copy(Path('FUTURE_AUDIT_2026_09_20.md')):

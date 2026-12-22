@@ -24,4 +24,4 @@
 
 - 每个修复说明根因，并附重现条件。靠延时、刷新或重试掩盖的修改不算修复。
 - 只在某一平台、某种网络下复现的失败，写明环境差异（例如 Clash 出口地区、TLS 指纹、WebView 依赖），不笼统归为「偶发」。
-- 结果只写在一个地方：平台结论写 [全平台探针报告](PLATFORM_PROBE_2026_09_25.md) 的新一期，Issue 结论写 [分诊账本](ISSUE_TRIAGE_LEDGER_3_2_0.md)，版本变化写 [版本说明](../RELEASE_NOTES.md)。
+- 结果只写在一个地方：平台结论写 [全平台探针报告](PLATFORM_PROBE_2026_09_25.md) 的新一期，任务与 Issue 进度写 [每日优化计划表](DAILY_OPTIMIZATION_PLAN.md)，版本变化写 [版本说明](../RELEASE_NOTES_OHOS.md)。

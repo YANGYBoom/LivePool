@@ -248,7 +248,7 @@ v3.2.3 build 4126 是 3.2.2 之后的修复版本：修复 FC2 全部直播间�
 - `flutter analyze` 无问题，全量测试通过。
 - 新增 Windows 端到端测试 `integration_test/owned_inputs_test.dart`：FC2 取到 TS 分片、niconico 取到 fMP4 分片。
 - 全平台探针新增按画质报告 FLV 视频编码：除 Shopee、17LIVE 外，其余 FLV 平台所有画质均为 H.264。
-- 逐站结论见 [全平台探针报告](docs/PLATFORM_PROBE_2026_09_25.md)，Issue 处置见 [分诊台账](docs/ISSUE_TRIAGE_LEDGER_3_2_0.md)。
+- 逐站结论见 [全平台探针报告](docs/PLATFORM_PROBE_2026_09_25.md)，Issue 处置见历史分诊台账（已归档于 Git 历史）。
 
 # LivePool v3.2.2
 
@@ -373,7 +373,7 @@ v3.2.0 build 4123 是 3.1.8 之后的阶段性大版本，共 1000 多个提交�
 - macOS / iOS 本轮不构建，继续使用 v3.0.0 安装包。
 - 本版本没有推送应用内更新提示，需要从 Releases 手动下载。
 - `flutter analyze` 无问题；全量测试 5246 项通过、90 项平台条件跳过、0 失败（WSL/Linux），修改过的播放器与录制测试同时在 Windows 上通过。
-- 真机验收仍有未完成项（62 个编号大项中 20 项通过，其余进行中，见 [验收状态](docs/ACCEPTANCE_STATUS_3_2_0.md)）；遇到问题请提交可复现的 Issue。
+- 真机验收仍有未完成项（62 个编号大项中 20 项通过，其余进行中，见当时的验收状态记录，已归档于 Git 历史）；遇到问题请提交可复现的 Issue。
 
 ---
 
