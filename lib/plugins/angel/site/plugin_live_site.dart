@@ -83,7 +83,9 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
   bool _catalogueRevalidated = false;
 
   /// 单次插件调用的最长等待时间，超时按失败处理，避免界面无限转圈。
-  static const Duration _callTimeout = Duration(seconds: 15);
+  /// 聚合类/官方插件一次调用内部可能串行或并发请求多个接口，15 秒容易把
+  /// 正常但偏慢的加载直接判成失败。
+  static const Duration _callTimeout = Duration(seconds: 30);
 
   /// 轻量状态查询失败后，只有在还剩刷新预算时才回退到完整详情请求。
   /// 否则一次慢调用会把总耗时推过关注页的单房间超时，等于白跑一趟。
@@ -232,8 +234,10 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
         // 只有「父分组 + 子项」的组合才唯一：同名标签在不同性别分组下是不同内容。
         if (!seenKeys.add('$parent|$areaId')) continue;
         // 只对自带 id 的子项去重：没有 id 时 areaId 会退回父分组 id，
-        // 那样会把同一分组里的其它分区一起吞掉。
-        if (entry.id.isNotEmpty && !seenAreaIds.add(areaId)) continue;
+        // 那样会把同一分组里的其它分区一起吞掉。去重同时看标题：部分平台
+        // 会给每个父分组补一个占位 id「0」的兜底分区，标题不同就是不同分区。
+        final String dedupeTitle = isSingleAllEntry ? group.title : entry.title;
+        if (entry.id.isNotEmpty && !seenAreaIds.add('$areaId|$dedupeTitle')) continue;
         // 打开过、确认没有内容的分区先不展示。
         if (emptyAreas.contains('$parent|$areaId')) continue;
         if (hiddenAreaIds.contains(areaId) || hiddenAreaIds.contains('$parent|$areaId')) continue;
@@ -292,14 +296,22 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
     }
 
     if (supportsHomeFeed) {
-      final Object? feed = await _call<Object?>('getHomeFeed', const <String, Object?>{}, (Object? json) => json);
-      final List<PluginRoomDto> feedRooms = _homeFeedRooms(feed);
-      if (feedRooms.isNotEmpty) {
-        final int start = (page - 1) * pageSize;
-        if (start >= feedRooms.length) {
-          return const <LiveRoom>[];
+      try {
+        final Object? feed = await _call<Object?>('getHomeFeed', const <String, Object?>{}, (Object? json) => json);
+        final List<PluginRoomDto> feedRooms = _homeFeedRooms(feed);
+        if (feedRooms.isNotEmpty) {
+          final int start = (page - 1) * pageSize;
+          if (start >= feedRooms.length) {
+            return const <LiveRoom>[];
+          }
+          return feedRooms.skip(start).take(pageSize).map(_toRoom).toList();
         }
-        return feedRooms.skip(start).take(pageSize).map(_toRoom).toList();
+      } on Object catch (error) {
+        // 首页推荐失败（需要登录、接口改版、网络抖动）不能把整个平台卡死，
+        // 回退到分区房间列表，用户仍能正常浏览。
+        if (kDebugMode) {
+          debugPrint('Angel $id 首页推荐加载失败，回退到分区：$error');
+        }
       }
     }
 
@@ -368,21 +380,34 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
 
   @override
   Future<LiveRoom> getRoomDetail(LiveRoom liveroom) async {
+    final String roomId = liveroom.roomId ?? '';
+    final String userId = _userIdFor(liveroom);
     PluginRoomDto detail = await _call<PluginRoomDto>('getRoomDetail', <String, Object?>{
-      'roomId': liveroom.roomId ?? '',
+      'roomId': roomId,
+      'userId': userId,
     }, PluginRoomDto.fromJson);
     detail = await _recoverMetadata(liveroom, detail, timeout: statusCallTimeout);
     // 播放头必须挂在房间上：插件的每条线路都可能要求独立的 UA / Referer，
     // 而纯播放层只从 LiveRoom.httpHeaders 取。这里走缓存（TTL 见
     // playbackCacheTtl）：进房时缓存本来就是空的，仍然会真实解析一次；
     // 但刷新/重进同一个房间不必再让插件把所有线路重新探测一遍。
-    final List<PluginPlaybackDto> playback = await _playbackFor(liveroom.roomId ?? '');
+    // 解析播放失败（未开播、需要登录/年龄验证、接口临时异常）不应该把整个
+    // 房间详情也拖垮，否则未开播的插件房间连详情页都打不开。
+    List<PluginPlaybackDto> playback = const <PluginPlaybackDto>[];
+    try {
+      playback = await _playbackFor(roomId, userId: userId);
+    } on Object catch (error) {
+      if (kDebugMode) {
+        debugPrint('Angel $id 房间详情解析播放失败（$roomId）：$error');
+      }
+    }
     return _merge(liveroom, detail, _headersOf(playback));
   }
 
   @override
   Future<LiveRoom> getRoomDetailForRefresh(LiveRoom liveroom) async {
     final String roomId = liveroom.roomId ?? '';
+    final String userId = _userIdFor(liveroom);
     if (roomId.isNotEmpty) {
       final Stopwatch watch = Stopwatch()..start();
       try {
@@ -390,12 +415,17 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
         // 状态检查准备的：它通常一次请求就能返回，而 `getRoomDetail` 还要
         // 解析主播资料、弹幕信息等，任一环节失败都会让整次刷新失败，房间
         // 随即被标成 unknown（关注页显示「未开播」），并进入失败冷却。
-        final Map<String, Object?> state = await _call<Map<String, Object?>>(
+        final Object? rawState = await _call<Object?>(
           'getLiveState',
-          <String, Object?>{'roomId': roomId},
-          _asMap,
+          <String, Object?>{'roomId': roomId, 'userId': userId},
+          (Object? json) => json,
           timeout: statusCallTimeout,
         );
+        // 合约要求返回 {liveState}，但社区插件有直接返回状态字符串/数字的。
+        // 两种都接受，避免把已经拿到的状态再丢掉去走更慢的详情接口。
+        final Map<String, Object?> state = rawState is Map
+            ? _asMap(rawState)
+            : <String, Object?>{'liveState': rawState};
         final String? liveState = _stateOf(state['liveState'] ?? state['state']);
         if (liveState != null && liveState.trim().isNotEmpty) {
           // 插件在状态回包里顺手带上主播资料时用它们把旧的占位信息换掉；
@@ -431,7 +461,7 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
               try {
                 final PluginRoomDto enriched = await _call<PluginRoomDto>(
                   'getRoomDetail',
-                  <String, Object?>{'roomId': roomId},
+                  <String, Object?>{'roomId': roomId, 'userId': userId},
                   PluginRoomDto.fromJson,
                   timeout: remaining,
                 );
@@ -473,6 +503,7 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
     // 老插件没实现 getLiveState，或状态接口临时抽风时回退到完整详情。
     PluginRoomDto detail = await _call<PluginRoomDto>('getRoomDetail', <String, Object?>{
       'roomId': roomId,
+      'userId': userId,
     }, PluginRoomDto.fromJson);
     detail = await _recoverMetadata(liveroom, detail, timeout: statusCallTimeout);
     return _merge(liveroom, detail, null);
@@ -480,7 +511,7 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
 
   @override
   Future<List<LivePlayQuality>> getPlayQualites({required LiveRoom liveroom}) async {
-    final List<PluginPlaybackDto> playback = await _playbackFor(liveroom.roomId ?? '');
+    final List<PluginPlaybackDto> playback = await _playbackFor(liveroom.roomId ?? '', userId: _userIdFor(liveroom));
     final List<LivePlayQuality> qualities = <LivePlayQuality>[];
     for (final PluginPlaybackDto group in playback) {
       for (final PluginPlaybackLineDto line in group.qualitys) {
@@ -541,6 +572,7 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
     try {
       final Map<String, Object?> payload = await _call<Map<String, Object?>>('getExternalPlayUrl', <String, Object?>{
         'roomId': roomId,
+        'userId': _userIdFor(liveroom),
       }, _asMap);
       final String url = '${payload['url'] ?? ''}'.trim();
       return url.startsWith('https://') || url.startsWith('http://') ? url : null;
@@ -549,7 +581,7 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
     }
   }
 
-  Future<List<PluginPlaybackDto>> _playbackFor(String roomId) async {
+  Future<List<PluginPlaybackDto>> _playbackFor(String roomId, {String? userId}) async {
     if (roomId.isEmpty) {
       return const <PluginPlaybackDto>[];
     }
@@ -559,9 +591,26 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
     }
     final List<PluginPlaybackDto> playback = await _call<List<PluginPlaybackDto>>('getPlayback', <String, Object?>{
       'roomId': roomId,
+      'userId': userId ?? _userIds[roomId] ?? '',
     }, (Object? json) => _asList(json).map(PluginPlaybackDto.fromJson).toList());
     _playbackCache[roomId] = _PlaybackCacheEntry(playback: playback, createdAt: DateTime.now());
     return playback;
+  }
+
+  /// 插件的详情/播放/状态接口普遍同时接收 `roomId` 与 `userId`（SOOP 把
+  /// userId 当 bjId，小红书/虎牙/熊猫用它反查主播）。房间号单独存在 roomId 里，
+  /// 但 userId 在关注记录或会话里；这里统一补齐，避免只传 roomId 时这些平台
+  /// 解析失败。
+  String _userIdFor(LiveRoom room) {
+    final String explicit = (room.userId ?? '').trim();
+    if (explicit.isNotEmpty) {
+      return explicit;
+    }
+    final String roomId = (room.roomId ?? '').trim();
+    if (roomId.isEmpty) {
+      return '';
+    }
+    return (_userIds[roomId] ?? '').trim();
   }
 
   Future<T> _call<T>(

@@ -205,6 +205,7 @@ class AngelPluginRunner {
       // 插件只在 authMode != none 时才要 Cookie，具体平台由请求里的 platformId 决定。
       httpTransport: AngelHttpTransport(
         transactionJar: _transactionJar,
+        defaultPlatformId: plugin.pluginId,
         cookieHeaderProvider: (Uri uri, String? platformId) {
           final Map<String, String> cookies = cookieProvider?.call() ?? const <String, String>{};
           return cookies[platformId ?? ''] ?? cookies['default'] ?? '';
