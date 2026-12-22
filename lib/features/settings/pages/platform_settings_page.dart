@@ -15,66 +15,72 @@ class PlatformSettingsPage extends GetView<SettingsService> {
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         children: [
           context.buildGroupTitle(i18n("platform_settings")),
-          context.buildModernCard([
-            context.buildTile(
-              icon: Remix.apps_2_line,
-              title: i18n("platform_display"),
-              subtitle: i18n("platform_display_subtitle"),
-              onTap: () => Get.toNamed(RoutePath.kSettingsHotAreas),
-            ),
-            Obx(
-              () => context.buildTile(
-                icon: Remix.heart_3_line,
-                title: i18n("prefer_platform"),
-                subtitle: i18n('prefer_platform_subtitle'),
-                isLong: true,
-                stackTrailingOnNarrow: true,
-                showNavigationChevronWhenStacked: false,
-                trailing: Wrap(
-                  spacing: 4,
-                  runSpacing: 2,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Text(
-                      _platformLabel(FavoriteRoomController.to.preferPlatform.value),
-                      style: AppTextStyles.t14.copyWith(color: Theme.of(context).hintColor.withValues(alpha: 0.75)),
-                    ),
-                    Icon(
-                      Icons.chevron_right_rounded,
-                      color: Theme.of(context).hintColor.withValues(alpha: 0.4),
-                      size: 20,
-                    ),
-                  ],
-                ),
-                onTap: () => showPreferPlatformSelectorDialog(context),
+          Obx(() {
+            // Angel 插件入口默认隐藏，在「我的」页应用名称上连续点击 7 次
+            // 解锁后才会出现在这里。
+            final bool showAngelPluginOption = SettingsService.to.app.angelPluginOptionVisible.value;
+            return context.buildModernCard([
+              context.buildTile(
+                icon: Remix.apps_2_line,
+                title: i18n("platform_display"),
+                subtitle: i18n("platform_display_subtitle"),
+                onTap: () => Get.toNamed(RoutePath.kSettingsHotAreas),
               ),
-            ),
-            context.buildTile(
-              icon: Remix.puzzle_line,
-              title: i18n('angel_plugin_settings'),
-              subtitle: i18n('angel_plugin_settings_subtitle'),
-              isLong: true,
-              onTap: () => Get.toNamed(RoutePath.kAngelPlugins),
-            ),
-            context.buildTile(
-              icon: Remix.accessibility_line,
-              title: i18n('third_party_auth'),
-              subtitle: i18n('third_party_auth_subtitle'),
-              isLong: true,
-              onTap: () {
-                Get.toNamed(RoutePath.kSettingsAccount);
-              },
-            ),
-            context.buildTile(
-              icon: Remix.price_tag_3_line,
-              title: i18n('tag_management'),
-              subtitle: i18n('tag_management_subtitle'),
-              isLong: true,
-              onTap: () {
-                Get.toNamed(RoutePath.kSettingsTags);
-              },
-            ),
-          ]),
+              Obx(
+                () => context.buildTile(
+                  icon: Remix.heart_3_line,
+                  title: i18n("prefer_platform"),
+                  subtitle: i18n('prefer_platform_subtitle'),
+                  isLong: true,
+                  stackTrailingOnNarrow: true,
+                  showNavigationChevronWhenStacked: false,
+                  trailing: Wrap(
+                    spacing: 4,
+                    runSpacing: 2,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        _platformLabel(FavoriteRoomController.to.preferPlatform.value),
+                        style: AppTextStyles.t14.copyWith(color: Theme.of(context).hintColor.withValues(alpha: 0.75)),
+                      ),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        color: Theme.of(context).hintColor.withValues(alpha: 0.4),
+                        size: 20,
+                      ),
+                    ],
+                  ),
+                  onTap: () => showPreferPlatformSelectorDialog(context),
+                ),
+              ),
+              if (showAngelPluginOption)
+                context.buildTile(
+                  icon: Remix.puzzle_line,
+                  title: i18n('angel_plugin_settings'),
+                  subtitle: i18n('angel_plugin_settings_subtitle'),
+                  isLong: true,
+                  onTap: () => Get.toNamed(RoutePath.kAngelPlugins),
+                ),
+              context.buildTile(
+                icon: Remix.accessibility_line,
+                title: i18n('third_party_auth'),
+                subtitle: i18n('third_party_auth_subtitle'),
+                isLong: true,
+                onTap: () {
+                  Get.toNamed(RoutePath.kSettingsAccount);
+                },
+              ),
+              context.buildTile(
+                icon: Remix.price_tag_3_line,
+                title: i18n('tag_management'),
+                subtitle: i18n('tag_management_subtitle'),
+                isLong: true,
+                onTap: () {
+                  Get.toNamed(RoutePath.kSettingsTags);
+                },
+              ),
+            ]);
+          }),
           const SizedBox(height: 32),
         ],
       ),
@@ -102,7 +108,7 @@ class _PreferPlatformSelectorDialogState extends State<_PreferPlatformSelectorDi
   List<Site> _visibleSites() {
     final seen = <String>{};
     final result = <Site>[];
-    for (final rawId in FavoriteRoomController.to.hotAreasList) {
+    for (final rawId in FavoriteRoomController.to.visibleHotAreasList) {
       final id = rawId.trim().toLowerCase();
       if (!seen.add(id) || !Sites.isSupported(id)) continue;
       // Searching must not reconstruct every adapter on each keystroke.

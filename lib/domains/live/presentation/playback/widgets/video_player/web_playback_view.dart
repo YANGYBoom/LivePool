@@ -240,7 +240,6 @@ class _WebPlaybackViewState extends State<WebPlaybackView> {
   }
 }
 
-
 /// 分屏（PK / 连麦）控制脚本。
 ///
 /// 小心心的多人画面是**服务端混流**：整个播放器里只有一路
@@ -317,6 +316,10 @@ const String _splitScript = r'''
   var BOX = null;
   var CELLS = [];
   var NAMES = [];
+  /* 每格在整幅画面里的归一化矩形 [{x,y,w,h}]，供控制条的 PK 分屏面板按
+     真实排布画缩略图。页面排版切换中的过渡态不更新它，宁可让面板按名字平铺
+     也不拿半截坐标画错位置。 */
+  var RECTS = [];
   var FOCUSED = -1;
   var VIDEO = null;
   var HIDDEN = [];          /* [{el, visibility}] 进全屏前的原值，退出时还原 */
@@ -360,6 +363,9 @@ const String _splitScript = r'''
       audio: AUDIO_MODE,
       /* 布局类型一并发给 Dart 侧，排查时能直接看出当前是 2x2 还是左1右N。 */
       layout: LAYOUT,
+      /* 各格子的归一化位置，和 names 一一对应。数量对不上时整份不发，
+         让 Dart 侧退回按名字平铺。 */
+      cells: (CELLS.length >= 2 && RECTS.length === CELLS.length) ? RECTS : [],
       /* 画面原始宽高比。竖屏主播（9:16）和横屏的差别很大：Dart 侧要按它决定
          视频区的高度，否则一律套 16:9，竖屏画面会被 cover 裁成一张放大的人脸。 */
       aspect: videoAspect()
@@ -802,6 +808,7 @@ const String _splitScript = r'''
       if (!BOX) {
         CELLS = [];
         NAMES = [];
+        RECTS = [];
         LAYOUT = 'none';
         LAST_SIG = layoutSignature();
         UNSTABLE_TRIES = 0;
@@ -826,6 +833,8 @@ const String _splitScript = r'''
       resetTransform();
       var video = findVideo();
       var rects = (video && CELLS.length >= 2) ? measureRects(video) : null;
+      if (rects) RECTS = rects;
+      else if (CELLS.length < 2) RECTS = [];
       LAYOUT = CELLS.length < 2 ? 'none' : (rects ? classifyLayout(rects) : 'unstable');
       LAST_SIG = layoutSignature();
 

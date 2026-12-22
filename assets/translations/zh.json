@@ -504,6 +504,7 @@
   "platform_area_visibility_search_empty": "没有找到匹配的分区",
   "platform_area_visibility_search_empty_desc": "换个关键词试试",
   "platform_area_visibility_search_matches": "匹配 {count} 个分区",
+  "angel_plugin_option_unlocked": "已开启 Angel 插件入口",
   "angel_plugin_settings": "Angel 插件",
   "angel_plugin_settings_subtitle": "安装和管理 Angel Live 插件包",
   "angel_plugin_install": "安装插件包（ZIP）",

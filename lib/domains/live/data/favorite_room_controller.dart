@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:livepool/core/index.dart';
+import 'package:livepool/core/config/app_settings_controller.dart';
 import 'package:livepool/core/config/migrations/backup_migration_util.dart';
 import 'package:livepool/core/storage/hive_pref_util.dart';
 import 'package:livepool/core/utils/event_bus.dart';
@@ -70,6 +71,19 @@ class FavoriteRoomController extends GetxController {
     },
   );
 
+  Worker? _angelPluginOptionWorker;
+
+  /// 当前真正可见的已开启平台集合。
+  ///
+  /// [hotAreasList] 仍保留 Angel 插件平台的排序与开关配置，方便入口解锁后
+  /// 原样恢复；入口未解锁时对外统一过滤掉 `angel_*` 平台，平台显示、首选
+  /// 直播平台和关注列表都以此为准。
+  List<String> get visibleHotAreasList {
+    final List<String> raw = List<String>.from(hotAreasList.v);
+    if (isAngelPluginOptionVisible()) return raw;
+    return raw.where((String id) => !isAngelPluginPlatformId(id)).toList(growable: false);
+  }
+
   @override
   void onInit() {
     super.onInit();
@@ -79,6 +93,33 @@ class FavoriteRoomController extends GetxController {
     _normalizeFavoriteRoomIdentities();
     _migrateSiteCatalog();
     _normalizePreferredPlatform();
+    _bindAngelPluginOptionGate();
+  }
+
+  void _bindAngelPluginOptionGate() {
+    if (!Get.isRegistered<AppSettingsController>()) return;
+    _angelPluginOptionWorker = ever(
+      Get.find<AppSettingsController>().angelPluginOptionVisible,
+      (_) => _handleAngelPluginOptionChanged(),
+    );
+  }
+
+  /// 入口解锁状态变化后重新整理偏好平台，并通知依赖平台列表的页面刷新。
+  void _handleAngelPluginOptionChanged() {
+    _normalizeSiteCatalogIds();
+    _normalizePreferredPlatform();
+    // 换一份等值列表叫醒关注页、首页与分区页对 hotAreasList 的监听。
+    if (hotAreasList.isNotEmpty) {
+      hotAreasList.assignAll(List<String>.from(hotAreasList));
+    }
+    runtimeSitesRevision.value++;
+  }
+
+  @override
+  void onClose() {
+    _angelPluginOptionWorker?.dispose();
+    _angelPluginOptionWorker = null;
+    super.onClose();
   }
 
   /// 把小心心旧格式的房间身份收敛成「主播级」身份，并同步重点关注键。
@@ -204,8 +245,10 @@ class FavoriteRoomController extends GetxController {
     }
 
     final preferred = preferPlatform.v.trim().toLowerCase();
+    final bool preferredAvailable =
+        Sites.isSupported(preferred) && (!isAngelPluginPlatformId(preferred) || isAngelPluginOptionVisible());
 
-    preferPlatform.v = Sites.isSupported(preferred) || preferred.startsWith('angel_') ? preferred : Sites.bilibiliSite;
+    preferPlatform.v = preferredAvailable ? preferred : Sites.bilibiliSite;
   }
 
   /// 补入启动后扫描到的插件平台，保留已保存的平台顺序和隐藏状态。
@@ -258,8 +301,9 @@ class FavoriteRoomController extends GetxController {
   }
 
   void _normalizePreferredPlatform() {
-    if (hotAreasList.isNotEmpty && !hotAreasList.contains(preferPlatform.v)) {
-      preferPlatform.v = hotAreasList.first;
+    final List<String> visible = visibleHotAreasList;
+    if (visible.isNotEmpty && !visible.contains(preferPlatform.v)) {
+      preferPlatform.v = visible.first;
     }
   }
 
@@ -407,9 +451,7 @@ class FavoriteRoomController extends GetxController {
   List<LiveRoom> get importantRooms {
     if (importantRoomKeys.isEmpty) return const [];
     final byKey = <String, LiveRoom>{for (final room in favoriteRooms.v) room.identityKey: room};
-    return [
-      for (final key in importantRoomKeys) ?byKey[key],
-    ];
+    return [for (final key in importantRoomKeys) ?byKey[key]];
   }
 
   void _forgetImportant(String identityKey) {
@@ -551,9 +593,7 @@ class FavoriteRoomController extends GetxController {
   /// are dropped, mirroring [mutateRoomsDurably]. Returns false when the
   /// payload is unchanged, so a drag that lands on the original position does
   /// not write the store.
-  Future<bool> mutateAreasDurably(
-    List<LiveArea> Function(List<LiveArea> current) update,
-  ) {
+  Future<bool> mutateAreasDurably(List<LiveArea> Function(List<LiveArea> current) update) {
     return _favoriteMutationLock.synchronized(() async {
       final before = List<LiveArea>.from(favoriteAreas.v);
       final updated = <LiveArea>[];
@@ -581,9 +621,7 @@ class FavoriteRoomController extends GetxController {
   /// and leaves the interleaving with other platforms untouched.
   Future<bool> reorderAreasDurably(List<LiveArea> orderedSlice) {
     if (orderedSlice.isEmpty) return Future<bool>.value(false);
-    return mutateAreasDurably(
-      (current) => applyAreaReorder(current, orderedSlice),
-    );
+    return mutateAreasDurably((current) => applyAreaReorder(current, orderedSlice));
   }
 
   /// Whether one more area may be favourited on [platform].
@@ -713,7 +751,7 @@ class FavoriteRoomController extends GetxController {
   void changePreferPlatform(String name) {
     final normalized = name.trim().toLowerCase();
 
-    if (hotAreasList.contains(normalized)) {
+    if (visibleHotAreasList.contains(normalized)) {
       preferPlatform.v = normalized;
     }
   }

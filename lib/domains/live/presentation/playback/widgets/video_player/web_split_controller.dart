@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:livepool/domains/live/presentation/playback/widgets/video_player/split_region.dart';
 
 /// 分屏音频的可控程度。
 ///
@@ -32,6 +33,7 @@ class SplitSnapshot {
     required this.audio,
     this.aspectRatio = 0,
     this.layout = '',
+    this.cells = const <SplitRegion>[],
   });
 
   /// 各格子里的主播名，顺序即格子顺序（左→右 / 上→下）。
@@ -55,11 +57,57 @@ class SplitSnapshot {
   /// 混流里的真实分区，不能按格裁剪）或空串（还没上报/旧页面）。
   final String layout;
 
+  /// 各格子在整幅画面里的归一化矩形，顺序与 [names] 一一对应。空表示页面
+  /// 还没量出来或上报不可用，界面退回按名字平铺，不拿猜出来的位置画缩略图。
+  final List<SplitRegion> cells;
+
   /// 页面确实处在可切换的多人分屏（两格以上）时才值得给用户一个切换入口。
   /// 小窗叠层（overlay）不是可裁剪的分区，给了入口也只会点了没反应。
   bool get hasSplit => names.length > 1 && layout != 'overlay';
 
   static const SplitSnapshot empty = SplitSnapshot(names: <String>[], focused: -1, audio: SplitAudioMode.idle);
+}
+
+/// 解析页面报来的格子矩形。
+///
+/// 每格是 `{x, y, w, h}` 归一化坐标（相对整幅混流画面）。任何一条不合法或
+/// 数量与主播名对不上，就整份不用——拿半份坐标画出来的缩略图会把用户指向
+/// 错误的位置，比退回按名字平铺更糟。
+@visibleForTesting
+List<SplitRegion> parseSplitCells(Object? rawCells, int nameCount) {
+  if (rawCells is! List || rawCells.length != nameCount || nameCount < 2) {
+    return const <SplitRegion>[];
+  }
+  final List<SplitRegion> cells = <SplitRegion>[];
+  for (final Object? item in rawCells) {
+    if (item is! Map) return const <SplitRegion>[];
+    final Object? rawX = item['x'];
+    final Object? rawY = item['y'];
+    final Object? rawW = item['w'];
+    final Object? rawH = item['h'];
+    if (rawX is! num || rawY is! num || rawW is! num || rawH is! num) {
+      return const <SplitRegion>[];
+    }
+    final double x = rawX.toDouble();
+    final double y = rawY.toDouble();
+    final double w = rawW.toDouble();
+    final double h = rawH.toDouble();
+    if (!x.isFinite || !y.isFinite || !w.isFinite || !h.isFinite) {
+      return const <SplitRegion>[];
+    }
+    if (w <= 0.02 || h <= 0.02) return const <SplitRegion>[];
+    if (x < -0.05 || y < -0.05 || x + w > 1.05 || y + h > 1.05) {
+      return const <SplitRegion>[];
+    }
+    final double left = x < 0 ? 0 : x;
+    final double top = y < 0 ? 0 : y;
+    final double right = x + w > 1 ? 1 : x + w;
+    final double bottom = y + h > 1 ? 1 : y + h;
+    final SplitRegion region = SplitRegion(left: left, top: top, width: right - left, height: bottom - top);
+    if (!region.isValid) return const <SplitRegion>[];
+    cells.add(region);
+  }
+  return cells;
 }
 
 /// 解析页面 `plSplitState` 的 payload。
@@ -79,7 +127,8 @@ SplitSnapshot? parseSplitSnapshot(String raw) {
   }
   final Object? rawNames = parsed['names'];
   final List<String> names = <String>[
-    if (rawNames is List) for (final Object? name in rawNames) '${name ?? ''}'.trim(),
+    if (rawNames is List)
+      for (final Object? name in rawNames) '${name ?? ''}'.trim(),
   ];
   /* focused 同样不做强转：网页那边是 JS 拼的 JSON，`focused` 可能是
      "1"、null 或干脆缺席。强转失败等于整条消息作废，代价太大。 */
@@ -89,9 +138,7 @@ SplitSnapshot? parseSplitSnapshot(String raw) {
      TypeError 把整个 payload 打回 null —— 一条脏字段就让这个房间永远收不到
      分屏状态，连带分屏入口消失。这里只认真正的数字，其余一律当「不知道」。 */
   final Object? rawAspectValue = parsed['aspect'];
-  final double rawAspect = rawAspectValue is num && rawAspectValue.isFinite
-      ? rawAspectValue.toDouble()
-      : 0;
+  final double rawAspect = rawAspectValue is num && rawAspectValue.isFinite ? rawAspectValue.toDouble() : 0;
   return SplitSnapshot(
     names: names,
     // 人数会变（PK 从 2 人变 3 人、或反过来），越界的索引必须收敛成「未全屏」，
@@ -109,6 +156,7 @@ SplitSnapshot? parseSplitSnapshot(String raw) {
     // 拿一个 1000:1 的比例去算布局，只会把整页撑成一列像素。
     aspectRatio: rawAspect.isFinite && rawAspect >= 0.2 && rawAspect <= 5 ? rawAspect : 0,
     layout: '${parsed['layout'] ?? ''}',
+    cells: parseSplitCells(parsed['cells'], names.length),
   );
 }
 
@@ -149,6 +197,9 @@ class WebSplitController extends ChangeNotifier implements SplitFocusDelegate {
   /// 网页画面自己的宽高比（宽 ÷ 高）。0 表示页面还没报，调用方用默认值。
   double get aspectRatio => _snapshot.aspectRatio;
 
+  /// 各格子的归一化位置，供「只看一个主播」面板按画面排布画缩略图。
+  List<SplitRegion> get cells => _snapshot.cells;
+
   /// 网页视图在页面加载后注册自己，作为下发切换意图的出口。
   SplitFocusDelegate? delegate;
 
@@ -165,7 +216,8 @@ class WebSplitController extends ChangeNotifier implements SplitFocusDelegate {
         // 漏掉它视频区就不会重新按新比例算高度。
         snapshot.aspectRatio == _snapshot.aspectRatio &&
         snapshot.layout == _snapshot.layout &&
-        listEquals(snapshot.names, _snapshot.names)) {
+        listEquals(snapshot.names, _snapshot.names) &&
+        listEquals(snapshot.cells, _snapshot.cells)) {
       return;
     }
     _snapshot = snapshot;
@@ -179,7 +231,8 @@ class WebSplitController extends ChangeNotifier implements SplitFocusDelegate {
         _snapshot.focused < 0 &&
         _snapshot.audio == SplitAudioMode.idle &&
         _snapshot.aspectRatio == 0 &&
-        _snapshot.layout.isEmpty) {
+        _snapshot.layout.isEmpty &&
+        _snapshot.cells.isEmpty) {
       return;
     }
     _snapshot = SplitSnapshot.empty;

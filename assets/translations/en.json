@@ -501,6 +501,7 @@
   "platform_area_visibility_search_empty": "No matching areas",
   "platform_area_visibility_search_empty_desc": "Try a different keyword",
   "platform_area_visibility_search_matches": "{count} matching area(s)",
+  "angel_plugin_option_unlocked": "Angel plugin entry unlocked",
   "angel_plugin_settings": "Angel Plugins",
   "angel_plugin_settings_subtitle": "Install and manage Angel Live plugin packages",
   "angel_plugin_install": "Install plugin (ZIP)",

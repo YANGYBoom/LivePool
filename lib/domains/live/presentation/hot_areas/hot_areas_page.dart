@@ -36,7 +36,9 @@ class HotAreasPage extends GetView<HotAreasController> {
                   padding: const EdgeInsets.only(left: 4, bottom: 10),
                   child: Text(
                     i18n('platform_hidden_section_desc'),
-                    style: AppTextStyles.t13.copyWith(color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.75)),
+                    style: AppTextStyles.t13.copyWith(
+                      color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
+                    ),
                   ),
                 ),
                 _buildSiteList(context, theme, hidden, reorderable: false),
@@ -60,12 +62,7 @@ class HotAreasPage extends GetView<HotAreasController> {
   /// [reorderable] 为 false 时（已隐藏的平台）不建 ReorderableListView：它们
   /// 不参与首页顺序，给拖拽把手只会暗示一个不存在的操作。开关本身仍然保留，
   /// 打开的那一下就会把它们送回上面的可见列表。
-  Widget _buildSiteList(
-    BuildContext context,
-    ThemeData theme,
-    List<Site> list, {
-    required bool reorderable,
-  }) {
+  Widget _buildSiteList(BuildContext context, ThemeData theme, List<Site> list, {required bool reorderable}) {
     if (list.isEmpty) return const SizedBox.shrink();
     final Widget listView = reorderable
         ? ReorderableListView.builder(
@@ -94,17 +91,12 @@ class HotAreasPage extends GetView<HotAreasController> {
     );
   }
 
-  Widget _buildSiteTile(
-    BuildContext context,
-    ThemeData theme,
-    Site item,
-    int index, {
-    required bool reorderable,
-  }) {
+  Widget _buildSiteTile(BuildContext context, ThemeData theme, Site item, int index, {required bool reorderable}) {
+    final List<String> visibleHotAreas = FavoriteRoomController.to.visibleHotAreasList;
     final bool isShow = controller.isSiteVisible(item.id);
-    final int visibleCount = FavoriteRoomController.to.hotAreasList.length;
+    final int visibleCount = visibleHotAreas.length;
     final bool canReorder = reorderable && isShow && visibleCount > 1;
-    final bool isTop = FavoriteRoomController.to.hotAreasList.v.firstOrNull == item.id;
+    final bool isTop = visibleHotAreas.firstOrNull == item.id;
 
     Widget buildControls() => Row(
       key: ValueKey('platform-controls-${item.id}'),
@@ -178,12 +170,7 @@ class HotAreasPage extends GetView<HotAreasController> {
     if (!reorderable) {
       return KeyedSubtree(key: ValueKey(item.id), child: tile);
     }
-    return ReorderableDelayedDragStartListener(
-      key: ValueKey(item.id),
-      index: index,
-      enabled: canReorder,
-      child: tile,
-    );
+    return ReorderableDelayedDragStartListener(key: ValueKey(item.id), index: index, enabled: canReorder, child: tile);
   }
 
   Widget _buildTipBanner(ThemeData theme) {

@@ -1,23 +1,23 @@
 {
-  "version": "1.0.0",
-  "build_number": 1,
-  "version_num": 1000000,
+  "version": "1.0.1",
+  "build_number": 2,
+  "version_num": 1000100,
   "android_abis": [
     "armeabi-v7a",
     "arm64-v8a",
     "x86_64"
   ],
-  "version_desc": "version: 1.0.0\n版本更新：\n- 首个可安装版本：AVPlayer 播放内核 + Flutter 外接纹理出画",
+  "version_desc": "version: 1.0.1\n版本更新：\n- 关注列表进入即后台刷新，仅下拉刷新时显示进度条\n- 界面与交互细节优化",
   "prerelease": false,
-  "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.0.0",
+  "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.0.1",
   "platforms": {
     "android": {
-      "version": "1.0.0",
-      "build_number": 1,
-      "version_num": 1000000,
-      "version_desc": "version: 1.0.0\n版本更新：\n- 首个可安装版本：AVPlayer 播放内核 + Flutter 外接纹理出画",
+      "version": "1.0.1",
+      "build_number": 2,
+      "version_num": 1000100,
+      "version_desc": "version: 1.0.1\n版本更新：\n- 关注列表进入即后台刷新，仅下拉刷新时显示进度条\n- 界面与交互细节优化",
       "prerelease": false,
-      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.0.0",
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.0.1",
       "android_abis": [
         "armeabi-v7a",
         "arm64-v8a",
@@ -25,37 +25,37 @@
       ]
     },
     "windows": {
-      "version": "1.0.0",
-      "build_number": 1,
-      "version_num": 1000000,
-      "version_desc": "version: 1.0.0\n版本更新：\n- 首个可安装版本：AVPlayer 播放内核 + Flutter 外接纹理出画",
+      "version": "1.0.1",
+      "build_number": 2,
+      "version_num": 1000100,
+      "version_desc": "version: 1.0.1\n版本更新：\n- 关注列表进入即后台刷新，仅下拉刷新时显示进度条\n- 界面与交互细节优化",
       "prerelease": false,
-      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.0.0",
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.0.1",
       "windows_msix_available": false
     },
     "linux": {
-      "version": "1.0.0",
-      "build_number": 1,
-      "version_num": 1000000,
-      "version_desc": "version: 1.0.0\n版本更新：\n- 首个可安装版本：AVPlayer 播放内核 + Flutter 外接纹理出画",
+      "version": "1.0.1",
+      "build_number": 2,
+      "version_num": 1000100,
+      "version_desc": "version: 1.0.1\n版本更新：\n- 关注列表进入即后台刷新，仅下拉刷新时显示进度条\n- 界面与交互细节优化",
       "prerelease": false,
-      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.0.0"
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.0.1"
     },
     "macos": {
-      "version": "1.0.0",
-      "build_number": 1,
-      "version_num": 1000000,
-      "version_desc": "version: 1.0.0\n版本更新：\n- 首个可安装版本：AVPlayer 播放内核 + Flutter 外接纹理出画",
+      "version": "1.0.1",
+      "build_number": 2,
+      "version_num": 1000100,
+      "version_desc": "version: 1.0.1\n版本更新：\n- 关注列表进入即后台刷新，仅下拉刷新时显示进度条\n- 界面与交互细节优化",
       "prerelease": false,
-      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.0.0"
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.0.1"
     },
     "ios": {
-      "version": "1.0.0",
-      "build_number": 1,
-      "version_num": 1000000,
-      "version_desc": "version: 1.0.0\n版本更新：\n- 首个可安装版本：AVPlayer 播放内核 + Flutter 外接纹理出画",
+      "version": "1.0.1",
+      "build_number": 2,
+      "version_num": 1000100,
+      "version_desc": "version: 1.0.1\n版本更新：\n- 关注列表进入即后台刷新，仅下拉刷新时显示进度条\n- 界面与交互细节优化",
       "prerelease": false,
-      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.0.0"
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.0.1"
     }
   }
 }

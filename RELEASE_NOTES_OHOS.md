@@ -2,6 +2,18 @@
 
 本文件只记录 HarmonyOS NEXT 分支的版本。上游各平台（Windows / Android / Linux / macOS）的版本说明见 [RELEASE_NOTES.md](RELEASE_NOTES.md)。
 
+## v1.0.1（2026-12-22）
+
+### 修复
+
+- **关注列表刷新**：进入关注列表时改为后台静默刷新，仅在下拉刷新时显示进度条。
+- **界面与交互细节**：优化部分页面入口的展示逻辑与设置项布局。
+
+### 验证
+
+- 相关定向测试全部通过，改动文件静态分析无问题。
+- 使用 release 模式构建鸿蒙 HAP（未签名包）。
+
 ## v1.0.0（2026-12-21）
 
 LivePool 独立项目的首个版本：基于 [pure_live](https://github.com/liuchuancong/pure_live) 的 HarmonyOS NEXT 原生移植版。播放内核改为系统 AVPlayer + Flutter 外接纹理出画，包名与版本号统一为 `com.livepool.live_pool` / `1.0.0`。

@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:developer' as developer;
 
 import 'package:livepool/core/index.dart';
+import 'package:livepool/core/config/app_settings_controller.dart';
 import 'package:synchronized/synchronized.dart';
 import 'package:livepool/core/utils/event_bus.dart';
 import 'package:livepool/domains/live/presentation/tags/live_tag.dart';
@@ -36,16 +37,18 @@ List<LiveRoom> roomsOnShownPlatforms(Iterable<LiveRoom> rooms, Iterable<String> 
 List<LiveRoom> filterFavoriteRoomsByKeyword(Iterable<LiveRoom> rooms, String keyword) {
   final String query = keyword.trim().toLowerCase();
   if (query.isEmpty) return rooms.toList(growable: false);
-  return rooms.where((LiveRoom room) {
-    final List<String> candidates = <String>[
-      room.title ?? '',
-      room.nick ?? '',
-      room.platform ?? '',
-      platformDisplayName(room.normalizedPlatformId),
-      room.area ?? '',
-    ];
-    return candidates.any((String field) => field.toLowerCase().contains(query));
-  }).toList(growable: false);
+  return rooms
+      .where((LiveRoom room) {
+        final List<String> candidates = <String>[
+          room.title ?? '',
+          room.nick ?? '',
+          room.platform ?? '',
+          platformDisplayName(room.normalizedPlatformId),
+          room.area ?? '',
+        ];
+        return candidates.any((String field) => field.toLowerCase().contains(query));
+      })
+      .toList(growable: false);
 }
 
 /// 关注平台栏：已关显示的平台不占位；平台字段缺失的旧数据不误伤。
@@ -120,6 +123,7 @@ class FavoriteController extends LocalReactivePageController<LiveRoom>
   final replayRooms = <LiveRoom>[].obs;
   final selectedTagId = TagManagementController.allTagKey.obs;
   final visibleTags = <LiveTag>[].obs;
+
   /// 关注页本地搜索关键词：只在已关注直播间内过滤，不发起全平台搜索。
   final searchKeyword = ''.obs;
   final DateTime Function() _now;
@@ -140,7 +144,7 @@ class FavoriteController extends LocalReactivePageController<LiveRoom>
     FavoriteRoomController.to.runtimeSitesRevision.value;
     final available = Sites().availableSites(containsAll: true);
     // 这里必须读 hotAreasList：关注页的 Obx 依赖它，关掉平台后平台栏要立刻少一项。
-    final List<String> shownPlatformIds = FavoriteRoomController.to.hotAreasList;
+    final List<String> shownPlatformIds = FavoriteRoomController.to.visibleHotAreasList;
     final Set<String> favoriteSiteIds = favoriteSiteIdsForRooms(rooms, shownPlatformIds);
     return available
         .where((site) => site.id == Sites.allSite || favoriteSiteIds.contains(site.id.trim().toLowerCase()))
@@ -202,6 +206,14 @@ class FavoriteController extends LocalReactivePageController<LiveRoom>
         _handleShownPlatformsChanged();
       }),
     );
+    if (Get.isRegistered<AppSettingsController>()) {
+      _workers.add(
+        ever(Get.find<AppSettingsController>().angelPluginOptionVisible, (_) {
+          if (isClosed) return;
+          _handleShownPlatformsChanged();
+        }),
+      );
+    }
 
     // Begin verification during controller startup instead of waiting for the
     // first rendered frame. Persisted metadata remains useful, but its old
@@ -490,7 +502,7 @@ class FavoriteController extends LocalReactivePageController<LiveRoom>
   List<LiveRoom> getFilteredRoomsIgnoringLiveStatus() {
     final List<LiveRoom> source = roomsOnShownPlatforms(
       FavoriteRoomController.to.favoriteRooms.v,
-      FavoriteRoomController.to.hotAreasList,
+      FavoriteRoomController.to.visibleHotAreasList,
     );
 
     final currentAvailableSites = availableFavoriteSites;
@@ -548,7 +560,7 @@ class FavoriteController extends LocalReactivePageController<LiveRoom>
   List<LiveRoom> filteredSyncedRoomsForSite(String siteId) {
     // 「全部」页和相邻平台页都走这里；必须再按平台显示过滤一次，否则关掉
     // 显示的平台房间会从「全部」页或未刷新的相邻页里漏出来。
-    List<LiveRoom> source = roomsOnShownPlatforms(combinedRooms(), FavoriteRoomController.to.hotAreasList);
+    List<LiveRoom> source = roomsOnShownPlatforms(combinedRooms(), FavoriteRoomController.to.visibleHotAreasList);
 
     if (siteId != Sites.allSite) {
       final normalizedSiteId = siteId.trim().toLowerCase();
@@ -574,7 +586,10 @@ class FavoriteController extends LocalReactivePageController<LiveRoom>
             2 => offlineRooms,
             _ => const <LiveRoom>[],
           };
-    final Iterable<LiveRoom> visibleSource = roomsOnShownPlatforms(source, FavoriteRoomController.to.hotAreasList);
+    final Iterable<LiveRoom> visibleSource = roomsOnShownPlatforms(
+      source,
+      FavoriteRoomController.to.visibleHotAreasList,
+    );
     if (siteId == Sites.allSite) return visibleSource.length;
     final normalizedSite = siteId.trim().toLowerCase();
     return visibleSource.where((room) => room.platform?.trim().toLowerCase() == normalizedSite).length;
@@ -588,7 +603,7 @@ class FavoriteController extends LocalReactivePageController<LiveRoom>
     );
     _lastSyncedFavoriteSnapshot = _favoriteSnapshotSignature(roomsBase);
     // 被关掉显示的平台不参与关注列表展示（仍保留在关注数据里）。
-    final List<String> shownPlatformIds = FavoriteRoomController.to.hotAreasList;
+    final List<String> shownPlatformIds = FavoriteRoomController.to.visibleHotAreasList;
     // 校验期间已确认开播的房间要覆盖预览里的 unknown 状态，否则首页横排
     // （只收 isLiveNow）必须等整批刷新结束才会有人。
     List<LiveRoom> mergeProgress(List<LiveRoom> rooms) =>
@@ -851,7 +866,7 @@ class FavoriteController extends LocalReactivePageController<LiveRoom>
     // 关掉显示的平台不参与启动校验；legacy 数据也不会在这里被旧状态覆盖。
     final List<LiveRoom> toVerify = favoriteStartupRefreshRooms(
       persisted,
-      FavoriteRoomController.to.hotAreasList,
+      FavoriteRoomController.to.visibleHotAreasList,
       selectedPlatformId: selectedPlatformId,
     );
     _verifiedRoomKeys

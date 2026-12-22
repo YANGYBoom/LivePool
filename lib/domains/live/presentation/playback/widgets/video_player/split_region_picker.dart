@@ -53,11 +53,121 @@ class SplitRegionPicker extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
     final List<SplitCell>? detected = cells;
     final bool hasCells = detected != null && detected.length > 1;
+    return _PickerCard(
+      panelKey: const ValueKey('split-region-panel'),
+      hintKey: hasCells ? 'split_pick_hint_detected' : 'split_pick_hint',
+      hintFallback: hasCells ? '已经认出画面里的位置，点一格只看那一个人' : '画面里那个人在哪个位置，就选哪一块',
+      body: hasCells
+          ? _DetectedCells(
+              cells: detected,
+              selected: selected,
+              primary: primary,
+              aspectRatio: aspectRatio,
+              onSelected: onSelected,
+            )
+          : _RegionChips(selected: selected, onSelected: onSelected),
+      footer: FilledButton.tonalIcon(
+        key: const ValueKey('split-region-reset'),
+        // 已经是整幅画面时按钮禁用：没有可恢复的东西，按下去什么都不发生
+        // 的控件比没有控件更误导。
+        onPressed: selected == null ? null : () => onSelected(null),
+        icon: const Icon(Icons.fullscreen_rounded, size: 18),
+        label: Text(i18nOr('split_region_full', '恢复整幅画面')),
+        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(46)),
+      ),
+    );
+  }
+}
+
+/// 网页播放（小心心）的「只看一个主播」面板。
+///
+/// 版式与 [SplitRegionPicker]（虎牙等原生流房间用的那张卡）完全一致：同一张
+/// 标题/提示/关闭按钮 + 画面缩略图 + 底部恢复按钮。两者的差别只在数据来源：
+/// 网页的格子和主播名由页面自己上报，格子直接按上报的归一化矩形画，点哪格
+/// 就让页面把画面放大到哪格。页面还没量出位置时退回按名字平铺的格子，不拿
+/// 猜出来的排布画缩略图。
+class WebSplitPicker extends StatelessWidget {
+  const WebSplitPicker({
+    super.key,
+    required this.names,
+    required this.cells,
+    required this.focused,
+    required this.aspectRatio,
+    required this.onSelected,
+    required this.onShowAll,
+  });
+
+  /// 各格子的主播名，顺序即格子顺序。
+  final List<String> names;
+
+  /// 各格子的归一化位置，顺序与 [names] 对应；空表示页面还没量出位置。
+  final List<SplitRegion> cells;
+
+  /// 当前单人视角的格子索引，-1 表示未聚焦（完整分屏）。
+  final int focused;
+
+  /// 缩略图的宽高比，取自页面播放器的画面比例。
+  final double aspectRatio;
+
+  /// 点了某一格。
+  final ValueChanged<int> onSelected;
+
+  /// 点了「恢复整幅画面」。
+  final VoidCallback onShowAll;
+
+  @override
+  Widget build(BuildContext context) {
+    final bool hasCells = cells.length > 1 && cells.length == names.length;
+    return _PickerCard(
+      panelKey: const ValueKey('web-split-panel'),
+      hintKey: hasCells ? 'split_pick_hint_detected' : 'split_pick_hint',
+      hintFallback: hasCells ? '已经认出画面里的位置，点一格只看那一个人' : '画面里那个人在哪个位置，就选哪一块',
+      body: hasCells
+          ? _WebDetectedCells(
+              names: names,
+              cells: cells,
+              focused: focused,
+              aspectRatio: aspectRatio,
+              onSelected: onSelected,
+            )
+          : _WebNameTiles(names: names, focused: focused, onSelected: onSelected),
+      footer: FilledButton.tonalIcon(
+        key: const ValueKey('web-split-show-all'),
+        onPressed: focused < 0 ? null : onShowAll,
+        icon: const Icon(Icons.fullscreen_rounded, size: 18),
+        label: Text(i18nOr('split_region_full', '恢复整幅画面')),
+        style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(46)),
+      ),
+    );
+  }
+}
+
+/// 原生与网页两个分屏面板共用的卡片外壳。
+///
+/// 抽出来是为了让两边真的长得一样：标题、提示、关闭按钮、内边距、底部按钮
+/// 只要有一边改了，另一边自动跟着一致，不会各自漂移。
+class _PickerCard extends StatelessWidget {
+  const _PickerCard({
+    required this.panelKey,
+    required this.hintKey,
+    required this.hintFallback,
+    required this.body,
+    required this.footer,
+  });
+
+  final Key panelKey;
+  final String hintKey;
+  final String hintFallback;
+  final Widget body;
+  final Widget footer;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     return Material(
-      key: const ValueKey('split-region-panel'),
+      key: panelKey,
       color: colors.surface,
       borderRadius: BorderRadius.circular(20),
       clipBehavior: Clip.antiAlias,
@@ -81,10 +191,7 @@ class SplitRegionPicker extends StatelessWidget {
                       ),
                       const SizedBox(height: 4),
                       Text(
-                        i18nOr(
-                          hasCells ? 'split_pick_hint_detected' : 'split_pick_hint',
-                          hasCells ? '已经认出画面里的位置，点一格只看那一个人' : '画面里那个人在哪个位置，就选哪一块',
-                        ),
+                        i18nOr(hintKey, hintFallback),
                         style: AppTextStyles.t12.copyWith(color: colors.onSurfaceVariant, height: 1.35),
                       ),
                     ],
@@ -100,30 +207,8 @@ class SplitRegionPicker extends StatelessWidget {
               ],
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
-            child: hasCells
-                ? _DetectedCells(
-                    cells: detected,
-                    selected: selected,
-                    primary: primary,
-                    aspectRatio: aspectRatio,
-                    onSelected: onSelected,
-                  )
-                : _RegionChips(selected: selected, onSelected: onSelected),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
-            child: FilledButton.tonalIcon(
-              key: const ValueKey('split-region-reset'),
-              // 已经是整幅画面时按钮禁用：没有可恢复的东西，按下去什么都不发生
-              // 的控件比没有控件更误导。
-              onPressed: selected == null ? null : () => onSelected(null),
-              icon: const Icon(Icons.fullscreen_rounded, size: 18),
-              label: Text(i18nOr('split_region_full', '恢复整幅画面')),
-              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(46)),
-            ),
-          ),
+          Padding(padding: const EdgeInsets.fromLTRB(20, 16, 20, 4), child: body),
+          Padding(padding: const EdgeInsets.fromLTRB(20, 12, 20, 16), child: footer),
         ],
       ),
     );
@@ -155,9 +240,7 @@ class _DetectedCells extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     // 缩略图跟着真实画面走：格子整体铺满画幅，外框比例一旦和画面不一致，
     // 每一格都会被拉扁或拉长，用户按缩略图上的位置去点就会点错。
-    final safeAspect = (aspectRatio.isFinite && aspectRatio >= 0.2 && aspectRatio <= 5)
-        ? aspectRatio
-        : 16 / 9;
+    final safeAspect = (aspectRatio.isFinite && aspectRatio >= 0.2 && aspectRatio <= 5) ? aspectRatio : 16 / 9;
     return AspectRatio(
       aspectRatio: safeAspect,
       child: LayoutBuilder(
@@ -229,8 +312,141 @@ class _CellTile extends StatelessWidget {
           child: Center(
             child: Text(
               '${cell.index + 1}',
-              style: AppTextStyles.t16SemiBold.copyWith(
-                color: selected ? colors.onPrimary : colors.onSurfaceVariant,
+              style: AppTextStyles.t16SemiBold.copyWith(color: selected ? colors.onPrimary : colors.onSurfaceVariant),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 网页端按页面上报的归一化矩形画格子缩略图。
+///
+/// 位置与真实画面一一对应（和原生 [SplitRegionPicker] 的 [_DetectedCells]
+/// 同一套画法），区别只是格子里显示主播名而不是序号——网页给得出名字，显示
+/// 名字比让用户去数第几格更直接。
+class _WebDetectedCells extends StatelessWidget {
+  const _WebDetectedCells({
+    required this.names,
+    required this.cells,
+    required this.focused,
+    required this.aspectRatio,
+    required this.onSelected,
+  });
+
+  final List<String> names;
+  final List<SplitRegion> cells;
+  final int focused;
+  final double aspectRatio;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final double safeAspect = (aspectRatio.isFinite && aspectRatio >= 0.2 && aspectRatio <= 5) ? aspectRatio : 16 / 9;
+    return AspectRatio(
+      aspectRatio: safeAspect,
+      child: LayoutBuilder(
+        builder: (BuildContext context, BoxConstraints constraints) {
+          return Stack(
+            children: <Widget>[
+              for (int index = 0; index < cells.length; index++)
+                Positioned(
+                  left: cells[index].left * constraints.maxWidth,
+                  top: cells[index].top * constraints.maxHeight,
+                  width: cells[index].width * constraints.maxWidth,
+                  height: cells[index].height * constraints.maxHeight,
+                  child: _WebCellTile(
+                    index: index,
+                    label: _cellLabel(index),
+                    selected: focused == index,
+                    colors: colors,
+                    onTap: () => onSelected(index),
+                  ),
+                ),
+            ],
+          );
+        },
+      ),
+    );
+  }
+
+  String _cellLabel(int index) {
+    final String name = index < names.length ? names[index].trim() : '';
+    return name.isEmpty ? i18nOr('web_split_unnamed', '主播') : name;
+  }
+}
+
+/// 网页页面还没量出格子位置时的兜底：按主播名平铺一排可点的格子。
+class _WebNameTiles extends StatelessWidget {
+  const _WebNameTiles({required this.names, required this.focused, required this.onSelected});
+
+  final List<String> names;
+  final int focused;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: <Widget>[
+        for (int index = 0; index < names.length; index++)
+          ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 44, minWidth: 88, maxWidth: 140),
+            child: _WebCellTile(
+              index: index,
+              label: names[index].trim().isEmpty ? i18nOr('web_split_unnamed', '主播') : names[index].trim(),
+              selected: focused == index,
+              colors: colors,
+              onTap: () => onSelected(index),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _WebCellTile extends StatelessWidget {
+  const _WebCellTile({
+    required this.index,
+    required this.label,
+    required this.selected,
+    required this.colors,
+    required this.onTap,
+  });
+
+  final int index;
+  final String label;
+  final bool selected;
+  final ColorScheme colors;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.all(2),
+      child: Material(
+        color: selected ? colors.primary : colors.surfaceContainerHighest,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: ValueKey<String>('web-split-cell-$index'),
+          onTap: onTap,
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: AppTextStyles.t13.copyWith(
+                  color: selected ? colors.onPrimary : colors.onSurfaceVariant,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w500,
+                ),
               ),
             ),
           ),

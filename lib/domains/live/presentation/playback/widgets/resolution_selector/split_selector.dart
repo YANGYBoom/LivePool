@@ -7,11 +7,12 @@ import 'package:livepool/domains/live/presentation/playback/widgets/video_player
 import 'package:livepool/domains/live/presentation/playback/widgets/video_player/video_controller.dart';
 import 'package:livepool/domains/live/presentation/playback/widgets/video_player/web_split_controller.dart';
 
-/// PK / 连麦分屏的单人视角切换入口。
+/// PK / 连麦分屏的单人视角切换入口（网页播放，如小心心）。
 ///
-/// 之前这个入口只活在内嵌网页底部一条浮在画面上的条里 —— 网页自己的控件和
-/// 系统沉浸底栏都能把它盖住，等于不存在。现在它和清晰度、线路并排站在播放器
-/// 控制条上：位置固定、不跟网页内容抢层级。
+/// 点开后的面板与虎牙等原生流房间的 [NativeSplitSelector] 是同一张卡：
+/// [WebSplitPicker] 共用原生 [SplitRegionPicker] 的卡片外壳（标题、提示、
+/// 关闭按钮、画面缩略图、底部「恢复整幅画面」），不再用下拉菜单列一串名字。
+/// 网页上报了每格的位置时按真实排布画缩略图；还没量出位置时退回按名字平铺。
 ///
 /// 只在页面确认有两格以上时才出现。单主播房间硬给一个按钮，点下去什么都不会
 /// 发生，比没有按钮更糟。
@@ -20,6 +21,47 @@ class SplitSelector extends StatelessWidget {
 
   final LivePlayController controller;
 
+  Future<void> _open(BuildContext context) async {
+    final split = controller.webSplit;
+    final names = List<String>.of(split.names);
+    final cells = List<SplitRegion>.of(split.cells);
+    final focused = split.focused;
+    final aspect = split.aspectRatio;
+    controller.updateUI(isMenuOpen: true);
+    try {
+      await showDialog<void>(
+        context: context,
+        barrierColor: Colors.black.withValues(alpha: 0.6),
+        useSafeArea: true,
+        builder: (dialogContext) => Dialog(
+          backgroundColor: Colors.transparent,
+          elevation: 0,
+          insetPadding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 400),
+            child: WebSplitPicker(
+              names: names,
+              cells: cells,
+              focused: focused,
+              aspectRatio: aspect,
+              onSelected: (int index) {
+                split.toggleSplitFocus(index);
+                Navigator.of(dialogContext).pop();
+              },
+              onShowAll: () {
+                final int current = focused;
+                if (current >= 0) split.toggleSplitFocus(current);
+                Navigator.of(dialogContext).pop();
+              },
+            ),
+          ),
+        ),
+      );
+    } finally {
+      controller.updateUI(isMenuOpen: false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     return AnimatedBuilder(
@@ -27,68 +69,21 @@ class SplitSelector extends StatelessWidget {
       builder: (context, _) {
         final split = controller.webSplit;
         if (!split.hasSplit) return const SizedBox.shrink();
-        final colors = Theme.of(context).colorScheme;
-        final names = split.names;
         // 左侧间距由 PlaybackControlsLayout 在相邻 chip 之间补，这里不再自带：
         // 网页播放时它是这一行的第一个 chip，自带间隔会和上面信息块的 16dp
         // 内缩线错开 8dp。
-        return PopupMenuButton<int>(
+        return PlaybackChoiceButton(
           key: const ValueKey('room-split-selector'),
+          icon: split.isFocused ? Icons.fullscreen_exit_rounded : Icons.grid_view_rounded,
+          label: split.isFocused ? _focusLabel(split) : i18nOr('web_split_switch', 'PK 分屏'),
           tooltip: i18nOr('web_split_switch_desc', '切换 PK 分屏视角，只看其中一位主播'),
-          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-          color: colors.surfaceContainerLow,
-          position: PopupMenuPosition.under,
-          offset: const Offset(12, 0),
-          constraints: anchoredMenuConstraints(context),
-          onOpened: () => controller.updateUI(isMenuOpen: true),
-          onCanceled: () => controller.updateUI(isMenuOpen: false),
-          onSelected: (index) {
-            controller.updateUI(isMenuOpen: false);
-            if (index == -1) {
-              final current = split.focused;
-              if (current >= 0) split.toggleSplitFocus(current);
-              return;
-            }
-            if (index >= 0 && index < names.length) split.toggleSplitFocus(index);
-          },
-          itemBuilder: (_) => <PopupMenuEntry<int>>[
-            for (int index = 0; index < names.length; index++)
-              PopupMenuItem<int>(
-                value: index,
-                child: MenuListTile(
-                  leading: Icon(
-                    split.focused == index ? Icons.fullscreen_exit_rounded : Icons.fullscreen_rounded,
-                    size: 20,
-                  ),
-                  text: names[index].trim().isEmpty ? i18nOr('web_split_unnamed', '主播') : names[index].trim(),
-                  trailing: split.focused == index
-                      ? Icon(Icons.check_rounded, size: 18, color: colors.primary)
-                      : null,
-                ),
-              ),
-            if (split.isFocused)
-              PopupMenuItem<int>(
-                value: -1,
-                child: MenuListTile(
-                  leading: const Icon(Icons.grid_view_rounded, size: 20),
-                  text: i18nOr('web_split_show_all', '显示全部画面'),
-                ),
-              ),
-          ],
-          child: IgnorePointer(
-            child: PlaybackChoiceButton(
-              icon: split.isFocused ? Icons.fullscreen_exit_rounded : Icons.grid_view_rounded,
-              label: split.isFocused ? _focusLabel(split) : i18nOr('web_split_switch', 'PK 分屏'),
-              tooltip: i18nOr('web_split_switch_desc', '切换 PK 分屏视角，只看其中一位主播'),
-              onPressed: () {},
-            ),
-          ),
+          onPressed: () => _open(context),
         );
       },
     );
   }
 
-  /// 已进单人视角时，chip 直接显示「正在看谁」，不用打开菜单才知道。
+  /// 已进单人视角时，chip 直接显示「正在看谁」，不用打开面板才知道。
   ///
   /// 这里收的是控制器而不是 `SplitSnapshot`：快照类型带 `@visibleForTesting`，
   /// 只允许在定义它的文件和测试里出现，UI 层通过控制器的 getter 读同一份数据。

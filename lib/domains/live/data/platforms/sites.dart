@@ -30,6 +30,7 @@ import 'package:livepool/shared/platforms/kugoulive/kugou_live_site.dart';
 import 'package:livepool/shared/platforms/baidulive/baidu_live_site.dart';
 
 import 'package:livepool/core/index.dart';
+import 'package:livepool/core/config/app_settings_controller.dart';
 import 'package:livepool/plugins/angel/site/plugin_brand_icon.dart';
 import 'package:livepool/plugins/angel/site/plugin_site_catalog.dart';
 
@@ -476,11 +477,15 @@ class Sites {
 
   /// Built-in sites plus enabled plugin sites. Plugin registrations are dynamic,
   /// so they cannot be cached in [_supportedSites].
+  ///
+  /// Angel 插件平台只在「Angel 插件」入口解锁后才会进入可选平台集合，未解锁
+  /// 时平台显示、首选直播平台、首页页签与关注列表都看不到它们。
   static List<Site> get supportSites => <Site>[
     ..._supportedSites,
-    for (final AngelPluginSiteHandle handle in AngelPluginCatalog.instance.handles)
-      if (handle.enabled)
-        Site(id: handle.siteId, name: handle.displayName, logo: handle.logoAsset, liveSite: handle.liveSite),
+    if (isAngelPluginOptionVisible())
+      for (final AngelPluginSiteHandle handle in AngelPluginCatalog.instance.handles)
+        if (handle.enabled)
+          Site(id: handle.siteId, name: handle.displayName, logo: handle.logoAsset, liveSite: handle.liveSite),
   ];
 
   static Site of(String id) {
@@ -523,6 +528,17 @@ class Sites {
     }
     return result;
   }
+}
+
+/// 是否为 Angel 插件平台（站点 id 统一以 `angel_` 开头）。
+bool isAngelPluginPlatformId(String? platformId) => (platformId ?? '').trim().toLowerCase().startsWith('angel_');
+
+/// 「Angel 插件」入口是否已解锁；未注册设置控制器时按未解锁处理，默认隐藏。
+bool isAngelPluginOptionVisible() {
+  if (Get.isRegistered<AppSettingsController>()) {
+    return Get.find<AppSettingsController>().angelPluginOptionVisible.value;
+  }
+  return false;
 }
 
 /// 平台显示名。

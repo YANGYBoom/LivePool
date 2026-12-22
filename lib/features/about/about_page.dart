@@ -4,6 +4,7 @@ import 'package:livepool/core/index.dart';
 import 'package:livepool/core/platform/external_url.dart';
 import 'package:livepool/core/platform/glass_nav_bar.dart';
 import 'package:livepool/core/platform/platform_utils.dart';
+import 'package:livepool/features/settings/widgets/angel_plugin_unlock_trigger.dart';
 import 'package:remixicon/remixicon.dart'; // 🌟 Imported Remix Icons pack
 
 class AboutPage extends StatefulWidget {
@@ -35,12 +36,7 @@ class _AboutPageState extends State<AboutPage> {
       body: ListView(
         physics: const LivePoolScrollPhysics(),
         // 悬浮底栏浮在画面之上，不预留这段内容会被胶囊压住（项目声明那一块）。
-        padding: EdgeInsets.fromLTRB(
-          16,
-          12,
-          16,
-          12 + (GlassNavBar.isSupported ? GlassNavBar.contentInset : 0),
-        ),
+        padding: EdgeInsets.fromLTRB(16, 12, 16, 12 + (GlassNavBar.isSupported ? GlassNavBar.contentInset : 0)),
         children: <Widget>[
           Center(
             child: Column(
@@ -72,9 +68,15 @@ class _AboutPageState extends State<AboutPage> {
                 ),
 
                 const SizedBox(height: 18),
-                Text(
-                  i18n("app_name"),
-                  style: AppTextStyles.t18.copyWith(fontWeight: FontWeight.bold, letterSpacing: 0.5),
+                AngelPluginUnlockTrigger(
+                  key: const ValueKey('about-app-name-angel-unlock'),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                    child: Text(
+                      i18n("app_name"),
+                      style: AppTextStyles.t18.copyWith(fontWeight: FontWeight.bold, letterSpacing: 0.5),
+                    ),
+                  ),
                 ),
                 const SizedBox(height: 6),
                 Container(
@@ -104,6 +106,8 @@ class _AboutPageState extends State<AboutPage> {
               title: i18n("app_name_label"),
               subtitle: i18n("app_name"),
               isLong: true,
+              trailing: const SizedBox.shrink(),
+              onTap: triggerAngelPluginUnlockTap,
             ),
             context.buildTile(
               icon: Remix.information_line,
@@ -171,9 +175,7 @@ class _AboutPageState extends State<AboutPage> {
     _openingUrl = true;
     try {
       // 通道异常时不能无限挂起，否则 _openingUrl 永远为 true，按钮从此失效。
-      final bool opened = await ExternalUrl.open(
-        url,
-      ).timeout(const Duration(seconds: 8), onTimeout: () => false);
+      final bool opened = await ExternalUrl.open(url).timeout(const Duration(seconds: 8), onTimeout: () => false);
       if (!opened) ToastUtil.show(i18n('external_browser_not_opened'));
     } catch (e) {
       debugPrint('[about] open url failed: $e');

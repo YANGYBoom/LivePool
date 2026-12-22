@@ -41,12 +41,14 @@ class AppSettingsController extends GetxController {
   }
 
   final RxBool enableDenseFavorites = hiveBool('enableDenseFavorites', true);
+
   /// 关注页内容显示方式：list（设计图列表行）/ grid（双列卡片）。
   final RxString favoriteRoomViewMode = hiveString('favoriteRoomViewMode', 'list');
 
   void toggleFavoriteRoomViewMode() {
     favoriteRoomViewMode.value = favoriteRoomViewMode.value == 'list' ? 'grid' : 'list';
   }
+
   final RxBool enableBackgroundPlay = hiveBool('enableBackgroundPlay', false);
   final RxBool enableAsmrSleepMode = hiveBool('enableAsmrSleepMode', false);
   final RxInt asmrSleepMinutes = hiveInt('asmrSleepMinutes', 60);
@@ -69,6 +71,31 @@ class AppSettingsController extends GetxController {
   // still allowing users to hide either entry explicitly.
   final RxBool enableMultiView = hiveBool('enableMultiView', true);
   final RxBool enableNewWindowPlay = hiveBool('enableNewWindowPlay', true);
+
+  /// 「设置 → 平台显示与授权 → Angel 插件」入口是否已解锁。
+  ///
+  /// 默认隐藏；在「我的」页身份卡的应用名称上连续点击 [angelPluginUnlockTapCount]
+  /// 次后才会显示并持久化。未解锁时 Angel 插件平台也不出现在平台显示、首选
+  /// 直播平台和关注列表中。
+  static const String angelPluginOptionStorageKey = 'angelPluginOptionVisible';
+  static const int angelPluginUnlockTapCount = 7;
+  final RxBool angelPluginOptionVisible = hiveBool(angelPluginOptionStorageKey, false);
+  int _angelPluginUnlockTapCount = 0;
+
+  void revealAngelPluginOption() {
+    if (angelPluginOptionVisible.value) return;
+    angelPluginOptionVisible.value = true;
+  }
+
+  /// 记录一次应用名称上的隐藏点击；第 7 次时立即解锁并返回 true。
+  bool recordAngelPluginUnlockTap() {
+    if (angelPluginOptionVisible.value) return false;
+    _angelPluginUnlockTapCount++;
+    if (_angelPluginUnlockTapCount < angelPluginUnlockTapCount) return false;
+    _angelPluginUnlockTapCount = 0;
+    revealAngelPluginOption();
+    return true;
+  }
 
   AppRefreshRateMode get refreshRateMode => AppRefreshRateMode.parse(refreshRateModeName.v);
 

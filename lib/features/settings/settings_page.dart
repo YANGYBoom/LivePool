@@ -7,6 +7,7 @@ import 'package:livepool/domains/live/presentation/history/history_page.dart';
 import 'package:livepool/domains/live/data/favorite_room_controller.dart';
 import 'package:livepool/domains/live/data/history_controller.dart';
 import 'package:livepool/features/backup/backup_page.dart';
+import 'package:livepool/features/settings/widgets/angel_plugin_unlock_trigger.dart';
 import 'package:livepool/features/settings/pages/area_cover_mapping_page.dart';
 import 'package:livepool/features/settings/pages/refresh_settings_page.dart';
 import 'package:livepool/features/settings/pages/theme_settings_page.dart';
@@ -31,6 +32,8 @@ import 'package:livepool/features/settings/pages/local_interaction_settings_page
 /// spinning up scheduling machinery just to render a number. `isRegistered`
 /// only inspects the key table; a controller that was never touched reports 0.
 class _MyIdentityCard extends StatelessWidget {
+  const _MyIdentityCard();
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -59,24 +62,27 @@ class _MyIdentityCard extends StatelessWidget {
               ),
               const SizedBox(width: 14),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      'LivePool',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.t18Bold.copyWith(color: colors.onSurface),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      i18n('my_library_subtitle'),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTextStyles.t12.copyWith(color: colors.onSurfaceVariant),
-                    ),
-                  ],
+                child: AngelPluginUnlockTrigger(
+                  key: const ValueKey('app-name-angel-unlock'),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        'LivePool',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.t18Bold.copyWith(color: colors.onSurface),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        i18n('my_library_subtitle'),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.t12.copyWith(color: colors.onSurfaceVariant),
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],
@@ -92,16 +98,12 @@ class _MyIdentityCard extends StatelessWidget {
           Row(
             children: [
               _MyStat(
-                value: _countOf<FavoriteRoomController>(
-                  (FavoriteRoomController c) => c.favoriteRooms.v.length,
-                ),
+                value: _countOf<FavoriteRoomController>((FavoriteRoomController c) => c.favoriteRooms.v.length),
                 label: i18n('favorites_title'),
                 onTap: () => Get.toNamed(RoutePath.kFavorite),
               ),
               _MyStat(
-                value: _countOf<FavoriteRoomController>(
-                  (FavoriteRoomController c) => c.favoriteAreas.v.length,
-                ),
+                value: _countOf<FavoriteRoomController>((FavoriteRoomController c) => c.favoriteAreas.v.length),
                 label: i18nOr('my_stat_areas', '分区'),
                 onTap: () => Get.toNamed(RoutePath.kFavoriteAreas),
               ),
@@ -358,9 +360,7 @@ class MyPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        title: Text(i18n('nav_my')),
-      ),
+      appBar: AppBar(title: Text(i18n('nav_my'))),
       body: ListView(
         physics: const LivePoolScrollPhysics(),
         padding: EdgeInsets.fromLTRB(16, 8, 16, 16 + GlassNavBar.contentInset),
@@ -399,34 +399,36 @@ class MyPage extends StatelessWidget {
           _MySectionTitle(i18n('my_tools')),
           // 工具项文案都很短，三列宫格把五行压成两行；设置类入口留在列表里
           // 反而会让人不断往下滚。
-          _MyToolGrid(entries: <_MyToolEntry>[
-            _MyToolEntry(
-              icon: Remix.settings_4_fill,
-              title: i18n('settings_title'),
-              onTap: () => Get.to(() => const SettingsPage()),
-            ),
-            _MyToolEntry(
-              icon: Remix.user_settings_fill,
-              title: i18n('third_party_auth'),
-              onTap: () => Get.toNamed(RoutePath.kSettingsAccount),
-            ),
-            if (SourceCheckFeature.enabled)
+          _MyToolGrid(
+            entries: <_MyToolEntry>[
               _MyToolEntry(
-                icon: Remix.radar_fill,
-                title: i18n('source_check_title'),
-                onTap: () => Get.toNamed(RoutePath.kSourceCheck),
+                icon: Remix.settings_4_fill,
+                title: i18n('settings_title'),
+                onTap: () => Get.to(() => const SettingsPage()),
               ),
-            _MyToolEntry(
-              icon: Remix.links_fill,
-              title: i18n('open_link'),
-              onTap: () => Get.toNamed(RoutePath.kToolbox),
-            ),
-            _MyToolEntry(
-              icon: Remix.cloud_fill,
-              title: i18n('backup_recover'),
-              onTap: () => Get.to(() => const BackupPage()),
-            ),
-          ]),
+              _MyToolEntry(
+                icon: Remix.user_settings_fill,
+                title: i18n('third_party_auth'),
+                onTap: () => Get.toNamed(RoutePath.kSettingsAccount),
+              ),
+              if (SourceCheckFeature.enabled)
+                _MyToolEntry(
+                  icon: Remix.radar_fill,
+                  title: i18n('source_check_title'),
+                  onTap: () => Get.toNamed(RoutePath.kSourceCheck),
+                ),
+              _MyToolEntry(
+                icon: Remix.links_fill,
+                title: i18n('open_link'),
+                onTap: () => Get.toNamed(RoutePath.kToolbox),
+              ),
+              _MyToolEntry(
+                icon: Remix.cloud_fill,
+                title: i18n('backup_recover'),
+                onTap: () => Get.to(() => const BackupPage()),
+              ),
+            ],
+          ),
         ],
       ),
     );

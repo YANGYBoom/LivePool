@@ -41,7 +41,7 @@ class _PopularGridViewState extends State<PopularGridView> {
       final visibleMenuIds = HomeMenu.mobileIds(List<String>.from(SettingsService.to.app.savedMenuIds.v));
       final canOpenFavorites = visibleMenuIds.contains(HomeMenu.favorites.id) && Get.isRegistered<FavoriteController>();
       return FavoriteRoomRail(
-        rooms: selectHomeFavoriteRailRooms(favorites.favoriteRooms.v, favorites.hotAreasList, widget.tag),
+        rooms: selectHomeFavoriteRailRooms(favorites.favoriteRooms.v, favorites.visibleHotAreasList, widget.tag),
         title: i18n('popular_following_hosts'),
         seeAllLabel: canOpenFavorites ? i18n('all') : null,
         onSeeAll: canOpenFavorites

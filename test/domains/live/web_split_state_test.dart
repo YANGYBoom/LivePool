@@ -223,4 +223,100 @@ void main() {
       controller.dispose();
     });
   });
+
+  group('cells 解析 · 分屏面板按真实排布画缩略图', () {
+    test('两人左右分屏：两格位置按顺序原样带出', () {
+      final SplitSnapshot snapshot = parseSplitSnapshot(
+        '{"names":["A","B"],"focused":-1,"audio":"idle","cells":['
+        '{"x":0,"y":0,"w":0.5,"h":1},{"x":0.5,"y":0,"w":0.5,"h":1}]}',
+      )!;
+
+      expect(snapshot.cells.length, 2);
+      expect(snapshot.cells[0].left, 0);
+      expect(snapshot.cells[0].width, closeTo(0.5, 1e-9));
+      expect(snapshot.cells[1].left, closeTo(0.5, 1e-9));
+      expect(snapshot.cells[1].top, 0);
+      expect(snapshot.cells[1].height, 1);
+    });
+
+    test('数量与主播名对不上：整份不用，退回按名字平铺', () {
+      final SplitSnapshot snapshot = parseSplitSnapshot(
+        '{"names":["A","B","C"],"cells":['
+        '{"x":0,"y":0,"w":0.5,"h":1},{"x":0.5,"y":0,"w":0.5,"h":1}]}',
+      )!;
+
+      expect(snapshot.names.length, 3);
+      expect(snapshot.cells, isEmpty);
+    });
+
+    test('任意一条坐标缺失、非数字、零面积或越界：整份丢弃，不留半份坐标', () {
+      for (final String cells in <String>[
+        '[{"x":0,"y":0,"w":0.5,"h":1},{"x":0.5,"y":0,"w":0.5}]',
+        '[{"x":0,"y":0,"w":0.5,"h":1},{"x":"0.5","y":0,"w":0.5,"h":1}]',
+        '[{"x":0,"y":0,"w":0.5,"h":1},{"x":0.5,"y":0,"w":0,"h":1}]',
+        '[{"x":0,"y":0,"w":0.5,"h":1},{"x":0.7,"y":0,"w":0.5,"h":1}]',
+        '[{"x":0,"y":0,"w":0.5,"h":1},{"x":0.5,"y":0,"w":0.5,"h":2.5}]',
+        '[1,2]',
+      ]) {
+        final SplitSnapshot snapshot = parseSplitSnapshot('{"names":["A","B"],"cells":$cells}')!;
+        expect(snapshot.cells, isEmpty, reason: cells);
+        expect(snapshot.hasSplit, isTrue, reason: '坐标不可用不该把分屏入口一起收掉');
+      }
+    });
+
+    test('容差范围内的轻微越界被夹回画面内，不把整份坐标废掉', () {
+      final SplitSnapshot snapshot = parseSplitSnapshot(
+        '{"names":["A","B"],"cells":['
+        '{"x":-0.01,"y":0,"w":0.51,"h":1.0},{"x":0.5,"y":0,"w":0.52,"h":1}]}',
+      )!;
+
+      expect(snapshot.cells.length, 2);
+      for (final cell in snapshot.cells) {
+        expect(cell.isValid, isTrue);
+        expect(cell.left >= 0, isTrue);
+        expect(cell.right <= 1.0001, isTrue);
+      }
+    });
+  });
+
+  group('WebSplitController · cells 变化', () {
+    test('只有格子位置变化也要通知（名字与人数都没变）', () {
+      final WebSplitController controller = WebSplitController();
+      int notified = 0;
+      controller.addListener(() => notified += 1);
+
+      controller.applyRawState(
+        '{"names":["A","B"],"cells":[{"x":0,"y":0,"w":0.5,"h":1},{"x":0.5,"y":0,"w":0.5,"h":1}]}',
+      );
+      expect(notified, 1);
+      expect(controller.cells.length, 2);
+
+      controller.applyRawState(
+        '{"names":["A","B"],"cells":[{"x":0,"y":0,"w":1,"h":0.5},{"x":0,"y":0.5,"w":1,"h":0.5}]}',
+      );
+      expect(notified, 2, reason: '左右分屏切上下分屏时面板缩略图必须跟着重排');
+      expect(controller.cells.length, 2);
+      expect(controller.cells[0].height, closeTo(0.5, 1e-9));
+
+      controller.applyRawState(
+        '{"names":["A","B"],"cells":[{"x":0,"y":0,"w":1,"h":0.5},{"x":0,"y":0.5,"w":1,"h":0.5}]}',
+      );
+      expect(notified, 2);
+
+      controller.dispose();
+    });
+
+    test('reset 清掉格子位置', () {
+      final WebSplitController controller = WebSplitController();
+      controller.applyRawState(
+        '{"names":["A","B"],"cells":[{"x":0,"y":0,"w":0.5,"h":1},{"x":0.5,"y":0,"w":0.5,"h":1}]}',
+      );
+      expect(controller.cells.length, 2);
+
+      controller.reset();
+      expect(controller.cells, isEmpty);
+
+      controller.dispose();
+    });
+  });
 }
