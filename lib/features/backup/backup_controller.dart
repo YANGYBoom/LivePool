@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:convert';
 
@@ -11,7 +12,11 @@ import 'package:livepool/domains/live/data/history_controller.dart';
 import 'package:livepool/core/config/startup_controller.dart';
 import 'package:livepool/core/config/window_size_controller.dart';
 import 'package:livepool/core/config/app_settings_controller.dart';
+import 'package:livepool/domains/live/data/area_visibility_store.dart';
 import 'package:livepool/domains/live/data/favorite_room_controller.dart';
+import 'package:livepool/domains/live/presentation/areas/area_cover_override_store.dart';
+import 'package:livepool/domains/live/presentation/areas/area_cover_pack_store.dart';
+import 'package:livepool/plugins/angel/install/plugin_backup.dart';
 import 'package:livepool/core/config/font_settings_controller.dart';
 import 'package:livepool/domains/iptv/data/iptv_settings_controller.dart';
 import 'package:livepool/core/config/exit_settings_controller.dart';
@@ -85,6 +90,12 @@ class BackupController extends GetxController {
       'background': Get.find<BackgroundController>().toJson(),
     };
 
+    // 平台显示与授权、分区管理与映射合集：这些设置不归单个 Rx 控制器管理，
+    // 单独成节，选中任一模块即可独立导出/恢复。
+    data['platformSettings'] = _exportPlatformSettings(includeSensitiveData: includeSensitiveData);
+    data['areaVisibility'] = AreaVisibilityStore.instance.exportState();
+    data['areaCoverMapping'] = _exportAreaCoverMapping();
+
     // 站点浏览器数据：设置、收藏、站点宫格与浏览记录，密码与站点登录态不进备份。
     data['browserSettings'] = _ensureBrowser(BrowserSettingsController.new).toJson();
     data['browserBookmarks'] = _ensureBrowser(WebBookmarkController.new).toJson();
@@ -99,9 +110,86 @@ class BackupController extends GetxController {
     final filtered = filterBackupSections(data, sections);
     if (!identical(filtered, data)) {
       filtered['sensitiveDataIncluded'] =
-          includeSensitiveData && (filtered.containsKey('webdav') || filtered.containsKey('cookie'));
+          includeSensitiveData &&
+          (filtered.containsKey('webdav') ||
+              filtered.containsKey('cookie') ||
+              _platformSettingsIncludeCredentials(filtered['platformSettings']));
     }
     return filtered;
+  }
+
+  static Map<String, dynamic> _exportPlatformSettings({required bool includeSensitiveData}) {
+    final favorites = Get.find<FavoriteRoomController>();
+    return <String, dynamic>{
+      'hotAreasList': List<String>.from(favorites.hotAreasList),
+      'hiddenPlatformIds': List<String>.from(favorites.hiddenPlatformIds),
+      'preferPlatform': favorites.preferPlatform.v,
+      'angelPluginOptionVisible': Get.find<AppSettingsController>().angelPluginOptionVisible.v,
+      'angelPlugins': AngelPluginBackup.exportState(includeCredentials: includeSensitiveData),
+    };
+  }
+
+  static const String _coverPackActiveKey = 'area_cover_pack_active_id';
+  static const String _coverPackCacheKey = 'area_cover_pack_manifest_cache';
+  static const String _coverPackUpdatedAtKey = 'area_cover_pack_manifest_updated_at';
+  static const int _coverPackManifestMaxChars = 256 * 1024;
+
+  static Map<String, dynamic> _exportAreaCoverMapping() {
+    final Map<String, dynamic> mapping = AreaCoverOverrideStore.instance.exportState();
+    final String? activeId = HivePrefUtil.getString(_coverPackActiveKey)?.trim();
+    final String? manifest = HivePrefUtil.getString(_coverPackCacheKey);
+    final int? updatedAt = HivePrefUtil.getInt(_coverPackUpdatedAtKey);
+    final Map<String, dynamic> coverPack = <String, dynamic>{
+      if (activeId != null && activeId.isNotEmpty) 'activeId': activeId,
+      if (manifest != null && manifest.isNotEmpty) 'manifest': manifest,
+      if (updatedAt != null && updatedAt > 0) 'updatedAt': updatedAt,
+    };
+    if (coverPack.isNotEmpty) mapping['coverPack'] = coverPack;
+    return mapping;
+  }
+
+  /// 校验并规范化映射合集备份；[coverPack] 为可选字段，兼容没有封面风格的旧备份。
+  static Map<String, dynamic> parseAreaCoverMapping(Object? raw) {
+    final Map<String, dynamic> base = AreaCoverOverrideStore.parseState(raw);
+    final Object? coverPackRaw = raw is Map ? raw['coverPack'] : null;
+    if (coverPackRaw == null) return <String, dynamic>{...base, 'coverPack': null};
+    if (coverPackRaw is! Map || coverPackRaw.keys.any((Object? key) => key is! String)) {
+      throw const FormatException('Invalid backup field: coverPack');
+    }
+    final Object? activeIdRaw = coverPackRaw['activeId'];
+    final Object? manifestRaw = coverPackRaw['manifest'];
+    final Object? updatedAtRaw = coverPackRaw['updatedAt'];
+    if (activeIdRaw != null && activeIdRaw is! String) {
+      throw const FormatException('Invalid backup field: coverPack.activeId');
+    }
+    if (manifestRaw != null && manifestRaw is! String) {
+      throw const FormatException('Invalid backup field: coverPack.manifest');
+    }
+    if (updatedAtRaw != null && updatedAtRaw is! int) {
+      throw const FormatException('Invalid backup field: coverPack.updatedAt');
+    }
+    final String manifest = manifestRaw as String? ?? '';
+    if (manifest.length > _coverPackManifestMaxChars) {
+      throw const FormatException('Invalid backup field: coverPack.manifest');
+    }
+    final int updatedAt = updatedAtRaw as int? ?? 0;
+    if (updatedAt < 0) {
+      throw const FormatException('Invalid backup field: coverPack.updatedAt');
+    }
+    return <String, dynamic>{
+      ...base,
+      'coverPack': <String, dynamic>{
+        'activeId': (activeIdRaw as String? ?? '').trim(),
+        'manifest': manifest,
+        'updatedAt': updatedAt,
+      },
+    };
+  }
+
+  static bool _platformSettingsIncludeCredentials(Object? platformSettings) {
+    if (platformSettings is! Map) return false;
+    final Object? angelPlugins = platformSettings['angelPlugins'];
+    return angelPlugins is Map && angelPlugins.containsKey('credentials');
   }
 
   /// Removes credentials and session cookies before a backup leaves the device.
@@ -109,6 +197,15 @@ class BackupController extends GetxController {
     final result = Map<String, dynamic>.from(source)
       ..remove('webdav')
       ..remove('cookie');
+    final Object? platformSettings = result['platformSettings'];
+    if (platformSettings is Map) {
+      final Map<String, dynamic> cleaned = Map<String, dynamic>.from(platformSettings);
+      final Object? angelPlugins = cleaned['angelPlugins'];
+      if (angelPlugins is Map) {
+        cleaned['angelPlugins'] = Map<String, dynamic>.from(angelPlugins)..remove('credentials');
+      }
+      result['platformSettings'] = cleaned;
+    }
     result['sensitiveDataIncluded'] = false;
     return result;
   }
@@ -163,6 +260,15 @@ class BackupController extends GetxController {
     'volume': VolumeSettingsController.extractConfig(null).keys.toSet(),
     'favorite': FavoriteRoomController.extractConfig(null).keys.toSet(),
     'history': HistoryController.extractConfig(null).keys.toSet(),
+    'platformSettings': <String>{
+      'hotAreasList',
+      'hiddenPlatformIds',
+      'preferPlatform',
+      'angelPluginOptionVisible',
+      'angelPlugins',
+    },
+    'areaVisibility': <String>{'hiddenAreas', 'hiddenAll', 'allowedAreas'},
+    'areaCoverMapping': <String>{'platforms', 'saved'},
     'webdav': WebDavController.extractConfig(null).keys.toSet(),
     'iptv': IptvSettingsController.extractConfig(null).keys.toSet(),
     'cookie': CookieSettingsController.extractConfig(null).keys.toSet(),
@@ -284,7 +390,20 @@ class BackupController extends GetxController {
 
   void _importV2(Map<String, dynamic> data) {
     validateSectionStructure(data);
-    Get.find<AppSettingsController>().fromJson(Map<String, dynamic>.from(data['app'] ?? {}));
+    final AppSettingsController appSettings = Get.find<AppSettingsController>();
+    appSettings.fromJson(Map<String, dynamic>.from(data['app'] ?? {}));
+
+    final Map<String, dynamic>? platformSettings = data.containsKey('platformSettings')
+        ? parsePlatformSettings(data['platformSettings'])
+        : null;
+    if (platformSettings != null) {
+      // 先恢复解锁标记与插件状态，再整理平台显示，插件平台才能按原样保留。
+      appSettings.angelPluginOptionVisible.v = platformSettings['angelPluginOptionVisible'] as bool;
+      final Object? angelPlugins = platformSettings['angelPlugins'];
+      if (angelPlugins != null) {
+        AngelPluginBackup.importState(angelPlugins);
+      }
+    }
 
     Get.find<ThemeSettingsController>().fromJson(Map<String, dynamic>.from(data['theme'] ?? {}));
 
@@ -298,7 +417,15 @@ class BackupController extends GetxController {
 
     Get.find<VolumeSettingsController>().fromJson(Map<String, dynamic>.from(data['volume'] ?? {}));
 
-    Get.find<FavoriteRoomController>().fromJson(Map<String, dynamic>.from(data['favorite'] ?? {}));
+    final FavoriteRoomController favorites = Get.find<FavoriteRoomController>();
+    favorites.fromJson(Map<String, dynamic>.from(data['favorite'] ?? {}));
+    if (platformSettings != null) {
+      favorites.restorePlatformDisplay(
+        hotAreasList: platformSettings['hotAreasList'] as List<String>,
+        hiddenPlatformIds: platformSettings['hiddenPlatformIds'] as List<String>,
+        preferPlatform: platformSettings['preferPlatform'] as String,
+      );
+    }
 
     Get.find<HistoryController>().fromJson(Map<String, dynamic>.from(data['history'] ?? {}));
 
@@ -333,6 +460,7 @@ class BackupController extends GetxController {
     }
 
     _importBrowserSections(data);
+    _importPlatformFeatureSections(data);
 
     if (!Get.isRegistered<TagManagementController>()) {
       Get.put(TagManagementController());
@@ -360,6 +488,34 @@ class BackupController extends GetxController {
     }
   }
 
+  /// 分区显隐与映射合集只在本节真的出现在备份里时才覆盖。
+  void _importPlatformFeatureSections(Map<String, dynamic> data) {
+    if (data.containsKey('areaVisibility')) {
+      AreaVisibilityStore.instance.importState(data['areaVisibility']);
+    }
+    if (data.containsKey('areaCoverMapping')) {
+      _importAreaCoverMapping(data['areaCoverMapping']);
+    }
+  }
+
+  static void _importAreaCoverMapping(Object? raw) {
+    final Map<String, dynamic> parsed = parseAreaCoverMapping(raw);
+    AreaCoverOverrideStore.instance.importState(raw);
+    final Object? coverPack = parsed['coverPack'];
+    if (coverPack is! Map) return;
+    final String activeId = coverPack['activeId'] as String? ?? '';
+    final String manifest = coverPack['manifest'] as String? ?? '';
+    final int updatedAt = coverPack['updatedAt'] as int? ?? 0;
+    unawaited(
+      HivePrefUtil.setPrefs(<String, dynamic>{
+        _coverPackActiveKey: activeId,
+        _coverPackCacheKey: manifest,
+        _coverPackUpdatedAtKey: updatedAt,
+      }),
+    );
+    AreaCoverPackStore.instance.restoreFromBackup(activeId: activeId, manifest: manifest, updatedAt: updatedAt);
+  }
+
   /// 浏览器控制器平时按需创建，备份/恢复时需要确保它们已经注册。
   static T _ensureBrowser<T extends GetxController>(T Function() create) {
     if (Get.isRegistered<T>()) return Get.find<T>();
@@ -379,6 +535,9 @@ class BackupController extends GetxController {
       'volume',
       'favorite',
       'history',
+      'platformSettings',
+      'areaVisibility',
+      'areaCoverMapping',
       'webdav',
       'iptv',
       'cookie',
@@ -402,6 +561,43 @@ class BackupController extends GetxController {
         throw FormatException('Invalid backup section: $name');
       }
     }
+    if (data['platformSettings'] != null) parsePlatformSettings(data['platformSettings']);
+    if (data['areaVisibility'] != null) AreaVisibilityStore.validateState(data['areaVisibility']);
+    if (data['areaCoverMapping'] != null) parseAreaCoverMapping(data['areaCoverMapping']);
+  }
+
+  static Map<String, dynamic> parsePlatformSettings(Object? raw) {
+    if (raw is! Map || raw.keys.any((Object? key) => key is! String)) {
+      throw const FormatException('Invalid backup section: platformSettings');
+    }
+    final Object? hotAreasList = raw['hotAreasList'];
+    final Object? hiddenPlatformIds = raw['hiddenPlatformIds'];
+    final Object? preferPlatform = raw['preferPlatform'];
+    final Object? angelPluginOptionVisible = raw['angelPluginOptionVisible'];
+    final Object? angelPlugins = raw['angelPlugins'];
+    if (hotAreasList is! List || hotAreasList.any((Object? item) => item is! String)) {
+      throw const FormatException('Invalid backup field: hotAreasList');
+    }
+    if (hiddenPlatformIds is! List || hiddenPlatformIds.any((Object? item) => item is! String)) {
+      throw const FormatException('Invalid backup field: hiddenPlatformIds');
+    }
+    if (preferPlatform is! String || preferPlatform.trim().isEmpty) {
+      throw const FormatException('Invalid backup field: preferPlatform');
+    }
+    if (angelPluginOptionVisible != null && angelPluginOptionVisible is! bool) {
+      throw const FormatException('Invalid backup field: angelPluginOptionVisible');
+    }
+    Map<String, dynamic>? parsedAngelPlugins;
+    if (angelPlugins != null) {
+      parsedAngelPlugins = AngelPluginBackup.parseState(angelPlugins);
+    }
+    return <String, dynamic>{
+      'hotAreasList': List<String>.from(hotAreasList.cast<String>()),
+      'hiddenPlatformIds': List<String>.from(hiddenPlatformIds.cast<String>()),
+      'preferPlatform': preferPlatform,
+      'angelPluginOptionVisible': angelPluginOptionVisible as bool? ?? false,
+      'angelPlugins': parsedAngelPlugins,
+    };
   }
 
   void _importLegacy(Map<String, dynamic> data) {

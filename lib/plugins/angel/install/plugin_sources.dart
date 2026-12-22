@@ -5,7 +5,8 @@ import 'package:livepool/core/storage/hive_pref_util.dart';
 /// 存整个 URL（安装源 JSON 或站点根地址都行），最多保留 [maxSources] 条，
 /// 新加的排前面，重复地址不重复存。加载成功一次就记一条，下次打开页面直接选。
 abstract final class AngelPluginSourceStore {
-  static const String _storageKey = 'angelPluginSources';
+  static const String storageKey = 'angelPluginSources';
+  static const String _storageKey = storageKey;
   static const int maxSources = 20;
 
   static List<String> list() {

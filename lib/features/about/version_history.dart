@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+
 import 'package:flutter/services.dart';
 import 'package:remixicon/remixicon.dart';
 import 'package:livepool/core/index.dart';
@@ -86,6 +87,12 @@ class _VersionHistoryPageState extends State<VersionHistoryPage> {
             child: Obx(
               () => IconButton(
                 onPressed: historyLoading.value ? null : () => loadReleaseHistory(forceRefresh: true),
+                style: IconButton.styleFrom(
+                  backgroundColor: theme.colorScheme.surfaceContainerLow,
+                  foregroundColor: theme.colorScheme.primary,
+                  disabledForegroundColor: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+                  side: BorderSide(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5), width: 0.7),
+                ),
                 icon: historyLoading.value
                     ? const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))
                     : const Icon(Remix.refresh_line, size: 20),
@@ -129,80 +136,108 @@ class _VersionHistoryPageState extends State<VersionHistoryPage> {
 
   Widget _buildDesktopHistory(BuildContext context, List<ReleaseModel> versions, int selectedIndex) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
     return Row(
       key: const ValueKey('release-history-desktop-layout'),
       children: [
         Container(
           width: 320,
           decoration: BoxDecoration(
-            border: Border(right: BorderSide(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.4), width: 1)),
+            color: colors.surfaceContainerLow.withValues(alpha: 0.45),
+            border: Border(right: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.4), width: 1)),
           ),
           child: ListView.builder(
             key: const ValueKey('release-history-desktop-list'),
             physics: const LivePoolScrollPhysics(),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            padding: const EdgeInsets.fromLTRB(14, 14, 14, 20),
             itemCount: versions.length,
             itemBuilder: (context, index) {
               final item = versions[index];
               final isCurrent = selectedIndex == index;
+              final isLatest = index == 0;
               return Padding(
                 padding: const EdgeInsets.only(bottom: 8),
-                child: InkWell(
-                  key: ValueKey('release-history-desktop-${item.version}'),
-                  onTap: () => _selectedHistoryIndex.value = index,
-                  borderRadius: BorderRadius.circular(16),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 200),
-                    padding: const EdgeInsets.all(14),
-                    decoration: BoxDecoration(
+                child: Material(
+                  color: isCurrent
+                      ? colors.primary.withValues(alpha: isDark ? 0.16 : 0.09)
+                      : colors.surfaceContainerLow,
+                  clipBehavior: Clip.antiAlias,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(16),
+                    side: BorderSide(
                       color: isCurrent
-                          ? theme.colorScheme.primaryContainer.withValues(alpha: 0.25)
-                          : Colors.transparent,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: isCurrent ? theme.colorScheme.primary : Colors.transparent, width: 1.5),
+                          ? colors.primary.withValues(alpha: 0.45)
+                          : colors.outlineVariant.withValues(alpha: 0.5),
+                      width: isCurrent ? 1.2 : 0.7,
                     ),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 8,
-                          height: 8,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: isCurrent ? theme.colorScheme.primary : theme.colorScheme.outlineVariant,
+                  ),
+                  child: InkWell(
+                    key: ValueKey('release-history-desktop-${item.version}'),
+                    onTap: () => _selectedHistoryIndex.value = index,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+                      child: Row(
+                        children: [
+                          AnimatedContainer(
+                            duration: const Duration(milliseconds: 200),
+                            width: 4,
+                            height: 34,
+                            decoration: BoxDecoration(
+                              color: isCurrent ? colors.primary : Colors.transparent,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'v${item.version}',
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.titleMedium?.copyWith(
-                                  fontWeight: FontWeight.bold,
-                                  color: isCurrent ? theme.colorScheme.primary : theme.colorScheme.onSurface,
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Wrap(
+                                  spacing: 6,
+                                  runSpacing: 4,
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  children: [
+                                    Text(
+                                      'v${item.version}',
+                                      maxLines: 2,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.titleMedium?.copyWith(
+                                        fontWeight: FontWeight.bold,
+                                        color: isCurrent ? colors.primary : colors.onSurface,
+                                      ),
+                                    ),
+                                    if (isLatest) const _LatestTag(),
+                                  ],
                                 ),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                item.date,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+                                const SizedBox(height: 4),
+                                Row(
+                                  children: [
+                                    Icon(
+                                      Remix.calendar_2_line,
+                                      size: 12,
+                                      color: colors.onSurfaceVariant.withValues(alpha: 0.65),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Flexible(
+                                      child: Text(
+                                        item.date,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: theme.textTheme.bodySmall?.copyWith(
+                                          color: colors.onSurfaceVariant.withValues(alpha: 0.75),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
                                 ),
-                              ),
-                            ],
+                              ],
+                            ),
                           ),
-                        ),
-                        Icon(
-                          Remix.arrow_right_s_line,
-                          size: 16,
-                          color: isCurrent ? theme.colorScheme.primary : theme.colorScheme.outline,
-                        ),
-                      ],
+                          const SizedBox(width: 6),
+                          Icon(Remix.arrow_right_s_line, size: 16, color: isCurrent ? colors.primary : colors.outline),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -214,6 +249,7 @@ class _VersionHistoryPageState extends State<VersionHistoryPage> {
           child: _DesktopChangelogDetailPanel(
             key: ValueKey('release-history-detail-${versions[selectedIndex].version}'),
             item: versions[selectedIndex],
+            isLatest: selectedIndex == 0,
             isDark: Theme.of(context).brightness == Brightness.dark,
             onOpenRelease: _releaseAction(context, versions[selectedIndex].github),
             onCopy: (file) => _copyDownloadLink(context, file),
@@ -226,77 +262,72 @@ class _VersionHistoryPageState extends State<VersionHistoryPage> {
 
   Widget _buildMobileHistory(BuildContext context, List<ReleaseModel> versions) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return ListView.separated(
       key: const ValueKey('release-history-mobile-list'),
       physics: const LivePoolScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 28),
       itemCount: versions.length,
       separatorBuilder: (context, index) => const SizedBox(height: 10),
       itemBuilder: (context, index) {
         final item = versions[index];
+        final isLatest = index == 0;
         final fileSize = item.files.isNotEmpty ? item.files.first.size : '--';
-        return InkWell(
-          key: ValueKey('release-history-mobile-${item.version}'),
-          onTap: () => _showMobileDetailsDialog(context, item),
-          borderRadius: BorderRadius.circular(16),
-          child: Ink(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: theme.colorScheme.surfaceContainerLow,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.3), width: 1),
-            ),
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final stacked = constraints.maxWidth < 380 || MediaQuery.textScalerOf(context).scale(1) > 1.5;
-                if (stacked) {
-                  return Column(
-                    key: ValueKey('release-history-mobile-stacked-${item.version}'),
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Expanded(child: _VersionBadge(version: item.version)),
-                          const SizedBox(width: 8),
-                          Icon(Remix.arrow_right_s_line, size: 18, color: theme.colorScheme.outline),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Text(item.date, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500)),
-                      const SizedBox(height: 3),
-                      Text(
-                        i18n('version_file_size', args: {'size': fileSize}),
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+        return Material(
+          color: colors.surfaceContainerLow,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(18),
+            side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.55), width: 0.7),
+          ),
+          child: InkWell(
+            key: ValueKey('release-history-mobile-${item.version}'),
+            onTap: () => _showMobileDetailsDialog(context, item, isLatest: isLatest),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 12, 14),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          crossAxisAlignment: WrapCrossAlignment.center,
+                          children: [
+                            _VersionBadge(version: item.version),
+                            if (isLatest) const _LatestTag(),
+                          ],
                         ),
-                      ),
-                    ],
-                  );
-                }
-                return Row(
-                  children: [
-                    _VersionBadge(version: item.version),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(item.date, style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500)),
-                          const SizedBox(height: 3),
-                          Text(
-                            i18n('version_file_size', args: {'size': fileSize}),
-                            style: theme.textTheme.bodySmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 14,
+                          runSpacing: 4,
+                          children: [
+                            _MetaLabel(icon: Remix.calendar_2_line, text: item.date),
+                            _MetaLabel(
+                              icon: Remix.inbox_archive_line,
+                              text: i18n('version_file_size', args: {'size': fileSize}),
                             ),
-                          ),
-                        ],
-                      ),
+                          ],
+                        ),
+                      ],
                     ),
-                    Icon(Remix.arrow_right_s_line, size: 18, color: theme.colorScheme.outline),
-                  ],
-                );
-              },
+                  ),
+                  const SizedBox(width: 10),
+                  Container(
+                    width: 30,
+                    height: 30,
+                    decoration: BoxDecoration(
+                      color: colors.surfaceContainer,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.45), width: 0.7),
+                    ),
+                    child: Icon(Remix.arrow_right_s_line, size: 16, color: colors.onSurfaceVariant),
+                  ),
+                ],
+              ),
             ),
           ),
         );
@@ -304,59 +335,71 @@ class _VersionHistoryPageState extends State<VersionHistoryPage> {
     );
   }
 
-  Future<void> _showMobileDetailsDialog(BuildContext context, ReleaseModel item) async {
-    final theme = Theme.of(context);
+  Future<void> _showMobileDetailsDialog(BuildContext context, ReleaseModel item, {bool isLatest = false}) async {
     await showDialog<void>(
       context: context,
       useRootNavigator: true,
       builder: (dialogContext) {
         final mediaQuery = MediaQuery.of(dialogContext);
+        final dialogTheme = Theme.of(dialogContext);
+        final colors = dialogTheme.colorScheme;
         final dialogHeight = math.max(
-          240.0,
-          math.min(640.0, mediaQuery.size.height - mediaQuery.padding.vertical - 48),
+          320.0,
+          math.min(680.0, mediaQuery.size.height - mediaQuery.padding.vertical - 48),
         );
         return SafeArea(
           child: Dialog(
             clipBehavior: Clip.antiAlias,
             insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
             shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
-            backgroundColor: theme.colorScheme.surfaceContainerHigh,
+            backgroundColor: colors.surfaceContainerLow,
+            surfaceTintColor: Colors.transparent,
             child: SizedBox(
               width: math.min(680, mediaQuery.size.width - 32),
               height: dialogHeight,
-              child: SingleChildScrollView(
-                key: const ValueKey('release-history-detail-scroll'),
-                physics: const LivePoolScrollPhysics(),
-                padding: const EdgeInsets.all(15),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _VersionAuthorHeaderWidget(item: item, onOpenRelease: _releaseAction(dialogContext, item.github)),
-                    const SizedBox(height: 8),
-                    _VersionChangelogAndFilesWidget(
-                      item: item,
-                      isDark: Theme.of(dialogContext).brightness == Brightness.dark,
-                      onCopy: (file) => _copyDownloadLink(dialogContext, file),
-                      onDownload: (file) => _confirmDownload(dialogContext, file),
-                    ),
-                    const SizedBox(height: 8),
-                    Align(
-                      alignment: Alignment.centerRight,
-                      child: TextButton(
-                        key: const ValueKey('release-history-close-details'),
-                        style: TextButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                        ),
-                        onPressed: () => Navigator.of(dialogContext).pop(),
-                        child: Text(
-                          i18n('close'),
-                          style: TextStyle(fontWeight: FontWeight.bold, color: theme.colorScheme.primary),
-                        ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  _VersionDetailHeader(
+                    item: item,
+                    isLatest: isLatest,
+                    onOpenRelease: _releaseAction(dialogContext, item.github),
+                    onClose: () => Navigator.of(dialogContext).pop(),
+                  ),
+                  Divider(height: 1, thickness: 1, color: colors.outlineVariant.withValues(alpha: 0.45)),
+                  Expanded(
+                    child: SingleChildScrollView(
+                      key: const ValueKey('release-history-detail-scroll'),
+                      physics: const LivePoolScrollPhysics(),
+                      padding: const EdgeInsets.fromLTRB(18, 16, 18, 16),
+                      child: _VersionChangelogAndFilesWidget(
+                        item: item,
+                        isDark: dialogTheme.brightness == Brightness.dark,
+                        onCopy: (file) => _copyDownloadLink(dialogContext, file),
+                        onDownload: (file) => _confirmDownload(dialogContext, file),
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(16, 10, 16, 14),
+                    decoration: BoxDecoration(
+                      color: colors.surfaceContainerLow,
+                      border: Border(top: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.45), width: 1)),
+                    ),
+                    child: SizedBox(
+                      height: 44,
+                      child: FilledButton.tonal(
+                        key: const ValueKey('release-history-close-details'),
+                        style: FilledButton.styleFrom(
+                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                          textStyle: dialogTheme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+                        ),
+                        onPressed: () => Navigator.of(dialogContext).pop(),
+                        child: Text(i18n('close')),
+                      ),
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -450,25 +493,94 @@ class _VersionHistoryPageState extends State<VersionHistoryPage> {
 }
 
 class _VersionBadge extends StatelessWidget {
-  const _VersionBadge({required this.version});
+  const _VersionBadge({required this.version, this.large = false});
 
   final String version;
+  final bool large;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      padding: EdgeInsets.symmetric(horizontal: large ? 12 : 10, vertical: large ? 6 : 5),
       decoration: BoxDecoration(
-        color: theme.colorScheme.primary.withValues(alpha: 0.08),
-        borderRadius: BorderRadius.circular(10),
+        color: colors.primaryContainer.withValues(alpha: theme.brightness == Brightness.dark ? 0.72 : 0.9),
+        borderRadius: BorderRadius.circular(large ? 12 : 10),
+        border: Border.all(color: colors.primary.withValues(alpha: 0.16), width: 1),
       ),
       child: Text(
         'v$version',
         maxLines: 2,
         overflow: TextOverflow.ellipsis,
-        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold, color: theme.colorScheme.primary),
+        style: theme.textTheme.titleMedium?.copyWith(
+          fontWeight: FontWeight.bold,
+          color: colors.onPrimaryContainer,
+          letterSpacing: 0.2,
+          fontSize: large ? (theme.textTheme.titleLarge?.fontSize ?? 20) : null,
+        ),
       ),
+    );
+  }
+}
+
+class _LatestTag extends StatelessWidget {
+  const _LatestTag();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: colors.primary.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(color: colors.primary.withValues(alpha: 0.22), width: 0.8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Remix.fire_line, size: 12, color: colors.primary),
+          const SizedBox(width: 3),
+          Flexible(
+            child: Text(
+              i18n('version_history_latest_badge'),
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(color: colors.primary, fontWeight: FontWeight.w700),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _MetaLabel extends StatelessWidget {
+  const _MetaLabel({required this.icon, required this.text});
+
+  final IconData icon;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Icon(icon, size: 14, color: colors.onSurfaceVariant.withValues(alpha: 0.65)),
+        const SizedBox(width: 4),
+        Flexible(
+          child: Text(
+            text,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant.withValues(alpha: 0.85)),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -477,6 +589,7 @@ class _DesktopChangelogDetailPanel extends StatelessWidget {
   const _DesktopChangelogDetailPanel({
     super.key,
     required this.item,
+    required this.isLatest,
     required this.isDark,
     required this.onOpenRelease,
     required this.onCopy,
@@ -484,6 +597,7 @@ class _DesktopChangelogDetailPanel extends StatelessWidget {
   });
 
   final ReleaseModel item;
+  final bool isLatest;
   final bool isDark;
   final VoidCallback? onOpenRelease;
   final ValueChanged<ReleaseFileModel> onCopy;
@@ -492,23 +606,25 @@ class _DesktopChangelogDetailPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     return Padding(
-      padding: const EdgeInsets.all(24),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          _VersionAuthorHeaderWidget(item: item, onOpenRelease: onOpenRelease),
-          const SizedBox(height: 16),
-          Expanded(
-            child: Container(
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surfaceContainerLow,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.3), width: 1),
-              ),
-              padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.fromLTRB(20, 20, 24, 24),
+      child: Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: colors.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(24),
+          border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.5), width: 0.7),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _VersionDetailHeader(item: item, isLatest: isLatest, onOpenRelease: onOpenRelease),
+            Divider(height: 1, thickness: 1, color: colors.outlineVariant.withValues(alpha: 0.45)),
+            Expanded(
               child: SingleChildScrollView(
                 physics: const LivePoolScrollPhysics(),
+                padding: const EdgeInsets.all(20),
                 child: _VersionChangelogAndFilesWidget(
                   item: item,
                   isDark: isDark,
@@ -517,6 +633,125 @@ class _DesktopChangelogDetailPanel extends StatelessWidget {
                 ),
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _VersionDetailHeader extends StatelessWidget {
+  const _VersionDetailHeader({required this.item, required this.isLatest, required this.onOpenRelease, this.onClose});
+
+  final ReleaseModel item;
+  final bool isLatest;
+  final VoidCallback? onOpenRelease;
+  final VoidCallback? onClose;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final isDark = theme.brightness == Brightness.dark;
+    final authorName = item.author.name.trim();
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [
+            colors.primary.withValues(alpha: isDark ? 0.22 : 0.13),
+            colors.primaryContainer.withValues(alpha: isDark ? 0.30 : 0.55),
+            colors.surfaceContainerLow.withValues(alpha: 0),
+          ],
+          stops: const [0.0, 0.6, 1.0],
+        ),
+      ),
+      padding: const EdgeInsets.fromLTRB(18, 16, 12, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        _VersionBadge(version: item.version, large: true),
+                        if (isLatest) const _LatestTag(),
+                      ],
+                    ),
+                    const SizedBox(height: 10),
+                    Row(
+                      children: [
+                        _ReleaseAvatar(url: item.author.avatar, size: 24),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (authorName.isNotEmpty)
+                                Text(
+                                  authorName,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.bodyMedium?.copyWith(
+                                    fontWeight: FontWeight.w600,
+                                    color: colors.onSurface,
+                                  ),
+                                ),
+                              Text(
+                                i18n('version_published_at', args: {'date': item.date}),
+                                style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              if (onClose != null) ...[
+                const SizedBox(width: 4),
+                IconButton(
+                  tooltip: i18n('close'),
+                  visualDensity: VisualDensity.compact,
+                  style: IconButton.styleFrom(
+                    backgroundColor: colors.surfaceContainerLow.withValues(alpha: 0.75),
+                    foregroundColor: colors.onSurfaceVariant,
+                    side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.45), width: 0.7),
+                  ),
+                  onPressed: onClose,
+                  icon: const Icon(Remix.close_line, size: 18),
+                ),
+              ],
+            ],
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            width: double.infinity,
+            child: OutlinedButton.icon(
+              key: const ValueKey('release-history-open-release'),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 42),
+                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+                foregroundColor: colors.primary,
+                backgroundColor: colors.surfaceContainerLow.withValues(alpha: 0.65),
+                side: BorderSide(color: colors.primary.withValues(alpha: 0.28), width: 1),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(13)),
+                textStyle: theme.textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+              ),
+              onPressed: onOpenRelease,
+              icon: const Icon(Remix.link, size: 16),
+              label: Text(i18n('version_history_open_release'), textAlign: TextAlign.center),
+            ),
           ),
         ],
       ),
@@ -524,96 +759,66 @@ class _DesktopChangelogDetailPanel extends StatelessWidget {
   }
 }
 
-class _VersionAuthorHeaderWidget extends StatelessWidget {
-  const _VersionAuthorHeaderWidget({required this.item, required this.onOpenRelease});
-
-  final ReleaseModel item;
-  final VoidCallback? onOpenRelease;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final compact = MediaQuery.sizeOf(context).width < 420 || MediaQuery.textScalerOf(context).scale(1) > 1.5;
-    final identity = Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        _ReleaseAvatar(url: item.author.avatar),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'v${item.version}',
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-              ),
-              Text(
-                i18n('version_published_at', args: {'date': item.date}),
-                style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-    if (compact) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          identity,
-          const SizedBox(height: 8),
-          OutlinedButton.icon(
-            key: const ValueKey('release-history-open-release'),
-            onPressed: onOpenRelease,
-            icon: const Icon(Remix.link, size: 16),
-            label: Text(i18n('version_history_open_release'), textAlign: TextAlign.center),
-          ),
-        ],
-      );
-    }
-    return Row(
-      children: [
-        Expanded(child: identity),
-        IconButton(
-          key: const ValueKey('release-history-open-release'),
-          tooltip: i18n('version_history_open_release'),
-          style: IconButton.styleFrom(
-            backgroundColor: theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.4),
-          ),
-          onPressed: onOpenRelease,
-          icon: const Icon(Remix.link, size: 16),
-        ),
-      ],
-    );
-  }
-}
-
 class _ReleaseAvatar extends StatelessWidget {
-  const _ReleaseAvatar({required this.url});
+  const _ReleaseAvatar({required this.url, this.size = 24});
 
   final String url;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final uri = ReleaseHistoryRepository.instance.webUri(url);
-    return CircleAvatar(
-      radius: 18,
-      backgroundColor: theme.colorScheme.surfaceContainerHighest,
+    return Container(
+      width: size,
+      height: size,
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surfaceContainerHigh,
+        shape: BoxShape.circle,
+        border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.5), width: 0.7),
+      ),
+      clipBehavior: Clip.antiAlias,
       child: uri == null
-          ? Icon(Remix.user_line, size: 18, color: theme.colorScheme.onSurfaceVariant)
-          : ClipOval(
-              child: Image.network(
-                uri.toString(),
-                width: 36,
-                height: 36,
-                fit: BoxFit.cover,
-                errorBuilder: (context, error, stackTrace) =>
-                    Icon(Remix.user_line, size: 18, color: theme.colorScheme.onSurfaceVariant),
-              ),
+          ? Icon(Remix.user_line, size: size * 0.55, color: theme.colorScheme.onSurfaceVariant)
+          : Image.network(
+              uri.toString(),
+              width: size,
+              height: size,
+              fit: BoxFit.cover,
+              errorBuilder: (context, error, stackTrace) =>
+                  Icon(Remix.user_line, size: size * 0.55, color: theme.colorScheme.onSurfaceVariant),
             ),
+    );
+  }
+}
+
+class _SectionHeading extends StatelessWidget {
+  const _SectionHeading({required this.icon, required this.title});
+
+  final IconData icon;
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    return Row(
+      children: [
+        Container(
+          width: 24,
+          height: 24,
+          decoration: BoxDecoration(
+            color: colors.primary.withValues(alpha: 0.1),
+            borderRadius: BorderRadius.circular(8),
+          ),
+          child: Icon(icon, size: 14, color: colors.primary),
+        ),
+        const SizedBox(width: 8),
+        Text(
+          title,
+          style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700, color: colors.onSurface),
+        ),
+      ],
     );
   }
 }
@@ -634,10 +839,14 @@ class _VersionChangelogAndFilesWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final textTheme = theme.textTheme;
     final baseConfig = isDark ? MarkdownConfig.darkConfig : MarkdownConfig.defaultConfig;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        _SectionHeading(icon: Remix.article_line, title: i18n('update_log')),
+        const SizedBox(height: 10),
         SizedBox(
           width: double.infinity,
           child: MarkdownBlock(
@@ -645,9 +854,31 @@ class _VersionChangelogAndFilesWidget extends StatelessWidget {
             config: baseConfig.copy(
               configs: [
                 PConfig(
-                  textStyle:
-                      theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant, height: 1.5) ??
-                      const TextStyle(),
+                  textStyle: (textTheme.bodyMedium ?? const TextStyle()).copyWith(
+                    color: colors.onSurfaceVariant,
+                    height: 1.65,
+                  ),
+                ),
+                H1Config(
+                  style: (textTheme.titleLarge ?? const TextStyle()).copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: colors.onSurface,
+                    height: 1.4,
+                  ),
+                ),
+                H2Config(
+                  style: (textTheme.titleMedium ?? const TextStyle()).copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: colors.onSurface,
+                    height: 1.4,
+                  ),
+                ),
+                H3Config(
+                  style: (textTheme.titleSmall ?? const TextStyle()).copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: colors.onSurface,
+                    height: 1.4,
+                  ),
                 ),
               ],
             ),
@@ -655,7 +886,7 @@ class _VersionChangelogAndFilesWidget extends StatelessWidget {
         ),
         if (item.files.isNotEmpty) ...[
           const SizedBox(height: 24),
-          Text(i18n('download_files'), style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold)),
+          _SectionHeading(icon: Remix.box_3_line, title: i18n('download_files')),
           const SizedBox(height: 10),
           for (var index = 0; index < item.files.length; index++)
             _ReleaseFileCard(
@@ -680,14 +911,15 @@ class _ReleaseFileCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
     final hasLink = ReleaseHistoryRepository.instance.webUri(file.url) != null;
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
+      margin: const EdgeInsets.only(bottom: 10),
       padding: const EdgeInsets.all(12),
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(14),
-        color: theme.colorScheme.surfaceContainer,
-        border: Border.all(color: theme.colorScheme.outlineVariant.withValues(alpha: 0.15), width: 1),
+        borderRadius: BorderRadius.circular(16),
+        color: colors.surfaceContainer.withValues(alpha: 0.75),
+        border: Border.all(color: colors.outlineVariant.withValues(alpha: 0.45), width: 0.8),
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -698,13 +930,18 @@ class _ReleaseFileCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                width: 36,
-                height: 36,
+                width: 40,
+                height: 40,
                 decoration: BoxDecoration(
-                  color: theme.colorScheme.primary.withValues(alpha: 0.08),
-                  borderRadius: BorderRadius.circular(10),
+                  gradient: LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [colors.primary.withValues(alpha: 0.16), colors.primary.withValues(alpha: 0.06)],
+                  ),
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: colors.primary.withValues(alpha: 0.12), width: 1),
                 ),
-                child: Icon(Remix.box_3_line, color: theme.colorScheme.primary, size: 18),
+                child: Icon(Remix.box_3_line, color: colors.primary, size: 20),
               ),
               const SizedBox(width: 12),
               Expanded(
@@ -715,14 +952,12 @@ class _ReleaseFileCard extends StatelessWidget {
                       file.name,
                       maxLines: compact ? null : 3,
                       overflow: compact ? TextOverflow.visible : TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+                      style: theme.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600, color: colors.onSurface),
                     ),
-                    const SizedBox(height: 2),
+                    const SizedBox(height: 3),
                     Text(
                       i18n('version_downloads_count', args: {'size': file.size, 'count': file.downloads.toString()}),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
-                      ),
+                      style: theme.textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant.withValues(alpha: 0.8)),
                     ),
                   ],
                 ),
@@ -754,6 +989,13 @@ class _ReleaseFileCard extends StatelessWidget {
           final copyButton = Tooltip(
             message: i18n('copy_link'),
             child: OutlinedButton.icon(
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 42),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.7), width: 0.8),
+                foregroundColor: colors.onSurface,
+              ),
               onPressed: hasLink ? onCopy : null,
               icon: const Icon(Remix.file_copy_2_fill, size: 16),
               label: Text(i18n('copy_link'), textAlign: TextAlign.center),
@@ -761,7 +1003,12 @@ class _ReleaseFileCard extends StatelessWidget {
           );
           final downloadButton = Tooltip(
             message: i18n('download'),
-            child: OutlinedButton.icon(
+            child: FilledButton.tonalIcon(
+              style: FilledButton.styleFrom(
+                minimumSize: const Size(0, 42),
+                padding: const EdgeInsets.symmetric(horizontal: 10),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+              ),
               onPressed: hasLink ? onDownload : null,
               icon: const Icon(Remix.download_2_line, size: 16),
               label: Text(i18n('download'), textAlign: TextAlign.center),
@@ -771,7 +1018,7 @@ class _ReleaseFileCard extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               details,
-              const SizedBox(height: 10),
+              const SizedBox(height: 12),
               if (verticalActions) ...[
                 copyButton,
                 const SizedBox(height: 8),

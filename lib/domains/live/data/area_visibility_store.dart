@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:livepool/core/models/live_area.dart';
 import 'package:livepool/core/storage/hive_pref_util.dart';
@@ -164,4 +166,123 @@ class AreaVisibilityStore {
     if (current.length == next.length && current.containsAll(next)) return;
     await HivePrefUtil.setStringList(_storageKey(id), next.toList()..sort());
   }
+
+  /// 导出备份用的完整分区显隐状态，包含各平台的隐藏列表、整体隐藏标记与白名单。
+  Map<String, dynamic> exportState() {
+    final Map<String, List<String>> hiddenAreas = <String, List<String>>{};
+    final Map<String, bool> hiddenAll = <String, bool>{};
+    final Map<String, List<String>> allowedAreas = <String, List<String>>{};
+    for (final String id in _knownPlatformIds()) {
+      final Set<String> hidden = hiddenFor(id);
+      if (hidden.isNotEmpty) hiddenAreas[id] = hidden.toList()..sort();
+      if (_hideAllEnabled(id)) hiddenAll[id] = true;
+      final Set<String> allowed = _allowedFor(id);
+      if (allowed.isNotEmpty) allowedAreas[id] = allowed.toList()..sort();
+    }
+    return <String, dynamic>{'hiddenAreas': hiddenAreas, 'hiddenAll': hiddenAll, 'allowedAreas': allowedAreas};
+  }
+
+  static void validateState(Object? raw) {
+    _parseState(raw);
+  }
+
+  static Map<String, _AreaVisibilityState> _parseState(Object? raw) {
+    if (raw is! Map || raw.keys.any((Object? key) => key is! String)) {
+      throw const FormatException('Invalid backup section: areaVisibility');
+    }
+    final Map<String, Set<String>> hiddenAreas = _parseKeyLists(raw['hiddenAreas'], 'hiddenAreas');
+    final Map<String, bool> hiddenAll = _parseKeyBools(raw['hiddenAll'], 'hiddenAll');
+    final Map<String, Set<String>> allowedAreas = _parseKeyLists(raw['allowedAreas'], 'allowedAreas');
+    final Set<String> ids = <String>{...hiddenAreas.keys, ...hiddenAll.keys, ...allowedAreas.keys};
+    return <String, _AreaVisibilityState>{
+      for (final String id in ids)
+        id: _AreaVisibilityState(
+          hidden: hiddenAreas[id] ?? const <String>{},
+          hideAll: hiddenAll[id] ?? false,
+          allowed: allowedAreas[id] ?? const <String>{},
+        ),
+    };
+  }
+
+  static Map<String, Set<String>> _parseKeyLists(Object? raw, String field) {
+    if (raw == null) return <String, Set<String>>{};
+    if (raw is! Map || raw.keys.any((Object? key) => key is! String)) {
+      throw FormatException('Invalid backup field: $field');
+    }
+    final Map<String, Set<String>> result = <String, Set<String>>{};
+    for (final MapEntry<dynamic, dynamic> entry in raw.entries) {
+      final String id = _normalizePlatformId(entry.key as String);
+      final Object? values = entry.value;
+      if (id.isEmpty || values is! List || values.any((Object? item) => item is! String)) {
+        throw FormatException('Invalid backup field: $field');
+      }
+      final Set<String> keys = result.putIfAbsent(id, () => <String>{});
+      for (final String item in values.cast<String>()) {
+        final String key = item.trim();
+        if (key.isNotEmpty) keys.add(key);
+      }
+    }
+    return result;
+  }
+
+  static Map<String, bool> _parseKeyBools(Object? raw, String field) {
+    if (raw == null) return <String, bool>{};
+    if (raw is! Map || raw.keys.any((Object? key) => key is! String)) {
+      throw FormatException('Invalid backup field: $field');
+    }
+    final Map<String, bool> result = <String, bool>{};
+    for (final MapEntry<dynamic, dynamic> entry in raw.entries) {
+      final String id = _normalizePlatformId(entry.key as String);
+      final Object? value = entry.value;
+      if (id.isEmpty || value is! bool) {
+        throw FormatException('Invalid backup field: $field');
+      }
+      result[id] = value;
+    }
+    return result;
+  }
+
+  /// 用备份中的状态覆盖本机全部分区显隐记录。
+  ///
+  /// 写入沿用「空列表 / false 等于未设置」的语义，因此恢复后不会残留旧平台的隐藏记录。
+  void importState(Object? raw) {
+    final Map<String, _AreaVisibilityState> incoming = _parseState(raw);
+    final Set<String> ids = <String>{..._knownPlatformIds(), ...incoming.keys};
+    final Map<String, dynamic> updates = <String, dynamic>{};
+    for (final String id in ids) {
+      final _AreaVisibilityState state = incoming[id] ?? const _AreaVisibilityState.empty();
+      updates[_storageKey(id)] = state.hidden.toList()..sort();
+      updates[_hideAllKey(id)] = state.hideAll;
+      updates[_allowedKey(id)] = state.allowed.toList()..sort();
+    }
+    if (updates.isNotEmpty) unawaited(HivePrefUtil.setPrefs(updates));
+    revision.value += 1;
+  }
+
+  Set<String> _knownPlatformIds() {
+    final Set<String> ids = <String>{};
+    void collect(String prefix) {
+      for (final String key in HivePrefUtil.keysWithPrefix(prefix)) {
+        final String id = _normalizePlatformId(key.substring(prefix.length));
+        if (id.isNotEmpty) ids.add(id);
+      }
+    }
+
+    collect(_prefix);
+    collect(_hideAllPrefix);
+    collect(_allowedPrefix);
+    return ids;
+  }
+
+  static String _normalizePlatformId(String raw) => raw.trim().toLowerCase();
+}
+
+class _AreaVisibilityState {
+  const _AreaVisibilityState({required this.hidden, required this.hideAll, required this.allowed});
+
+  const _AreaVisibilityState.empty() : hidden = const <String>{}, hideAll = false, allowed = const <String>{};
+
+  final Set<String> hidden;
+  final bool hideAll;
+  final Set<String> allowed;
 }

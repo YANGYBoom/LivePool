@@ -782,6 +782,24 @@ class FavoriteRoomController extends GetxController {
     };
   }
 
+  /// 只用备份里的「平台显示与授权」字段覆盖平台显示相关状态，不动关注列表。
+  void restorePlatformDisplay({
+    required List<String> hotAreasList,
+    required List<String> hiddenPlatformIds,
+    required String preferPlatform,
+  }) {
+    this.hotAreasList.assignAll(
+      hotAreasList.map((String id) => id.trim().toLowerCase()).where((String id) => id.isNotEmpty),
+    );
+    this.hiddenPlatformIds.assignAll(
+      hiddenPlatformIds.map((String id) => id.trim().toLowerCase()).where((String id) => id.isNotEmpty),
+    );
+    this.preferPlatform.v = preferPlatform.trim().toLowerCase();
+    _normalizeSiteCatalogIds();
+    _normalizePreferredPlatform();
+    runtimeSitesRevision.value++;
+  }
+
   static Map<String, dynamic> parseFavoriteLists(Map<String, dynamic> json) {
     if (!json.containsKey('favoriteRooms') && !json.containsKey('favoriteAreas')) {
       throw const FormatException('No favorite lists in backup');

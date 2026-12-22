@@ -124,6 +124,21 @@ class HivePrefUtil {
     return (_writeBatch?.containsKey(key) ?? false) || _box.containsKey(key);
   }
 
+  /// 列出已写入和待写入批次中带指定前缀的键，供导出没有固定键名的设置。
+  static Set<String> keysWithPrefix(String prefix) {
+    final Set<String> keys = <String>{};
+    final Map<String, dynamic>? batch = _writeBatch;
+    if (batch != null) {
+      for (final String key in batch.keys) {
+        if (key.startsWith(prefix)) keys.add(key);
+      }
+    }
+    for (final dynamic key in _box.keys) {
+      if (key is String && key.startsWith(prefix)) keys.add(key);
+    }
+    return keys;
+  }
+
   static Future<bool> clear() async {
     await _box.clear();
     return true;
