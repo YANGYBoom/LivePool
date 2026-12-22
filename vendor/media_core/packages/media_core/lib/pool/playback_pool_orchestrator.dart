@@ -505,7 +505,12 @@ final class PlaybackPoolOrchestrator {
     );
     try {
       await handle.open(_sources[index], autoPlay: true);
-    } catch (_) {
+    } catch (error) {
+      _log.error(
+        'could not open the active item',
+        error: error,
+        fields: <String, Object?>{'index': index, 'playerId': handle.id},
+      );
       // An open that failed leaves no assignment behind: keeping the row would
       // make later reconciliations drive a player that has gone back to the host.
       _assignments.remove(handle.id);
@@ -557,10 +562,15 @@ final class PlaybackPoolOrchestrator {
         _assignments.remove(handle.id);
         await _host.release(handle);
         continue;
-      } catch (_) {
+      } catch (error) {
+        _log.warning(
+          'warm open failed; the player goes back',
+          error: error,
+          fields: <String, Object?>{'index': index, 'playerId': handle.id},
+        );
         _assignments.remove(handle.id);
         await _host.release(handle);
-        rethrow;
+        continue;
       }
       final assignment = _assign(handle, index, PooledItemRole.warming);
       assignment.openedFor = _now;
@@ -701,8 +711,14 @@ final class PlaybackPoolOrchestrator {
     }
     try {
       await assignment.handle.pause();
-    } catch (_) {
-      // Releasing must continue even when the backend is already gone.
+    } catch (error) {
+      // Releasing must continue even when the backend is already gone: an
+      // escape here would strand the player in the host's pool.
+      _log.debug(
+        'release: pausing the player failed; releasing it anyway',
+        error: error,
+        fields: <String, Object?>{'playerId': assignment.handle.id, 'role': assignment.role.name},
+      );
     }
     if (_config.enableRecycle) {
       // Back to the host, which may return it from the kernel's instance pool.

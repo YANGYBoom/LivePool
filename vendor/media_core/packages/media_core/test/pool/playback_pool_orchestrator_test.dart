@@ -13,6 +13,7 @@ final class _FakeHandle implements PoolPlayerHandle {
   bool isPlaying = false;
   bool stallNonAutoplayOpens = false;
   bool failOpen = false;
+  bool failWarmOpen = false;
   bool failPause = false;
   int openCount = 0;
   int playCount = 0;
@@ -26,7 +27,7 @@ final class _FakeHandle implements PoolPlayerHandle {
 
   @override
   Future<void> open(PlayerSource source, {bool autoPlay = false}) async {
-    if (failOpen) {
+    if (failOpen || (failWarmOpen && !autoPlay)) {
       throw StateError('open failed');
     }
     if (stallNonAutoplayOpens && !autoPlay) {
@@ -76,13 +77,15 @@ final class _FakeHost implements PoolPlayerHost {
   /// standing in for a slow or broken preload.
   bool stallOpens = false;
   bool failOpens = false;
+  bool failWarmOpens = false;
 
   @override
   Future<PoolPlayerHandle> acquire() async {
     acquireCount++;
     final handle = _FakeHandle('player${handles.length}')
       ..stallNonAutoplayOpens = stallOpens
-      ..failOpen = failOpens;
+      ..failOpen = failOpens
+      ..failWarmOpen = failWarmOpens;
     handles.add(handle);
     return handle;
   }
@@ -277,6 +280,18 @@ void main() {
       expect(plan.warming, isEmpty, reason: 'a warm player that cannot open is not worth holding');
       expect(host.releaseCount, greaterThan(0));
       expect(pool.heldCount, 1, reason: 'only the active item remains assigned');
+    });
+
+    test('a failing warm open is handed back without aborting the reconcile', () async {
+      final pool = await build();
+      host.failWarmOpens = true;
+
+      final plan = await pool.onVisibilityChanged(2, 1);
+
+      expect(plan.activeIndex, 2);
+      expect(plan.warming, isEmpty);
+      expect(pool.heldCount, 1);
+      expect(host.releaseCount, greaterThan(0));
     });
 
     test('a failed active open leaves no assignment behind', () async {

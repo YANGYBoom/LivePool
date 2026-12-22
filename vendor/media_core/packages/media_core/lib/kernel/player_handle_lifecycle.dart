@@ -219,12 +219,12 @@ extension PlayerHandleLifecycle on PlayerHandle {
   Future<void> recycle() {
     _ensureNotDisposed();
 
+    // A handle with no source, no ready backend and an idle session is already
+    // in the state a recycle produces (a previous recycle, or a handle that
+    // never opened). Re-running the reset from there would drive the engine's
+    // close a second time and republish duplicate stopped/idle transitions.
     final hadSource = _currentSource != null;
-    final needsReset = hadSource || _backendReady || _runtime.session.state.active;
-
-    if (!needsReset) {
-      return Future<void>.value();
-    }
+    final needsReset = hadSource || _backendReady || _runtime.session.state.status != SessionStatus.idle;
 
     _invalidateOperations();
 
@@ -232,7 +232,14 @@ extension PlayerHandleLifecycle on PlayerHandle {
     _backendReady = false;
     _playIntent = false;
     _ladder.reset();
+
+    if (!needsReset) {
+      return Future<void>.value();
+    }
+
     if (hadSource) {
+      // Announce the change, not the reset: a caller that already closed or
+      // recycled this handle has already seen the null announcement.
       _announceSource(null);
     }
 
