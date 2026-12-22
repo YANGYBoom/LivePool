@@ -20,6 +20,8 @@ final class _FakeHandle implements PoolPlayerHandle {
   bool playing = false;
   bool paused = false;
   bool recycled = false;
+  int volumeCalls = 0;
+  int muteCalls = 0;
   Object? openError;
 
   @override
@@ -57,10 +59,16 @@ final class _FakeHandle implements PoolPlayerHandle {
   Future<void> recycle() async => recycled = true;
 
   @override
-  Future<void> setVolume(double value) async => volume = value;
+  Future<void> setVolume(double value) async {
+    volumeCalls++;
+    volume = value;
+  }
 
   @override
-  Future<void> setMute(bool value) async => muted = value;
+  Future<void> setMute(bool value) async {
+    muteCalls++;
+    muted = value;
+  }
 }
 
 final class _FakePlayerHost implements PoolPlayerHost {
@@ -477,6 +485,63 @@ void main() {
       expect(wall.config.audioMode, MultiviewAudioMode.mixed);
       expect(host.handles.every((handle) => handle.muted), isFalse);
     });
+
+    test('audio focus changes only touch cells whose audibility changes', () async {
+      await wall.assign(0, _room('a'));
+      await wall.assign(1, _room('b'));
+      await wall.assign(2, _room('c'));
+      await wall.setAudioFocus(1);
+
+      final handles = host.handles;
+      for (final handle in handles) {
+        handle.volumeCalls = 0;
+        handle.muteCalls = 0;
+      }
+
+      await wall.setAudioFocus(2);
+
+      expect(
+        handles[0].volumeCalls + handles[0].muteCalls,
+        0,
+        reason: 'the already-silent background cell must not be touched',
+      );
+      expect(handles[1].muteCalls + handles[1].volumeCalls, greaterThan(0));
+      expect(handles[2].muteCalls + handles[2].volumeCalls, greaterThan(0));
+
+      for (final handle in handles) {
+        handle.volumeCalls = 0;
+        handle.muteCalls = 0;
+      }
+      await wall.setAudioFocus(2);
+      expect(
+        handles.every((handle) => handle.volumeCalls == 0 && handle.muteCalls == 0),
+        isTrue,
+        reason: 're-applying an unchanged focus is a no-op',
+      );
+    });
+
+    test('video focus switch only updates old and new focus audio in exclusive mode', () async {
+      await wall.assign(0, _room('a'));
+      await wall.assign(1, _room('b'));
+      await wall.assign(2, _room('c'));
+      final handles = host.handles;
+      for (final handle in handles) {
+        handle.volumeCalls = 0;
+        handle.muteCalls = 0;
+      }
+
+      await wall.setVideoFocus(1);
+
+      expect(handles[0].volumeCalls + handles[0].muteCalls, greaterThan(0));
+      expect(handles[1].volumeCalls + handles[1].muteCalls, greaterThan(0));
+      expect(
+        handles[2].volumeCalls + handles[2].muteCalls,
+        0,
+        reason: 'untouched background cell stays as it was',
+      );
+      expect(wall.cells[1].hasAudioFocus, isTrue);
+      expect(wall.cells[0].hasAudioFocus, isFalse);
+    });
   });
 
   group('MultiviewController budget', () {
@@ -535,6 +600,44 @@ void main() {
 
       expect(wall.cells[0].isPlaying, isTrue);
       expect(wall.cells[1].isPlaying, isTrue);
+    });
+
+    test('a paused cell still counts against the budget', () async {
+      await wall.updateConfig(
+        wall.config.copyWith(
+          maxCells: 1,
+          budgetPolicy: MultiviewBudgetPolicy.refuseNewCells,
+        ),
+      );
+      await wall.assign(0, _room('a'));
+      await wall.pauseCell(0);
+
+      expect(wall.cells[0].status, MultiviewCellStatus.paused);
+      await expectLater(wall.assign(1, _room('b')), throwsA(isA<StateError>()));
+
+      // Replacing the cell that already holds the player adds no decoder.
+      await wall.assign(0, _room('c'));
+      expect(wall.cells[0].status, MultiviewCellStatus.playing);
+      expect(wall.cells[0].source?.roomId, 'c');
+      expect(host.acquireCount, 1);
+    });
+
+    test('a stopped cell that still holds its player counts against the budget', () async {
+      await wall.updateConfig(
+        wall.config.copyWith(
+          maxCells: 1,
+          budgetPolicy: MultiviewBudgetPolicy.refuseNewCells,
+        ),
+      );
+      await wall.assign(0, _room('a'));
+      await wall.stopCell(0);
+
+      expect(wall.cells[0].status, MultiviewCellStatus.empty);
+      await expectLater(wall.assign(1, _room('b')), throwsA(isA<StateError>()));
+
+      await wall.assign(0, _room('b'));
+      expect(wall.cells[0].status, MultiviewCellStatus.playing);
+      expect(host.acquireCount, 1);
     });
   });
 

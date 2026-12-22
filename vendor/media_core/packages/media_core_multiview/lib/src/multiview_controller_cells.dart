@@ -59,13 +59,14 @@ extension MultiviewControllerCells on MultiviewController {
 
     if (_config.budgetPolicy == MultiviewBudgetPolicy.refuseNewCells &&
         _isAtBudget &&
-        cell.isEmpty) {
+        !_isCellHeld(index)) {
       _log.warning(
         'refusing a new cell: at the decode budget',
         fields: <String, Object?>{
           'index': index,
           'roomId': source.roomId,
           'playing': _playingCount,
+          'held': _heldCount,
           'budget': _config.effectiveMaxCells,
         },
       );
@@ -276,11 +277,14 @@ extension MultiviewControllerCells on MultiviewController {
     if (cell.isEmpty) {
       return;
     }
-    _cellVolumes[index] = volume.clamp(0.0, 1.0);
+    final clamped = volume.clamp(0.0, 1.0);
+    _cellVolumes[index] = clamped;
     final handle = _handles[index];
     if (handle != null) {
-      await handle.setVolume(volume.clamp(0.0, 1.0));
-      await handle.setMute(volume <= 0);
+      final muted = clamped <= 0;
+      await handle.setVolume(clamped);
+      await handle.setMute(muted);
+      _appliedAudio[index] = (volume: clamped, muted: muted);
     }
     await _applyAudio();
     _emit();
@@ -325,7 +329,7 @@ extension MultiviewControllerCells on MultiviewController {
 
   Future<void> _applyBudget() async {
     final crowded =
-        _playingCount > _config.effectiveMaxCells || _pressure.hasPressure;
+        _heldCount > _config.effectiveMaxCells || _pressure.hasPressure;
     _budgetExceeded = crowded;
     if (!crowded) {
       return;
@@ -335,13 +339,14 @@ extension MultiviewControllerCells on MultiviewController {
       case MultiviewBudgetPolicy.keepFocusedOnly:
         final severe =
             _pressure.shouldStopPreload || _pressure.shouldReleaseResources;
-        if (!severe && _playingCount <= _config.effectiveMaxCells) {
+        if (!severe && _heldCount <= _config.effectiveMaxCells) {
           return;
         }
         _log.warning(
           'over budget: pausing every cell but the focused one',
           fields: <String, Object?>{
             'playing': _playingCount,
+            'held': _heldCount,
             'budget': _config.effectiveMaxCells,
             'severe': severe,
           },
@@ -360,13 +365,33 @@ extension MultiviewControllerCells on MultiviewController {
           fields: <String, Object?>{
             'policy': _config.budgetPolicy.name,
             'playing': _playingCount,
+            'held': _heldCount,
           },
         );
         return;
     }
   }
 
-  bool get _isAtBudget => _playingCount >= _config.effectiveMaxCells;
+  bool get _isAtBudget => _heldCount >= _config.effectiveMaxCells;
+
+  /// Whether [index] already occupies a slot: it has a player handle or a
+  /// source assigned. Re-assigning such a cell does not add a decoder.
+  bool _isCellHeld(int index) =>
+      _handles.containsKey(index) ||
+      (index >= 0 && index < _cells.length && !_cells[index].isEmpty);
+
+  /// Non-empty cells plus cells still holding a handle (for example after
+  /// [stopCell]): paused and stopped-with-player cells still count against the
+  /// decode budget. Matches the `held` count reported to memory accounting.
+  int get _heldCount {
+    var held = 0;
+    for (final cell in _cells) {
+      if (!cell.isEmpty || _handles.containsKey(cell.index)) {
+        held++;
+      }
+    }
+    return held;
+  }
 
   int get _playingCount => _cells.where((cell) => cell.isPlaying).length;
 

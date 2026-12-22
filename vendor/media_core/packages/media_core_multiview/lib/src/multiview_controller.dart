@@ -122,6 +122,13 @@ final class MultiviewController {
   /// Cell index → a host-set manual volume that overrides the audio-mode one.
   final Map<int, double> _cellVolumes = <int, double>{};
 
+  /// Cell index → the last `(volume, muted)` pushed to its handle.
+  ///
+  /// Audio re-application skips a handle whose desired pair did not change,
+  /// so focus hops and config edits do not spam native audio setters.
+  final Map<int, ({double volume, bool muted})> _appliedAudio =
+      <int, ({double volume, bool muted})>{};
+
   final StreamController<MultiviewSnapshot> _snapshotController =
       StreamController<MultiviewSnapshot>.broadcast();
 

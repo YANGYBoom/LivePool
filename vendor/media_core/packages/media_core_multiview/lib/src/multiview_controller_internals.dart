@@ -141,6 +141,7 @@ extension _MultiviewControllerInternals on MultiviewController {
     final subscription = _progressSubscriptions.remove(index);
     _progress.remove(index);
     _cellVolumes.remove(index);
+    _appliedAudio.remove(index);
     final handle = _handles.remove(index);
     if (handle != null && index < _cells.length) {
       _cells[index].playerId = null;
@@ -191,9 +192,14 @@ extension _MultiviewControllerInternals on MultiviewController {
     //   (silent by default) even when it carries an override, otherwise the
     //   whole wall is audible at once and switching the audio focus changes
     //   nothing.
+    //
+    // Only the parts that changed are pushed to the handle: a focus hop in
+    // exclusive mode touches the old and new audible cells, and every other
+    // cell sees its cached `(volume, muted)` pair unchanged.
     for (final cell in _cells) {
       final handle = _handles[cell.index];
       if (handle == null) {
+        _appliedAudio.remove(cell.index);
         continue;
       }
 
@@ -206,10 +212,18 @@ extension _MultiviewControllerInternals on MultiviewController {
               ? _cellVolumes[cell.index] ?? _config.focusedVolume
               : _config.backgroundVolume,
       };
+      final muted = desired <= 0;
 
       cell.hasAudioFocus = desired > 0;
-      await handle.setVolume(desired);
-      await handle.setMute(desired <= 0);
+
+      final previous = _appliedAudio[cell.index];
+      if (previous == null || previous.volume != desired) {
+        await handle.setVolume(desired);
+      }
+      if (previous == null || previous.muted != muted) {
+        await handle.setMute(muted);
+      }
+      _appliedAudio[cell.index] = (volume: desired, muted: muted);
     }
   }
 
@@ -396,7 +410,7 @@ extension _MultiviewControllerInternals on MultiviewController {
       if (cell.isPlaying) {
         playing++;
       }
-      if (!cell.isEmpty) {
+      if (!cell.isEmpty || _handles.containsKey(cell.index)) {
         held++;
       }
       danmaku += cell.danmaku?.length ?? 0;

@@ -26,8 +26,14 @@ extension MultiviewControllerFocus on MultiviewController {
         },
       );
     }
+    final moved = _focusedIndex != index;
     _focusedIndex = index;
     await _applyQuality();
+    if (moved) {
+      // In exclusive mode with no pinned audio cell, focus is the audio
+      // owner; the cached pair means only the old and new cell are touched.
+      await _applyAudio();
+    }
     _applyDanmakuRouting();
     _emit();
   }
