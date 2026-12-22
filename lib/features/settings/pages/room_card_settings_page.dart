@@ -34,7 +34,7 @@ class _RoomCardSettingsPageState extends State<RoomCardSettingsPage> {
   Widget build(BuildContext context) {
     final controller = SettingsService.to.roomCard;
     return Scaffold(
-      appBar: AppBar(
+      appBar: LivePoolAppBar(
         title: Text(i18n('room_card_settings')),
         actions: [
           IconButton(

@@ -219,6 +219,24 @@ void main() {
       expect(HivePrefUtil.getBool(HotAreasController.visibleSectionExpandedKey), isTrue);
     });
 
+    testWidgets('拖拽把手不挂 Tooltip：展开收起与开关切换都不会弹出拖拽提示', (tester) async {
+      await _pump(tester);
+      // 顶部说明条常驻同一句提示，把手不应再挂 Tooltip，避免列表重建时反复弹出。
+      expect(find.byTooltip(i18n('drag_to_sort_tip')), findsNothing);
+
+      final Finder header = find.byKey(const ValueKey('platform-visible-section-header'));
+      await tester.tap(header);
+      await tester.pumpAndSettle();
+      await tester.tap(header);
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byKey(const ValueKey('platform-switch-huya')));
+      await tester.pumpAndSettle();
+
+      expect(find.byTooltip(i18n('drag_to_sort_tip')), findsNothing);
+      expect(find.byKey(const ValueKey('platform-drag-douyu')), findsOneWidget);
+    });
+
     testWidgets('已隐藏的平台分区可以收起并重新展开', (tester) async {
       await _pump(tester);
       favorites.setPlatformShown('huya', shown: false);

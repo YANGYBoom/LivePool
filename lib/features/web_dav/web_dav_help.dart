@@ -4,6 +4,7 @@ import 'package:easy_localization/easy_localization.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:photo_view/photo_view.dart';
+import 'package:livepool/core/widgets/livepool_app_bar.dart';
 import 'package:livepool/core/widgets/livepool_scroll_physics.dart';
 import 'package:remixicon/remixicon.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -34,9 +35,8 @@ class WebDavHelpPage extends StatelessWidget {
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     final toolbarHeight = textScale <= 1.5 ? kToolbarHeight : math.min(152.0, 44 + 36 * textScale);
     return Scaffold(
-      appBar: AppBar(
+      appBar: LivePoolAppBar(
         toolbarHeight: toolbarHeight,
-        titleSpacing: 0,
         title: Text(context.tr('webdav_help_title'), maxLines: 2, overflow: TextOverflow.ellipsis),
         elevation: 0,
       ),

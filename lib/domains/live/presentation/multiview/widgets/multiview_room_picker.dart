@@ -42,7 +42,8 @@ class _MultiviewRoomPickerState extends State<MultiviewRoomPicker> {
 
   List<LiveRoom> _roomsFor(_PickerSource source) {
     final raw = switch (source) {
-      _PickerSource.favorites => FavoriteRoomController.to.favoriteRooms.v,
+      // 已关显示的平台不进入多窗口的关注候选，和关注页保持同一份可见集合。
+      _PickerSource.favorites => FavoriteRoomController.to.visibleFavoriteRooms,
       _PickerSource.history => HistoryController.to.historyRooms.v,
     };
 

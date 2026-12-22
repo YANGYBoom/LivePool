@@ -55,7 +55,7 @@ class _BookmarksPageState extends State<BookmarksPage> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(
+    appBar: LivePoolAppBar(
       title: Text(i18n('browser_bookmarks')),
       actions: [
         IconButton(

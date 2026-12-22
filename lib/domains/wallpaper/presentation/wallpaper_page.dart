@@ -52,7 +52,7 @@ class _WallpaperPageState extends State<WallpaperPage> {
     final languageCode = context.locale.languageCode;
 
     return Scaffold(
-      appBar: AppBar(title: Text(i18n('ui_background_settings'))),
+      appBar: LivePoolAppBar(title: Text(i18n('ui_background_settings'))),
       body: ListView(
         physics: const LivePoolScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 4, 16, 32),

@@ -2110,8 +2110,9 @@ class _DesktopLayout extends StatelessWidget {
       return Scaffold(
         appBar: AppBar(
           titleSpacing: 0,
-          leading: IconButton(
-            icon: const Icon(Icons.arrow_back_rounded),
+          automaticallyImplyLeading: false,
+          leadingWidth: kCompactAppBarLeadingWidth,
+          leading: LivePoolBackButton(
             onPressed: () async {
               if (await controller.handleBackRequest()) Navigator.of(Get.context!).pop();
             },

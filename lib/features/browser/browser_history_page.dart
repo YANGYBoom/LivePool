@@ -25,7 +25,7 @@ class _BrowserHistoryPageState extends State<BrowserHistoryPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(
+      appBar: LivePoolAppBar(
         title: Text(i18n('browser_history')),
         actions: [
           AnimatedBuilder(

@@ -20,7 +20,7 @@ class FavoriteAreasPage extends GetView<FavoriteAreasController> {
         final width = constraint.maxWidth;
         final crossAxisCount = width > 1280 ? 9 : (width > 960 ? 7 : (width > 640 ? 5 : 3));
         return Scaffold(
-          appBar: AppBar(
+          appBar: LivePoolAppBar(
             title: Text(i18n("favorite_areas")),
             actions: [
               Obx(() {

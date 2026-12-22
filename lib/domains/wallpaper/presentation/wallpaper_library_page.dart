@@ -19,7 +19,7 @@ class WallpaperLibraryPage extends StatelessWidget {
 
     return Scaffold(
       // Transparent so the wallpaper painted behind the navigator stays visible.
-      appBar: AppBar(title: Text(i18n('wallpaper_library'))),
+      appBar: LivePoolAppBar(title: Text(i18n('wallpaper_library'))),
       body: sources.isEmpty
           ? AppStatusView(type: AppStatusType.empty, title: i18n('background_catalog_empty'), subtitle: '')
           : ListView(

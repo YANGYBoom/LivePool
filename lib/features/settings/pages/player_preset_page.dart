@@ -15,7 +15,7 @@ class PlayerPresetPage extends GetView<SettingsService> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: Text(i18n('player_preset_section'))),
+      appBar: LivePoolAppBar(title: Text(i18n('player_preset_section'))),
       body: ListView(
         physics: const LivePoolScrollPhysics(),
         padding: const EdgeInsets.all(12),

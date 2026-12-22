@@ -9,7 +9,7 @@ class PlatformSettingsPage extends GetView<SettingsService> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(i18n("platform_settings"))),
+      appBar: LivePoolAppBar(title: Text(i18n("platform_settings"))),
       body: ListView(
         physics: const LivePoolScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),

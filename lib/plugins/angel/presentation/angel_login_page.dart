@@ -34,12 +34,12 @@ class _AngelLoginPageState extends State<AngelLoginPage> {
     final String loginUrl = flow?.loginURL ?? '';
     if (loginUrl.isEmpty) {
       return Scaffold(
-        appBar: AppBar(title: Text(widget.manifest.displayTitle)),
+        appBar: LivePoolAppBar(title: Text(widget.manifest.displayTitle)),
         body: Center(child: Text(i18nOr('angel_plugin_no_login_flow', '该插件没有提供应用内登录入口'))),
       );
     }
     return Scaffold(
-      appBar: AppBar(
+      appBar: LivePoolAppBar(
         title: Text(widget.manifest.displayTitle),
         actions: <Widget>[
           TextButton(

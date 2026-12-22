@@ -10,6 +10,7 @@ import 'package:livepool/shared/platforms/live_site.dart';
 import 'package:livepool/domains/live/presentation/tags/tag_management_controller.dart';
 import 'package:livepool/domains/live/presentation/favorite/favorite_startup_policy.dart';
 import 'package:livepool/core/config/refresh_config_controller.dart';
+import 'package:livepool/core/storage/hive_pref_util.dart';
 import 'package:livepool/domains/live/data/platforms/sites.dart';
 import 'package:livepool/domains/live/domain/global_player_service.dart';
 import 'package:livepool/domains/live/data/favorite_room_controller.dart';
@@ -135,6 +136,22 @@ class FavoriteController extends LocalReactivePageController<LiveRoom>
   final selectedTagId = TagManagementController.allTagKey.obs;
   final visibleTags = <LiveTag>[].obs;
 
+  /// 关注页已开播 / 暂未开播分组的展开状态；默认展开，落盘保存，下次进入 App 恢复。
+  final liveSectionExpanded = true.obs;
+  final offlineSectionExpanded = true.obs;
+  static const String _liveSectionExpandedKey = 'favoriteLiveSectionExpanded';
+  static const String _offlineSectionExpandedKey = 'favoriteOfflineSectionExpanded';
+
+  void toggleLiveSectionExpanded() {
+    liveSectionExpanded.toggle();
+    unawaited(HivePrefUtil.setBool(_liveSectionExpandedKey, liveSectionExpanded.value));
+  }
+
+  void toggleOfflineSectionExpanded() {
+    offlineSectionExpanded.toggle();
+    unawaited(HivePrefUtil.setBool(_offlineSectionExpandedKey, offlineSectionExpanded.value));
+  }
+
   /// 关注页本地搜索关键词：只在已关注直播间内过滤，不发起全平台搜索。
   final searchKeyword = ''.obs;
   final DateTime Function() _now;
@@ -168,6 +185,8 @@ class FavoriteController extends LocalReactivePageController<LiveRoom>
   @override
   void onInit() {
     super.onInit();
+    liveSectionExpanded.value = HivePrefUtil.getBool(_liveSectionExpandedKey) ?? true;
+    offlineSectionExpanded.value = HivePrefUtil.getBool(_offlineSectionExpandedKey) ?? true;
 
     tabController = TabController(length: 3, vsync: this, animationDuration: livePoolTabTransitionDuration);
     WidgetsBinding.instance.addObserver(this);
@@ -610,7 +629,7 @@ class FavoriteController extends LocalReactivePageController<LiveRoom>
     );
     if (siteId == Sites.allSite) return visibleSource.length;
     final normalizedSite = siteId.trim().toLowerCase();
-    return visibleSource.where((room) => room.platform?.trim().toLowerCase() == normalizedSite).length;
+    return visibleSource.where((room) => room.normalizedPlatformId == normalizedSite).length;
   }
 
   void syncRooms({Iterable<LiveRoom>? roomSnapshot}) {

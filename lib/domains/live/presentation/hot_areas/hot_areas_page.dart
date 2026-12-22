@@ -13,7 +13,7 @@ class HotAreasPage extends GetView<HotAreasController> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: Text(i18n('platform_display'))),
+      appBar: LivePoolAppBar(title: Text(i18n('platform_display'))),
       body: ListView(
         key: const ValueKey('platform-display-list'),
         physics: const LivePoolScrollPhysics(),
@@ -213,8 +213,11 @@ class HotAreasPage extends GetView<HotAreasController> {
         ],
         if (canReorder) ...[
           const SizedBox(width: 8),
-          Tooltip(
-            message: i18n('drag_to_sort_tip'),
+          // 同一句提示已常驻页面顶部说明条；这里若再包 Tooltip，列表重建
+          // （展开/收起、开关切换导致条目换位）时会重新触发悬停/长按提示，
+          // 没做拖拽也会弹出。仅保留读屏语义标签。
+          Semantics(
+            label: i18n('drag_to_sort_tip'),
             child: ReorderableDragStartListener(
               key: ValueKey('platform-drag-${item.id}'),
               index: index,

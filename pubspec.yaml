@@ -329,6 +329,7 @@ flutter:
     - assets/images/
     - assets/images/video/
     - assets/cover_packs/
+    - assets/cover_packs/illustrated/
     - assets/icons/
     - assets/webdav/
     - assets/version.json

@@ -18,14 +18,14 @@ class WallpaperGalleryPage extends StatelessWidget {
     final WallpaperSource? source = WallpaperRepository.instance.loadCatalog().sourceById(sourceId);
     if (source == null) {
       return Scaffold(
-        appBar: AppBar(title: Text(i18n('wallpaper_library'))),
+        appBar: LivePoolAppBar(title: Text(i18n('wallpaper_library'))),
         body: AppStatusView(type: AppStatusType.empty, title: i18n('background_no_category'), subtitle: ''),
       );
     }
 
     final List<WallpaperGroup> groups = source.visibleGroups;
     return Scaffold(
-      appBar: AppBar(title: Text(i18n(source.nameKey))),
+      appBar: LivePoolAppBar(title: Text(i18n(source.nameKey))),
       body: groups.isEmpty
           ? AppStatusView(type: AppStatusType.empty, title: i18n('background_no_category'), subtitle: '')
           : ListView(

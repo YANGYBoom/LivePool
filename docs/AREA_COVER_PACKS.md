@@ -2,8 +2,10 @@
 
 「映射合集」页面的封面库不再写死在代码里，而是由一组**封面风格（pack）**组成：
 
-- **内置风格**：`原生渐变`，40 个常见板块语义，使用 Apache-2.0 的 Remix Icon 线性图标 + LivePool 原创渐变配色，随安装包提供，离线可用。
-- **在线风格**：随包的 `assets/cover_packs/manifest.json` 作为离线种子，同时从仓库 `main` 分支的同一路径在线刷新。当前在线示例为 `彩色表情`（Twemoji，CC-BY 4.0，72px PNG，通过 emojicdn 加载）。
+- **内置风格**：5 套 LivePool 原创封面，每套 40 个常见板块语义，随安装包提供、离线可用：
+  - `原生渐变`、`暗夜霓虹`、`莫兰迪`、`糖果撞色`：Apache-2.0 的 Remix Icon 实心图标 + 原创配色；
+  - `3D 插画`：40 张随包原创立体插画（`assets/cover_packs/illustrated/<artId>.jpg`，320px JPEG），贴纸质感、贴近主流直播平台分区封面观感；不包含任何平台官方图、商标或版权角色。
+- **在线风格**：随包的 `assets/cover_packs/manifest.json` 作为离线种子，同时从仓库 `main` 分支的同一路径在线刷新。当前在线示例为 `彩色表情`（Twemoji，CC-BY 4.0）与 `谷歌表情`（Google Noto Color Emoji，Apache-2.0），72px PNG，通过 emojicdn 加载。
 
 切换风格后，所有开启「一键替换」的平台分区卡片会立即换图；切换结果和最近一次在线清单会写入本地偏好，断网或清单失效时保留上次可用内容并回退内置风格。
 
@@ -51,7 +53,8 @@
 ## 相关代码
 
 - `lib/domains/live/domain/area_cover_pack.dart`：风格模型、许可校验与三级匹配。
-- `lib/domains/live/presentation/areas/area_cover_builtin_pack.dart`：内置 40 组图标与配色。
+- `lib/domains/live/presentation/areas/area_cover_builtin_pack.dart`：内置 5 套 × 40 组图标/插画与配色。
+- `assets/cover_packs/illustrated/`：`3D 插画` 风格的 40 张原创封面图。
 - `lib/domains/live/presentation/areas/area_cover_pack_store.dart`：在线清单缓存、刷新与风格切换状态。
 - `lib/domains/live/presentation/areas/area_cover_artwork_view.dart`：内置渐变图标渲染。
 - `lib/features/settings/pages/area_cover_mapping_page.dart`：映射合集页面。

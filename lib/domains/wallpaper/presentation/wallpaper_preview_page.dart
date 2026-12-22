@@ -436,6 +436,8 @@ class _WallpaperPreviewPageState extends State<WallpaperPreviewPage> {
           backgroundColor: Colors.transparent,
           surfaceTintColor: Colors.transparent,
           foregroundColor: Colors.white,
+          leadingWidth: kCompactAppBarLeadingWidth,
+          titleSpacing: kCompactAppBarTitleSpacing,
           title: Text(
             _title(item),
             maxLines: 1,

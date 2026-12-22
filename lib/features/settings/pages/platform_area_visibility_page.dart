@@ -264,7 +264,7 @@ class _PlatformAreaVisibilityPageState extends State<PlatformAreaVisibilityPage>
         : sites;
     final bool anyLoading = searching && sites.any((Site site) => _loading[site.id] == true);
     return Scaffold(
-      appBar: AppBar(title: Text(i18nOr('platform_area_visibility', '直播平台分区管理'))),
+      appBar: LivePoolAppBar(title: Text(i18nOr('platform_area_visibility', '直播平台分区管理'))),
       body: sites.isEmpty
           ? AppStatusView(
               type: AppStatusType.empty,

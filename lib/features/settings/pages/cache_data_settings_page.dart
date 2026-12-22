@@ -160,7 +160,7 @@ class _CacheDataSettingsPageState extends State<CacheDataSettingsPage> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: Text(i18n("cache_and_data"))),
+      appBar: LivePoolAppBar(title: Text(i18n("cache_and_data"))),
       body: ListView(
         physics: const LivePoolScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),

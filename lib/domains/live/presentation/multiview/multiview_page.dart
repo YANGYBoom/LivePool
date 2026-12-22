@@ -349,7 +349,7 @@ class _MultiviewPageState extends State<MultiviewPage> {
       },
       child: switch (_displayMode) {
         _DisplayMode.normal => Scaffold(
-          appBar: AppBar(
+          appBar: LivePoolAppBar(
             title: Text(i18n('multiview_title')),
             actions: [
               IconButton(

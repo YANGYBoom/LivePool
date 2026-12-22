@@ -14,7 +14,7 @@ class AccountPage extends GetView<AccountController> {
     final cookie = controller.cookie;
 
     return Scaffold(
-      appBar: AppBar(title: Text(i18n('third_party_auth'))),
+      appBar: LivePoolAppBar(title: Text(i18n('third_party_auth'))),
       body: ListView(
         physics: const LivePoolScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),

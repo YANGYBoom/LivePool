@@ -135,7 +135,7 @@ class _RemoteSyncPageState extends State<RemoteSyncPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: LivePoolAppBar(
         title: Text(i18n('remote_sync')),
         actions: [
           if (!PlatformUtils.isDesktop) IconButton(onPressed: _scanQr, icon: const Icon(Icons.qr_code_scanner)),
@@ -353,7 +353,7 @@ class _RemoteSyncScannerPageState extends State<_RemoteSyncScannerPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(i18n('remote_sync_scan_qr'))),
+      appBar: LivePoolAppBar(title: Text(i18n('remote_sync_scan_qr'))),
       body: MobileScanner(
         controller: controller,
         onDetect: (capture) {

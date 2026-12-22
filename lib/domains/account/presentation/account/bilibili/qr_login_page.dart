@@ -13,7 +13,7 @@ class BiliBiliQRLoginPage extends GetView<BiliBiliQRLoginController> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: Text(i18n('bilibili_login'))),
+      appBar: LivePoolAppBar(title: Text(i18n('bilibili_login'))),
       body: ListView(
         key: const ValueKey('bilibili-qr-scroll-view'),
         physics: const LivePoolScrollPhysics(),

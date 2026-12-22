@@ -34,7 +34,9 @@ class SearchPage extends GetView<livepool.SearchController> {
       appBar: AppBar(
         centerTitle: false,
         titleSpacing: 0,
-        leading: const BackButton(),
+        leadingWidth: kCompactAppBarLeadingWidth,
+        leading: const LivePoolBackButton(),
+        automaticallyImplyLeading: false,
         scrolledUnderElevation: 0,
         title: TextField(
           controller: controller.searchController,

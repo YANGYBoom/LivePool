@@ -78,7 +78,7 @@ class _VersionHistoryPageState extends State<VersionHistoryPage> {
 
     return Scaffold(
       backgroundColor: theme.colorScheme.surface,
-      appBar: AppBar(
+      appBar: LivePoolAppBar(
         toolbarHeight: toolbarHeight,
         title: Text(i18n('version_history_desc'), maxLines: 2, overflow: TextOverflow.ellipsis),
         actions: [

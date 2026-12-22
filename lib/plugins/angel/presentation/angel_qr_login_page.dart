@@ -71,7 +71,7 @@ class _AngelQrLoginPageState extends State<AngelQrLoginPage> {
       body = _buildQr(challenge!);
     }
     return Scaffold(
-      appBar: AppBar(title: Text(widget.handle.displayName)),
+      appBar: LivePoolAppBar(title: Text(widget.handle.displayName)),
       body: body,
     );
   }

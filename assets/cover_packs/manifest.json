@@ -534,6 +534,540 @@
           "cover": "https://emojicdn.elk.sh/%F0%9F%8F%A0?style=twitter"
         }
       ]
+    },
+    {
+      "id": "noto",
+      "name": "谷歌表情",
+      "description": "Google Noto Color Emoji 表情图标，在线加载；72px PNG",
+      "license": "Apache-2.0",
+      "author": "Google（Noto Color Emoji）",
+      "sourceUrl": "https://github.com/googlefonts/noto-emoji",
+      "categories": [
+        {
+          "label": "热门",
+          "keywords": [
+            "热门",
+            "热门推荐",
+            "推荐",
+            "娱乐推荐",
+            "精选",
+            "首页推荐",
+            "新人",
+            "热门榜"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%94%A5?style=google"
+        },
+        {
+          "label": "颜值",
+          "keywords": [
+            "颜值",
+            "美女",
+            "竖屏美女",
+            "颜值（横屏）",
+            "颜值(横屏)",
+            "女神",
+            "高颜值",
+            "颜值主播",
+            "plmm"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%92%84?style=google"
+        },
+        {
+          "label": "星秀",
+          "keywords": [
+            "星秀",
+            "秀场",
+            "娱乐",
+            "娱乐天地",
+            "新秀",
+            "星光"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%8C%9F?style=google"
+        },
+        {
+          "label": "才艺",
+          "keywords": [
+            "才艺",
+            "原创",
+            "原创ip",
+            "虚拟偶像",
+            "舞见",
+            "唱见",
+            "达人"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%8E%A4?style=google"
+        },
+        {
+          "label": "舞蹈",
+          "keywords": [
+            "跳舞",
+            "舞蹈",
+            "宅舞",
+            "舞力全开",
+            "劲舞团",
+            "舞蹈才艺",
+            "国标舞",
+            "广场舞"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%92%83?style=google"
+        },
+        {
+          "label": "脱口秀",
+          "keywords": [
+            "脱口秀",
+            "搞笑",
+            "相声",
+            "小品",
+            "喜剧",
+            "整活",
+            "段子"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%98%82?style=google"
+        },
+        {
+          "label": "聊天",
+          "keywords": [
+            "聊天",
+            "闲聊",
+            "谈心",
+            "情感",
+            "连麦",
+            "交友互动",
+            "陪聊"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%92%AC?style=google"
+        },
+        {
+          "label": "音乐",
+          "keywords": [
+            "音乐",
+            "唱歌",
+            "点唱",
+            "歌",
+            "ktv",
+            "听歌",
+            "音乐台",
+            "演奏"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%8E%B5?style=google"
+        },
+        {
+          "label": "电台",
+          "keywords": [
+            "电台",
+            "fm",
+            "心动fm",
+            "音频",
+            "声优",
+            "asmr",
+            "助眠",
+            "情感电台"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%93%BB?style=google"
+        },
+        {
+          "label": "户外",
+          "keywords": [
+            "户外",
+            "野播",
+            "露营",
+            "徒步",
+            "钓鱼",
+            "赶海",
+            "探险",
+            "自驾",
+            "户外探险"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%8F%95?style=google"
+        },
+        {
+          "label": "美食",
+          "keywords": [
+            "美食",
+            "吃播",
+            "吃货",
+            "烹饪",
+            "做饭",
+            "探店",
+            "烘焙",
+            "夜宵"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%8D%9C?style=google"
+        },
+        {
+          "label": "二次元",
+          "keywords": [
+            "二次元",
+            "动漫",
+            "acg",
+            "酷次元",
+            "虚拟主播",
+            "虚拟",
+            "vtuber",
+            "vtb",
+            "vup",
+            "虚拟区"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%91%BE?style=google"
+        },
+        {
+          "label": "国风",
+          "keywords": [
+            "国风",
+            "古风",
+            "汉服",
+            "汉风",
+            "戏曲",
+            "民乐",
+            "中国风",
+            "传统",
+            "非遗"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%8F%AE?style=google"
+        },
+        {
+          "label": "体育",
+          "keywords": [
+            "体育",
+            "足球",
+            "篮球",
+            "赛事",
+            "运动",
+            "健身",
+            "nba",
+            "台球",
+            "乒乓球",
+            "羽毛球",
+            "网球",
+            "搏击"
+          ],
+          "cover": "https://emojicdn.elk.sh/%E2%9A%BD?style=google"
+        },
+        {
+          "label": "科技",
+          "keywords": [
+            "科技",
+            "数码",
+            "手机",
+            "电脑",
+            "it",
+            "评测",
+            "编程",
+            "ai",
+            "人工智能",
+            "硬件"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%92%BB?style=google"
+        },
+        {
+          "label": "知识",
+          "keywords": [
+            "知识",
+            "文化",
+            "教育",
+            "学习",
+            "科普",
+            "历史",
+            "读书",
+            "文化历史",
+            "人文"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%93%9A?style=google"
+        },
+        {
+          "label": "旅游",
+          "keywords": [
+            "旅游",
+            "旅行",
+            "风景",
+            "出行",
+            "自驾游",
+            "酒店",
+            "景点"
+          ],
+          "cover": "https://emojicdn.elk.sh/%E2%9C%88?style=google"
+        },
+        {
+          "label": "购物",
+          "keywords": [
+            "购物",
+            "带货",
+            "电商",
+            "好物",
+            "一起买",
+            "剁手",
+            "推荐好物"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%9B%8D?style=google"
+        },
+        {
+          "label": "棋牌",
+          "keywords": [
+            "棋牌",
+            "斗地主",
+            "麻将",
+            "德州",
+            "桌游",
+            "象棋",
+            "围棋",
+            "五子棋",
+            "狼人杀",
+            "剧本杀"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%83%8F?style=google"
+        },
+        {
+          "label": "交友",
+          "keywords": [
+            "交友",
+            "相亲",
+            "社交",
+            "脱单",
+            "恋爱",
+            "约会",
+            "同城",
+            "交友娱乐"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%92%9E?style=google"
+        },
+        {
+          "label": "一起看",
+          "keywords": [
+            "一起看",
+            "放映",
+            "观影",
+            "追剧",
+            "电视剧"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%8E%AC?style=google"
+        },
+        {
+          "label": "宠物",
+          "keywords": [
+            "宠物",
+            "萌宠",
+            "猫",
+            "狗",
+            "动物",
+            "仓鼠",
+            "爬宠"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%90%B1?style=google"
+        },
+        {
+          "label": "游戏",
+          "keywords": [
+            "游戏",
+            "网游",
+            "手游",
+            "单机",
+            "主机",
+            "电竞",
+            "网游竞技",
+            "竞技游戏",
+            "动漫游戏",
+            "游戏直播"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%8E%AE?style=google"
+        },
+        {
+          "label": "英雄联盟",
+          "keywords": [
+            "英雄联盟",
+            "lol",
+            "云顶之弈",
+            "金铲铲",
+            "金铲铲之战",
+            "moba"
+          ],
+          "cover": "https://emojicdn.elk.sh/%E2%9A%94?style=google"
+        },
+        {
+          "label": "王者荣耀",
+          "keywords": [
+            "王者荣耀",
+            "王者",
+            "honorofkings"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%91%91?style=google"
+        },
+        {
+          "label": "和平精英",
+          "keywords": [
+            "和平精英",
+            "吃鸡",
+            "pubg",
+            "绝地求生",
+            "射击游戏",
+            "fps",
+            "cs2",
+            "csgo",
+            "cf",
+            "穿越火线"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%8E%AF?style=google"
+        },
+        {
+          "label": "原神",
+          "keywords": [
+            "原神",
+            "崩坏",
+            "星穹铁道",
+            "崩坏星穹铁道",
+            "绝区零",
+            "米哈游",
+            "角色扮演",
+            "rpg",
+            "mmo"
+          ],
+          "cover": "https://emojicdn.elk.sh/%E2%9C%A8?style=google"
+        },
+        {
+          "label": "我的世界",
+          "keywords": [
+            "我的世界",
+            "minecraft",
+            "沙盒",
+            "迷你世界"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%A7%B1?style=google"
+        },
+        {
+          "label": "魔兽世界",
+          "keywords": [
+            "魔兽世界",
+            "魔兽",
+            "wow",
+            "剑网3",
+            "逆水寒",
+            "mmorpg"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%90%89?style=google"
+        },
+        {
+          "label": "炉石传说",
+          "keywords": [
+            "炉石传说",
+            "炉石",
+            "hearthstone",
+            "卡牌"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%8E%B4?style=google"
+        },
+        {
+          "label": "赛车",
+          "keywords": [
+            "赛车",
+            "跑跑卡丁车",
+            "qq飞车",
+            "竞速",
+            "赛车竞速"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%8F%8E?style=google"
+        },
+        {
+          "label": "汽车",
+          "keywords": [
+            "汽车",
+            "试驾",
+            "车评",
+            "二手车"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%9A%97?style=google"
+        },
+        {
+          "label": "健身",
+          "keywords": [
+            "健身",
+            "瑜伽",
+            "运动健身",
+            "塑形",
+            "普拉提",
+            "舞蹈健身"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%92%AA?style=google"
+        },
+        {
+          "label": "综艺",
+          "keywords": [
+            "综艺",
+            "真人秀",
+            "选秀",
+            "娱乐综艺"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%93%BA?style=google"
+        },
+        {
+          "label": "绘画",
+          "keywords": [
+            "绘画",
+            "手绘",
+            "插画",
+            "手工",
+            "diy",
+            "手作",
+            "书法"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%8E%A8?style=google"
+        },
+        {
+          "label": "摄影",
+          "keywords": [
+            "摄影",
+            "拍照",
+            "摄像",
+            "相机",
+            "航拍"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%93%B7?style=google"
+        },
+        {
+          "label": "农业",
+          "keywords": [
+            "农业",
+            "三农",
+            "乡村",
+            "种植",
+            "养殖",
+            "田园"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%8C%B1?style=google"
+        },
+        {
+          "label": "军事",
+          "keywords": [
+            "军事",
+            "军迷",
+            "武器",
+            "历史军事",
+            "国防"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%9B%A1?style=google"
+        },
+        {
+          "label": "财经",
+          "keywords": [
+            "财经",
+            "股票",
+            "基金",
+            "投资",
+            "经济",
+            "证券"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%93%88?style=google"
+        },
+        {
+          "label": "生活",
+          "keywords": [
+            "生活",
+            "日常",
+            "vlog",
+            "记录",
+            "生活日常"
+          ],
+          "cover": "https://emojicdn.elk.sh/%F0%9F%8F%A0?style=google"
+        }
+      ]
     }
   ]
 }

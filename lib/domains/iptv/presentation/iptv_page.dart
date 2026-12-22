@@ -117,7 +117,7 @@ class _IptvPageState extends State<IptvPage> with SingleTickerProviderStateMixin
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(i18n("iptv_settings"))),
+      appBar: LivePoolAppBar(title: Text(i18n("iptv_settings"))),
       body: ListView(
         physics: const LivePoolScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),

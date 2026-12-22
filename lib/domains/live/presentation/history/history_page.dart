@@ -167,8 +167,7 @@ class _HistoryPageState extends State<HistoryPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        centerTitle: true,
+      appBar: LivePoolAppBar(
         title: Obx(() {
           final controller = HistoryController.to;
           return Text(

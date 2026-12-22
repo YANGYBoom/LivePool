@@ -28,7 +28,7 @@ class PlayerKernelSettingsPage extends GetView<SettingsService> {
     final canSwitchPlayer = availablePlayerKeys.length > 1;
 
     return Scaffold(
-      appBar: AppBar(title: Text(i18n("player_kernel_settings"))),
+      appBar: LivePoolAppBar(title: Text(i18n("player_kernel_settings"))),
       body: ListView(
         physics: const LivePoolScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),

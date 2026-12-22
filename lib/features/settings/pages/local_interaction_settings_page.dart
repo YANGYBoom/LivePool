@@ -30,7 +30,7 @@ class _LocalInteractionSettingsPageState extends State<LocalInteractionSettingsP
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(i18n('local_interaction_settings'))),
+      appBar: LivePoolAppBar(title: Text(i18n('local_interaction_settings'))),
       body: ListView(
         key: const ValueKey('local-interaction-settings-scroll'),
         physics: const LivePoolScrollPhysics(),

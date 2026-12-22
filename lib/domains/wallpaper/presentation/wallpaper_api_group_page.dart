@@ -20,14 +20,14 @@ class WallpaperApiGroupPage extends StatelessWidget {
     }
     if (group == null) {
       return Scaffold(
-        appBar: AppBar(title: Text(i18n('wallpaper_api_group'))),
+        appBar: LivePoolAppBar(title: Text(i18n('wallpaper_api_group'))),
         body: AppStatusView(type: AppStatusType.empty, title: i18n('background_no_category'), subtitle: ''),
       );
     }
 
     final WallpaperApiGroup resolved = group;
     return Scaffold(
-      appBar: AppBar(title: Text(i18n(resolved.nameKey))),
+      appBar: LivePoolAppBar(title: Text(i18n(resolved.nameKey))),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         physics: const LivePoolScrollPhysics(),

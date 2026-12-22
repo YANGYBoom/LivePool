@@ -41,4 +41,25 @@ void main() {
     controller.addRuntimeSites(<String>['angel_xiaoxinxin']);
     expect(controller.hotAreasList, contains('angel_xiaoxinxin'));
   });
+
+  test('关注列表只计入当前显示平台的主播，隐藏平台的关注数据仍保留', () async {
+    final List<LiveRoom> rooms = <LiveRoom>[
+      LiveRoom(roomId: 'shown', platform: 'bilibili', title: '显示平台主播'),
+      LiveRoom(roomId: 'hidden', platform: 'huya', title: '隐藏平台主播'),
+    ];
+
+    expect(
+      favoriteRoomsOnShownPlatforms(rooms, <String>['bilibili', 'douyu']).map((LiveRoom room) => room.roomId),
+      <String>['shown'],
+    );
+    expect(favoriteRoomsOnShownPlatforms(rooms, <String>['huya']).map((LiveRoom room) => room.roomId), <String>[
+      'hidden',
+    ]);
+    expect(favoriteRoomsOnShownPlatforms(rooms, const <String>[]), isEmpty);
+
+    final FavoriteRoomController controller = FavoriteRoomController();
+    Get.put<FavoriteRoomController>(controller);
+    controller.hotAreasList.assignAll(<String>['bilibili', 'huya']);
+    expect(controller.visibleFavoriteRooms, isEmpty, reason: '没有关注记录时列表为空');
+  });
 }

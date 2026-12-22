@@ -17,7 +17,7 @@ class MpvOptionPage extends StatelessWidget {
     final options = mpvOptionsForPlatform(kind, platform);
     final colorScheme = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(title: Text(title)),
+      appBar: LivePoolAppBar(title: Text(title)),
       body: ListView(
         physics: const LivePoolScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),

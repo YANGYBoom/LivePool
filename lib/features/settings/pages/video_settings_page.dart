@@ -75,7 +75,7 @@ class _VideoSettingsPageState extends State<VideoSettingsPage> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: Text(i18n("video_settings"))),
+      appBar: LivePoolAppBar(title: Text(i18n("video_settings"))),
       body: ListView(
         physics: const LivePoolScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),

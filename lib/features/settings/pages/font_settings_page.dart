@@ -15,7 +15,7 @@ class _FontSettingsPageState extends State<FontSettingsPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: LivePoolAppBar(
         title: Tooltip(
           message: i18n("font_settings_title"),
           child: Text(i18n("font_settings_title"), maxLines: 1, overflow: TextOverflow.ellipsis),

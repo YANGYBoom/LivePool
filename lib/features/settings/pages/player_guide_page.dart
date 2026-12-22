@@ -111,7 +111,7 @@ class _PlayerGuidePageState extends State<PlayerGuidePage> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: Text(i18n('player_guide_title'))),
+      appBar: LivePoolAppBar(title: Text(i18n('player_guide_title'))),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 16, 16, 28),
         physics: const LivePoolScrollPhysics(),

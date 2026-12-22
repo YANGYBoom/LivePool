@@ -46,7 +46,7 @@ class _AngelSourcePageState extends State<AngelSourcePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(i18n('angel_plugin_source'))),
+      appBar: LivePoolAppBar(title: Text(i18n('angel_plugin_source'))),
       body: ListView(
         physics: const LivePoolScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),

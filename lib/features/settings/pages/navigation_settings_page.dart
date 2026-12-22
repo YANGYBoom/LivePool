@@ -21,7 +21,7 @@ class NavigationSettingsPage extends StatelessWidget {
     ];
 
     return Scaffold(
-      appBar: AppBar(title: Text(i18n("navigation_display_settings"))),
+      appBar: LivePoolAppBar(title: Text(i18n("navigation_display_settings"))),
       body: ListView(
         physics: const LivePoolScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
@@ -140,8 +140,9 @@ class NavigationSettingsPage extends StatelessWidget {
                       ),
                       if (isVisible && savedOrder.length > 1) ...[
                         const SizedBox(width: 8),
-                        Tooltip(
-                          message: i18n('drag_menu_to_sort_tip'),
+                        // 提示语已常驻页面顶部说明条，避免列表重建时 Tooltip 反复弹出。
+                        Semantics(
+                          label: i18n('drag_menu_to_sort_tip'),
                           child: ReorderableDragStartListener(
                             key: ValueKey('navigation-menu-drag-${menu.id}'),
                             index: index,

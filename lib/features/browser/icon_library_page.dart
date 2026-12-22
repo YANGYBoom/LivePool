@@ -38,7 +38,7 @@ class _IconLibraryPageState extends State<IconLibraryPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(
+      appBar: LivePoolAppBar(
         title: Text(i18n(widget.selecting ? 'browser_select_icon' : 'browser_icon_library')),
         actions: [
           IconButton(

@@ -8,7 +8,7 @@ class RefreshSettingsPage extends GetView<RefreshConfigController> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(i18n("refresh_settings"))),
+      appBar: LivePoolAppBar(title: Text(i18n("refresh_settings"))),
       body: ListView(
         physics: const LivePoolScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),

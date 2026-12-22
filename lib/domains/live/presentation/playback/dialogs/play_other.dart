@@ -43,7 +43,8 @@ class _PlayOtherState extends State<PlayOther> with SingleTickerProviderStateMix
   }
 
   void _updateRooms() {
-    final allRooms = FavoriteRoomController.to.favoriteRooms.v;
+    // 已关显示的平台不计入播放页的「关注」列表，只保留当前显示平台的主播。
+    final allRooms = FavoriteRoomController.to.visibleFavoriteRooms;
 
     final liveList = allRooms.where((room) => room.isLiveNow && room.isRecord == false).toList()
       ..sort(_compareAudience);

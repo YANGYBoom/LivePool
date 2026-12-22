@@ -216,7 +216,7 @@ class _AngelPluginPageState extends State<AngelPluginPage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: LivePoolAppBar(
         title: Text(i18n('angel_plugin_settings')),
         actions: <Widget>[
           IconButton(

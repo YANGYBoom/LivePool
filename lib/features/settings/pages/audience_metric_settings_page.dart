@@ -30,7 +30,7 @@ class AudienceMetricSettingsPage extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = SettingsService.to.app;
     return Scaffold(
-      appBar: AppBar(title: Text(i18n('audience_metric_settings'))),
+      appBar: LivePoolAppBar(title: Text(i18n('audience_metric_settings'))),
       body: ListView(
         physics: const LivePoolScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),

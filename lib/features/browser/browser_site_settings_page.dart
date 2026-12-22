@@ -49,7 +49,7 @@ class BrowserSiteSettingsPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(i18n('browser_site_settings'))),
+      appBar: LivePoolAppBar(title: Text(i18n('browser_site_settings'))),
       body: Obx(() {
         final prefs = settings.prefs.v;
         return ListView(

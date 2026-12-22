@@ -32,7 +32,7 @@ class _AboutPageState extends State<AboutPage> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(),
+      appBar: const LivePoolAppBar(title: SizedBox.shrink()),
       body: ListView(
         physics: const LivePoolScrollPhysics(),
         // 悬浮底栏浮在画面之上，不预留这段内容会被胶囊压住（项目声明那一块）。
@@ -186,15 +186,22 @@ class _AboutPageState extends State<AboutPage> {
   }
 
   void openLicensePage() {
-    showLicensePage(
-      context: context,
-      applicationName: i18n("app_name"),
-      applicationLegalese: i18n("app_legalese"),
-      applicationVersion: VersionUtil.version,
-      useRootNavigator: true,
-      applicationIcon: Padding(
-        padding: const EdgeInsets.all(12),
-        child: SizedBox(width: 60, child: Center(child: Image.asset('assets/icons/icon.png'))),
+    // Flutter 自带的 LicensePage 内部使用默认 AppBar（56dp 返回键 + 16dp 标题间距）。
+    // 这里把页面包进 CompactAppBarSpacing 再推入根导航，让返回键与标题也按
+    // 播放详情页的紧凑间距显示。
+    Navigator.of(context, rootNavigator: true).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CompactAppBarSpacing(
+          child: LicensePage(
+            applicationName: i18n("app_name"),
+            applicationLegalese: i18n("app_legalese"),
+            applicationVersion: VersionUtil.version,
+            applicationIcon: Padding(
+              padding: const EdgeInsets.all(12),
+              child: SizedBox(width: 60, child: Center(child: Image.asset('assets/icons/icon.png'))),
+            ),
+          ),
+        ),
       ),
     );
   }

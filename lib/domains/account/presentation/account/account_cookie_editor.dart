@@ -153,7 +153,7 @@ class _AccountCookieEditorPageState extends State<AccountCookieEditorPage> {
         if (!didPop) unawaited(_confirmDiscard());
       },
       child: Scaffold(
-        appBar: AppBar(title: Text(i18n('set_cookie'))),
+        appBar: LivePoolAppBar(title: Text(i18n('set_cookie'))),
         body: SafeArea(
           top: false,
           child: LayoutBuilder(

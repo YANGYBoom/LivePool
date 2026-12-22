@@ -1,4 +1,3 @@
-import 'package:remixicon/remixicon.dart';
 import 'package:livepool/core/index.dart';
 import 'package:livepool/core/widgets/common_avatar.dart';
 import 'package:livepool/domains/live/data/platforms/sites.dart';
@@ -22,15 +21,9 @@ class LivePlayHeader extends StatelessWidget implements PreferredSizeWidget {
   /// 仍保留原标题栏身份与关注入口。
   final bool showRoomIdentity;
 
-  /// 返回键的触控区宽度。
-  ///
-  /// 原来交给 `AppBar` 自动生成的 leading：它的宽度是 `kToolbarHeight`=56dp，
-  /// 24dp 的图标居中后，图标右侧留了 16dp 空白，再加上 `titleSpacing` 与头像
-  /// 外圈的描边，返回箭头到头像实测有 **21dp** 的空档，看着像两块没关系的
-  /// 东西。这里把触控区收到 40dp（箭头在 40×56 里仍然好点，水波纹半径 22），
-  /// 并且 `titleSpacing` 归零，空档降到 **11dp 左右** —— 箭头和头像才像一组。
-  static const double _leadingWidth = 40;
-
+  /// 返回键的触控区宽度与标题间距统一走紧凑配置，见 [LivePoolBackButton]。
+  /// 原交给 `AppBar` 自动生成 leading 时，宽度是 `kToolbarHeight`=56dp，箭头到
+  /// 标题之间留白过宽；这里与全站子页面共用 40dp 触控区 + `titleSpacing: 0`。
   @override
   Size get preferredSize => const Size.fromHeight(kToolbarHeight);
 
@@ -41,8 +34,8 @@ class LivePlayHeader extends StatelessWidget implements PreferredSizeWidget {
       backgroundColor: colors.surface,
       scrolledUnderElevation: 0,
       surfaceTintColor: Colors.transparent,
-      leadingWidth: _leadingWidth,
-      leading: _buildBackButton(context),
+      leadingWidth: kCompactAppBarLeadingWidth,
+      leading: const LivePoolBackButton(),
       titleSpacing: 0,
       title: showRoomIdentity
           ? _buildTitle(context)
@@ -63,31 +56,6 @@ class LivePlayHeader extends StatelessWidget implements PreferredSizeWidget {
         LivePlayMenuButton(controller: controller),
         const SizedBox(width: 6),
       ],
-    );
-  }
-
-  /// 显式画返回键，不依赖平台默认图标 —— 鸿蒙 / 安卓 / 桌面三端要长得一样。
-  Widget _buildBackButton(BuildContext context) {
-    return SizedBox(
-      width: _leadingWidth,
-      height: kToolbarHeight,
-      child: Semantics(
-        button: true,
-        label: i18n('back'),
-        child: InkResponse(
-          onTap: () {
-            final navigator = Navigator.of(context);
-            if (navigator.canPop()) {
-              navigator.maybePop();
-            }
-          },
-          radius: 22,
-          containedInkWell: false,
-          child: Center(
-            child: Icon(Remix.arrow_left_line, size: 26, color: Theme.of(context).colorScheme.onSurface),
-          ),
-        ),
-      ),
     );
   }
 
@@ -154,9 +122,7 @@ class LivePlayHeader extends StatelessWidget implements PreferredSizeWidget {
       if (awaitingCanonicalIdentity) {
         return SizedBox(
           width: AppHeaderActionButton.hitDiameter,
-          child: Center(
-            child: SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)),
-          ),
+          child: Center(child: SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2))),
         );
       }
       return FavoriteFloatingButton(

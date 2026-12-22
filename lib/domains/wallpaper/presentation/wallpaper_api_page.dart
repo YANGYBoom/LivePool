@@ -14,7 +14,7 @@ class WallpaperApiPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(i18n('wallpaper_api_group'))),
+      appBar: LivePoolAppBar(title: Text(i18n('wallpaper_api_group'))),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
         physics: const LivePoolScrollPhysics(),

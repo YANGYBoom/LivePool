@@ -30,9 +30,9 @@ class _WebSearchPageState extends State<WebSearchPage> {
         if (!didPop) unawaited(_handleBack());
       },
       child: Scaffold(
-        appBar: AppBar(
+        appBar: LivePoolAppBar(
           title: Text(i18n('web_search')),
-          leading: BackButton(onPressed: () => unawaited(_handleBack())),
+          onBack: () => unawaited(_handleBack()),
           actions: [
             IconButton(
               icon: const Icon(Icons.close),

@@ -163,7 +163,7 @@ class FontFamilyManagerPage extends GetView<SettingsService> {
     SettingsService.to.font.refreshFontDiskSizes();
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: LivePoolAppBar(
         title: Tooltip(
           message: title,
           child: Text(

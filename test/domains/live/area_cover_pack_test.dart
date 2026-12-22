@@ -48,6 +48,8 @@ String _manifestJson({
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
+  final List<String> builtinIds = builtinAreaCoverPacks.map((AreaCoverPack p) => p.id).toList();
+
   setUpAll(() async {
     await Hive.openBox<dynamic>('app_settings', bytes: Uint8List(0));
     await HivePrefUtil.init();
@@ -72,6 +74,35 @@ void main() {
       expect(covers.every((cover) => builtinAreaArtworkOf(cover) != null), isTrue);
       expect(builtinAreaCoverPack.license, isNotEmpty);
       expect(builtinAreaCoverPack.author, isNotEmpty);
+    });
+
+    test('五套内置风格都覆盖 40 个语义且封面可解析', () {
+      expect(builtinAreaCoverPacks, hasLength(5));
+      for (final AreaCoverPack pack in builtinAreaCoverPacks) {
+        expect(pack.builtin, isTrue);
+        expect(pack.entries, hasLength(40));
+        final Set<String> covers = pack.entries.map((AreaCoverEntry e) => e.cover).toSet();
+        expect(covers, hasLength(40));
+        expect(covers.every((cover) => builtinAreaArtworkOf(cover) != null), isTrue);
+      }
+      expect(builtinAreaArtworkOf('builtin:music')?.style, BuiltinArtworkStyle.gradient);
+      expect(builtinAreaArtworkOf('builtin:dark:music')?.style, BuiltinArtworkStyle.dark);
+      expect(builtinAreaArtworkOf('builtin:pastel:music')?.style, BuiltinArtworkStyle.pastel);
+      expect(builtinAreaArtworkOf('builtin:flat:music')?.style, BuiltinArtworkStyle.flat);
+      expect(builtinAreaArtworkOf('builtin:illustrated:music')?.style, BuiltinArtworkStyle.asset);
+      expect(builtinAreaArtworkOf('builtin:illustrated:music')?.assetPath, 'assets/cover_packs/illustrated/music.jpg');
+    });
+
+    test('3D 插画风格的 40 张随包图片都存在', () {
+      final AreaCoverPack illustrated = builtinAreaCoverPacks.firstWhere(
+        (AreaCoverPack pack) => pack.id == 'builtin-illustrated',
+      );
+      for (final AreaCoverEntry entry in illustrated.entries) {
+        final BuiltinAreaArtwork? artwork = builtinAreaArtworkOf(entry.cover);
+        expect(artwork, isNotNull);
+        expect(artwork!.assetPath, isNotNull);
+        expect(File(artwork.assetPath!).existsSync(), isTrue, reason: 'missing ${artwork.assetPath}');
+      }
     });
 
     test('预览去重后保留 40 个不同标签与封面', () {
@@ -183,12 +214,12 @@ void main() {
         manifestUrl: 'https://example.com/manifest.json',
         fetcher: (String url) async => _manifestJson(),
       );
-      expect(store.packs.map((p) => p.id), <String>[builtinAreaCoverPackId]);
+      expect(store.packs.map((p) => p.id), builtinIds);
       expect(store.matchActive('音乐'), startsWith('builtin:'));
 
       final ok = await store.refreshOnline();
       expect(ok, isTrue);
-      expect(store.packs.map((p) => p.id), <String>[builtinAreaCoverPackId, 'demo']);
+      expect(store.packs.map((p) => p.id), <String>[...builtinIds, 'demo']);
       expect(store.packs.last.entries, hasLength(2));
 
       expect(await store.selectPack('demo'), isTrue);
@@ -212,12 +243,12 @@ void main() {
         },
       );
       expect(await store.refreshOnline(), isTrue);
-      expect(store.packs, hasLength(2));
+      expect(store.packs, hasLength(builtinIds.length + 1));
       await store.selectPack('demo');
 
       final ok = await store.refreshOnline();
       expect(ok, isFalse);
-      expect(store.packs, hasLength(2));
+      expect(store.packs, hasLength(builtinIds.length + 1));
       expect(store.activePackId, 'demo');
       expect(store.matchActive('音乐'), _musicUrl);
       expect(store.lastError, isNotEmpty);
@@ -229,7 +260,7 @@ void main() {
         fetcher: (String url) async => _manifestJson(includeLicense: false),
       );
       expect(await store.refreshOnline(), isFalse);
-      expect(store.packs.map((p) => p.id), <String>[builtinAreaCoverPackId]);
+      expect(store.packs.map((p) => p.id), builtinIds);
     });
 
     test('切换结果写入偏好，新实例启动即可恢复', () async {
@@ -245,7 +276,7 @@ void main() {
         manifestUrl: 'https://example.com/manifest.json',
         fetcher: (String url) async => throw const SocketException('offline'),
       );
-      expect(store.packs.map((p) => p.id), <String>[builtinAreaCoverPackId, 'demo']);
+      expect(store.packs.map((p) => p.id), <String>[...builtinIds, 'demo']);
       expect(store.activePackId, 'demo');
       expect(store.matchActive('唱歌'), _musicUrl);
     });
@@ -262,7 +293,7 @@ void main() {
         manifestUrl: 'https://example.com/manifest.json',
         fetcher: (String url) async => throw const SocketException('offline'),
       );
-      expect(store.packs.map((p) => p.id), <String>[builtinAreaCoverPackId]);
+      expect(store.packs.map((p) => p.id), builtinIds);
       expect(store.activePack.id, builtinAreaCoverPackId);
     });
   });
@@ -274,7 +305,7 @@ void main() {
           home: SizedBox(width: 92, height: 92, child: BuiltinAreaCoverTile(source: 'builtin:music')),
         ),
       );
-      expect(find.byIcon(Remix.music_2_line), findsOneWidget);
+      expect(find.byIcon(Remix.music_2_fill), findsOneWidget);
     });
 
     testWidgets('未知内置封面显示占位图标', (WidgetTester tester) async {

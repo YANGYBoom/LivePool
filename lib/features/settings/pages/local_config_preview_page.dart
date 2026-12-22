@@ -54,14 +54,14 @@ class _LocalConfigPreviewPageState extends State<LocalConfigPreviewPage> {
 
     if (_isLoading) {
       return Scaffold(
-        appBar: AppBar(),
+        appBar: const LivePoolAppBar(title: SizedBox.shrink()),
         body: Center(child: AppStatusView(type: AppStatusType.loading)),
       );
     }
 
     if (_errorMsg.isNotEmpty) {
       return Scaffold(
-        appBar: AppBar(),
+        appBar: const LivePoolAppBar(title: SizedBox.shrink()),
         body: Center(
           child: AppStatusView(type: AppStatusType.error, title: _errorMsg),
         ),
@@ -73,7 +73,7 @@ class _LocalConfigPreviewPageState extends State<LocalConfigPreviewPage> {
 
     return Scaffold(
       backgroundColor: theme.colorScheme.surfaceContainerLowest,
-      appBar: AppBar(
+      appBar: LivePoolAppBar(
         title: Text(
           i18n('local_config_preview'),
           maxLines: 1,
@@ -81,7 +81,6 @@ class _LocalConfigPreviewPageState extends State<LocalConfigPreviewPage> {
           style: const TextStyle(fontWeight: FontWeight.w600),
         ),
         elevation: 0,
-        scrolledUnderElevation: 1,
       ),
       body: LayoutBuilder(
         builder: (context, viewportConstraints) {

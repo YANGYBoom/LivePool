@@ -39,7 +39,10 @@ class RecorderPage extends GetView<RecorderController> {
           title: Text(i18n('recorder_title')),
           centerTitle: false,
           scrolledUnderElevation: 0,
-          leading: canGoBack ? const BackButton() : (showAction && MenuButton.hasItems ? const MenuButton() : null),
+          automaticallyImplyLeading: false,
+          leadingWidth: canGoBack ? kCompactAppBarLeadingWidth : null,
+          titleSpacing: canGoBack ? kCompactAppBarTitleSpacing : NavigationToolbar.kMiddleSpacing,
+          leading: canGoBack ? const LivePoolBackButton() : (showAction && MenuButton.hasItems ? const MenuButton() : null),
 
           actions: [
             IconButton(

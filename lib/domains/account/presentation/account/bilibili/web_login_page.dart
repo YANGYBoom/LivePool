@@ -12,7 +12,7 @@ class BiliBiliWebLoginPage extends GetView<BiliBiliWebLoginController> {
     final compactAction = MediaQuery.sizeOf(context).width < 520 || MediaQuery.textScalerOf(context).scale(14) > 20;
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: LivePoolAppBar(
         title: Text(i18n('bilibili_login')),
         actions: [
           Obx(() {

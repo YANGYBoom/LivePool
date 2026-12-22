@@ -223,7 +223,7 @@ class _IptvManagePageState extends State<IptvManagePage> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: LivePoolAppBar(
         title: Text(i18n("manage_page_title")),
         actions: [
           Obx(

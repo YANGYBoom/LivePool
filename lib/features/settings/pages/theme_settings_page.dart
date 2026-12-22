@@ -20,7 +20,7 @@ class ThemeSettingsPage extends GetView<SettingsService> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: Text(i18n("theme_customization"))),
+      appBar: LivePoolAppBar(title: Text(i18n("theme_customization"))),
       body: ListView(
         physics: const LivePoolScrollPhysics(),
         padding: EdgeInsets.fromLTRB(16, 12, 16, MediaQuery.paddingOf(context).bottom + 24),

@@ -140,7 +140,7 @@ class _ScanCodePageState extends State<ScanCodePage> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: LivePoolAppBar(
         title: Text(i18n('scan_qr_code')),
         actions: hasFound || _isRestarting ? null : _buildScannerActions(),
       ),

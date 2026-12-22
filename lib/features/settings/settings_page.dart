@@ -98,7 +98,7 @@ class _MyIdentityCard extends StatelessWidget {
           Row(
             children: [
               _MyStat(
-                value: _countOf<FavoriteRoomController>((FavoriteRoomController c) => c.favoriteRooms.v.length),
+                value: _countOf<FavoriteRoomController>((FavoriteRoomController c) => c.visibleFavoriteRooms.length),
                 label: i18n('favorites_title'),
                 onTap: () => Get.toNamed(RoutePath.kFavorite),
               ),
@@ -360,7 +360,7 @@ class MyPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(i18n('nav_my'))),
+      appBar: LivePoolAppBar(title: Text(i18n('nav_my'))),
       body: ListView(
         physics: const LivePoolScrollPhysics(),
         padding: EdgeInsets.fromLTRB(16, 8, 16, 16 + GlassNavBar.contentInset),
@@ -448,7 +448,7 @@ class SettingsPage extends GetView<SettingsService> {
     void openConfigPreview() => Get.to(() => LocalConfigPreviewPage());
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: LivePoolAppBar(
         scrolledUnderElevation: screenWidth > 640 ? 0 : null,
         title: Text(i18n('settings_title'), maxLines: 1, overflow: TextOverflow.ellipsis),
         actions: [

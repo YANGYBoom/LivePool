@@ -26,7 +26,7 @@ class _TagManagementPageState extends State<TagManagementPage> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: LivePoolAppBar(
         title: Text(i18n('tag_management')),
         actions: [
           Padding(

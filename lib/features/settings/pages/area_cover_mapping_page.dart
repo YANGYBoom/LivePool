@@ -56,7 +56,7 @@ class _AreaCoverMappingPageState extends State<AreaCoverMappingPage> {
   Widget build(BuildContext context) {
     final List<Site> sites = _enabledSites();
     return Scaffold(
-      appBar: AppBar(title: Text(i18n('area_cover_mapping_title')), centerTitle: true, elevation: 0),
+      appBar: LivePoolAppBar(title: Text(i18n('area_cover_mapping_title')), elevation: 0),
       body: Obx(() {
         final List<AreaCoverPack> packs = _store.packs;
         final AreaCoverPack active = _store.activePack;

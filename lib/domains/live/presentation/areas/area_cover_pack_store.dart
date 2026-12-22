@@ -20,7 +20,7 @@ class AreaCoverPackStore {
     this._autoRefresh = true,
   }) : _manifestUrlOverride = manifestUrl,
        _fetcher = fetcher ?? _fetchText {
-    _packs = <AreaCoverPack>[builtinAreaCoverPack].obs;
+    _packs = builtinAreaCoverPacks.toList().obs;
     _activePackId = builtinAreaCoverPackId.obs;
     _ensureLocalLoaded();
   }
@@ -185,13 +185,13 @@ class AreaCoverPackStore {
     if (raw.length > AreaCoverPack.maxManifestChars) {
       throw const FormatException('manifest too large');
     }
-    final List<AreaCoverPack> remote = AreaCoverPack.parseManifest(raw, reservedIds: <String>{builtinAreaCoverPackId});
+    final List<AreaCoverPack> remote = AreaCoverPack.parseManifest(raw, reservedIds: builtinAreaCoverPackReservedIds);
     if (remote.isEmpty) throw const FormatException('no valid packs');
     _applyRemotePacks(remote, raw: raw, persist: persist);
   }
 
   void _applyRemotePacks(List<AreaCoverPack> remote, {required String raw, required bool persist}) {
-    _packs.assignAll(<AreaCoverPack>[builtinAreaCoverPack, ...remote]);
+    _packs.assignAll(<AreaCoverPack>[...builtinAreaCoverPacks, ...remote]);
     final bool activeExists = _packs.any((AreaCoverPack pack) => pack.id == _activePackId.value);
     if (!activeExists) _activePackId.value = builtinAreaCoverPackId;
     _revision.value++;
@@ -228,12 +228,12 @@ class AreaCoverPackStore {
   void restoreFromBackup({required String activeId, required String manifest, required int updatedAt}) {
     _ensureLocalLoaded();
     if (manifest.trim().isEmpty) {
-      _packs.assignAll(<AreaCoverPack>[builtinAreaCoverPack]);
+      _packs.assignAll(builtinAreaCoverPacks);
     } else {
       try {
         _applyManifestRaw(manifest, persist: false);
       } on Object {
-        _packs.assignAll(<AreaCoverPack>[builtinAreaCoverPack]);
+        _packs.assignAll(builtinAreaCoverPacks);
       }
     }
     final String wanted = activeId.trim();

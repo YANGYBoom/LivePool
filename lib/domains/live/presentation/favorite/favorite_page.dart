@@ -66,9 +66,7 @@ class _FavoritePageState extends State<FavoritePage> {
           final siteKey = ValueKey(availableSitesList.map((e) => e.id).join('|'));
 
           return Scaffold(
-            appBar: AppBar(
-              centerTitle: false,
-              automaticallyImplyLeading: Navigator.of(context).canPop(),
+            appBar: LivePoolAppBar(
               actions: [
                 Obx(() {
                   final isList = SettingsService.to.app.favoriteRoomViewMode.v == 'list';

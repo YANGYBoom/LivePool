@@ -253,12 +253,17 @@ class _WebDavPageState extends State<WebDavPage> {
   }
 
   Widget _buildAppBar() {
+    final bool showBack = ModalRoute.of(context)?.impliesAppBarDismissal ?? true;
     return SliverAppBar(
       floating: true,
       pinned: false,
       snap: false,
       backgroundColor: Theme.of(context).colorScheme.surface,
       surfaceTintColor: Colors.transparent,
+      automaticallyImplyLeading: false,
+      leadingWidth: showBack ? kCompactAppBarLeadingWidth : null,
+      titleSpacing: showBack ? kCompactAppBarTitleSpacing : NavigationToolbar.kMiddleSpacing,
+      leading: showBack ? const LivePoolBackButton() : null,
       title: Text(i18n("webdav"), style: const TextStyle(fontWeight: FontWeight.w400)),
       actions: [
         PopupMenuButton<int>(

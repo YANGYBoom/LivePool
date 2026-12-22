@@ -132,7 +132,7 @@ class _NetworkProxySettingsPageState extends State<NetworkProxySettingsPage> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: Text(i18n("network_proxy_settings"))),
+      appBar: LivePoolAppBar(title: Text(i18n("network_proxy_settings"))),
       body: Obx(() {
         return ListView(
           physics: const LivePoolScrollPhysics(),

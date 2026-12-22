@@ -11,6 +11,89 @@ import 'package:livepool/domains/live/presentation/widgets/source_check_status.d
 import 'package:livepool/domains/live/presentation/favorite/favorite_room_list_row.dart';
 import 'package:livepool/domains/live/presentation/popular/favorite_room_rail.dart';
 
+/// 关注页分组标题：左侧状态点 + 标题 + 数量，右侧展开/收起箭头；整行可点击。
+@visibleForTesting
+class FavoriteSectionHeader extends StatelessWidget {
+  const FavoriteSectionHeader({
+    super.key,
+    required this.label,
+    required this.count,
+    required this.liveNow,
+    required this.expanded,
+    required this.onToggle,
+  });
+
+  final String label;
+  final int count;
+  final bool liveNow;
+  final bool expanded;
+  final VoidCallback onToggle;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final accent = liveNow ? colors.primary : colors.onSurfaceVariant;
+    return Padding(
+      // 分组之间只靠这条上边距分家，16 px 叠加网格自身留白后
+      // 一整屏几乎全是空白，压到 12 px 仍能分出层级。
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(10),
+          onTap: onToggle,
+          child: Semantics(
+            button: true,
+            expanded: expanded,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.t15.copyWith(fontWeight: FontWeight.w700, color: colors.onSurface),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    constraints: const BoxConstraints(minWidth: 28, minHeight: 24),
+                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: accent.withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      '$count',
+                      style: AppTextStyles.t11.copyWith(color: accent, fontWeight: FontWeight.w700),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  AnimatedRotation(
+                    turns: expanded ? 0.5 : 0,
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOutCubic,
+                    child: Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: colors.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 @visibleForTesting
 bool shouldWrapFavoritePullToRefresh({required double viewportWidth, required bool isMobilePlatform}) {
   // A wide Android/iOS tablet still uses the touch-first home shell and must
@@ -81,6 +164,8 @@ class _RoomGridViewState extends State<RoomGridView> {
           final mainAxisSpacing = SettingsService.to.theme.liveGridMainAxisSpacing;
           final roomCardAppearance = SettingsService.to.roomCard.resolve();
           final isVerifyingFavorites = controller.isVerifyingFavorites.value;
+          final liveSectionExpanded = controller.liveSectionExpanded.value;
+          final offlineSectionExpanded = controller.offlineSectionExpanded.value;
           // 手机上保持双列（与热门 / 分区一致）；旧实现在窄屏退化成单列，
           // 卡片被拉成一整屏，标题和主播名之间的留白显得特别空。
           var crossAxisCount = width > 1280 ? 4 : (width > 960 ? 3 : 2);
@@ -152,51 +237,6 @@ class _RoomGridViewState extends State<RoomGridView> {
               final live = statusGroups.playable;
               final offline = statusGroups.notPlayable;
 
-              /// 已开播 / 未开播分组标题：左侧状态点 + 标题，右侧数量。
-              Widget sectionHeader(String label, int count, {required bool liveNow}) {
-                final colors = Theme.of(context).colorScheme;
-                final accent = liveNow ? colors.primary : colors.onSurfaceVariant;
-                return SliverToBoxAdapter(
-                  child: Padding(
-                    // 分组之间只靠这条上边距分家，16 px 叠加网格自身留白后
-                    // 一整屏几乎全是空白，压到 12 px 仍能分出层级。
-                    padding: const EdgeInsets.fromLTRB(16, 12, 16, 6),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 7,
-                          height: 7,
-                          decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTextStyles.t15.copyWith(fontWeight: FontWeight.w700, color: colors.onSurface),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Container(
-                          constraints: const BoxConstraints(minWidth: 28, minHeight: 24),
-                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                          alignment: Alignment.center,
-                          decoration: BoxDecoration(
-                            color: accent.withValues(alpha: 0.10),
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                          child: Text(
-                            '$count',
-                            style: AppTextStyles.t11.copyWith(color: accent, fontWeight: FontWeight.w700),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                );
-              }
-
               Widget sectionGrid(List<LiveRoom> sectionRooms) {
                 return SliverPadding(
                   padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -244,10 +284,28 @@ class _RoomGridViewState extends State<RoomGridView> {
                       ),
                     );
                   }),
-                  if (live.isNotEmpty) sectionHeader(i18n('online_room_title'), live.length, liveNow: true),
-                  if (live.isNotEmpty) sectionFor(live),
-                  if (offline.isNotEmpty) sectionHeader(i18n('favorite_offline_hosts'), offline.length, liveNow: false),
-                  if (offline.isNotEmpty) sectionFor(offline),
+                  if (live.isNotEmpty)
+                    SliverToBoxAdapter(
+                      child: FavoriteSectionHeader(
+                        label: i18n('online_room_title'),
+                        count: live.length,
+                        liveNow: true,
+                        expanded: liveSectionExpanded,
+                        onToggle: controller.toggleLiveSectionExpanded,
+                      ),
+                    ),
+                  if (live.isNotEmpty && liveSectionExpanded) sectionFor(live),
+                  if (offline.isNotEmpty)
+                    SliverToBoxAdapter(
+                      child: FavoriteSectionHeader(
+                        label: i18n('favorite_offline_hosts'),
+                        count: offline.length,
+                        liveNow: false,
+                        expanded: offlineSectionExpanded,
+                        onToggle: controller.toggleOfflineSectionExpanded,
+                      ),
+                    ),
+                  if (offline.isNotEmpty && offlineSectionExpanded) sectionFor(offline),
                   SliverToBoxAdapter(child: SizedBox(height: 12 + GlassNavBar.contentInset)),
                 ],
               );

@@ -98,7 +98,7 @@ class _BrowserPasswordPageState extends State<BrowserPasswordPage> {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(
+      appBar: LivePoolAppBar(
         title: Text(i18n('browser_passwords')),
         actions: [
           IconButton(

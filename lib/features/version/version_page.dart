@@ -23,7 +23,7 @@ class VersionPage extends GetView<VersionController> {
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     final toolbarHeight = textScale <= 1.5 ? kToolbarHeight : math.min(152.0, 44 + 36 * textScale);
     return Scaffold(
-      appBar: AppBar(
+      appBar: LivePoolAppBar(
         toolbarHeight: toolbarHeight,
         title: Text(i18n('version_update'), maxLines: 2, overflow: TextOverflow.ellipsis),
       ),

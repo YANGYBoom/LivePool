@@ -9,6 +9,22 @@ import 'package:livepool/plugins/angel/site/xiaoxinxin_room_identity.dart';
 import 'package:synchronized/synchronized.dart';
 import 'package:livepool/domains/live/data/platforms/sites.dart';
 
+/// 只保留「平台显示」中打开的平台下的关注直播间。
+///
+/// 平台字段缺失的旧数据不隐藏，避免误伤；隐藏平台的关注记录本身仍保留。
+List<LiveRoom> favoriteRoomsOnShownPlatforms(Iterable<LiveRoom> rooms, Iterable<String> shownPlatformIds) {
+  final Set<String> shown = shownPlatformIds
+      .map((String id) => id.trim().toLowerCase())
+      .where((String id) => id.isNotEmpty)
+      .toSet();
+  return rooms
+      .where((LiveRoom room) {
+        final String platformId = room.normalizedPlatformId;
+        return platformId.isEmpty || shown.contains(platformId);
+      })
+      .toList(growable: false);
+}
+
 class FavoriteRoomController extends GetxController {
   static FavoriteRoomController get to => Get.find();
   static const int maxShieldKeywordLength = 40;
@@ -83,6 +99,12 @@ class FavoriteRoomController extends GetxController {
     if (isAngelPluginOptionVisible()) return raw;
     return raw.where((String id) => !isAngelPluginPlatformId(id)).toList(growable: false);
   }
+
+  /// 当前「平台显示」里打开的平台下的关注直播间。
+  ///
+  /// 关掉显示的平台，其关注记录仍保留在 [favoriteRooms] 里（重新打开平台会
+  /// 恢复展示），但在关注列表、关注数量、其他直播间与多窗口选择器里都不算数。
+  List<LiveRoom> get visibleFavoriteRooms => favoriteRoomsOnShownPlatforms(favoriteRooms.v, visibleHotAreasList);
 
   @override
   void onInit() {
@@ -450,7 +472,7 @@ class FavoriteRoomController extends GetxController {
   /// rather than resurrected from a stale snapshot.
   List<LiveRoom> get importantRooms {
     if (importantRoomKeys.isEmpty) return const [];
-    final byKey = <String, LiveRoom>{for (final room in favoriteRooms.v) room.identityKey: room};
+    final byKey = <String, LiveRoom>{for (final room in visibleFavoriteRooms) room.identityKey: room};
     return [for (final key in importantRoomKeys) ?byKey[key]];
   }
 

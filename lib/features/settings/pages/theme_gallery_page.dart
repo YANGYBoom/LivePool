@@ -19,7 +19,7 @@ class ThemeGalleryPage extends GetView<SettingsService> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(i18n('theme_gallery_title'))),
+      appBar: LivePoolAppBar(title: Text(i18n('theme_gallery_title'))),
       body: Obx(() {
         final ThemeSettingsController theme = SettingsService.to.theme;
         final String activeId = theme.resolvedThemePresetName;

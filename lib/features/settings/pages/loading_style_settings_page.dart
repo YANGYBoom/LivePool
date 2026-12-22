@@ -416,7 +416,7 @@ class _LoadingStyleSettingsPageState extends State<LoadingStyleSettingsPage> wit
     }
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: LivePoolAppBar(
         title: Text(i18n("change_loading_style")),
         actions: [
           Padding(

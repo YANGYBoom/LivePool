@@ -14,7 +14,7 @@ class SourceCheckPage extends GetView<SourceCheckController> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(i18n('source_check_title')), centerTitle: true, elevation: 0),
+      appBar: LivePoolAppBar(title: Text(i18n('source_check_title')), elevation: 0),
       body: ListView(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         physics: const LivePoolScrollPhysics(),

@@ -38,7 +38,7 @@ class _BackupSectionPickerPageState extends State<BackupSectionPickerPage> {
     final theme = Theme.of(context);
     final allSelected = _selected.length == widget.available.length;
     return Scaffold(
-      appBar: AppBar(
+      appBar: LivePoolAppBar(
         title: Text(i18n(_isExport ? 'backup_section_pick_export' : 'backup_section_pick_import')),
         actions: [
           TextButton(

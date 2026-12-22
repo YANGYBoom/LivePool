@@ -49,7 +49,7 @@ class _AreasRoomPageState extends State<AreasRoomPage> {
     final areaName = rawAreaName.isEmpty ? i18n('unnamed_area') : rawAreaName;
     return KeepAliveWrapper(
       child: Scaffold(
-        appBar: AppBar(title: Text(areaName)),
+        appBar: LivePoolAppBar(title: Text(areaName)),
         body: BasePageView<BasePageScrollAndStateBone<LiveRoom>, LiveRoom>(
           controller: controller,
           enableRefresh: true,

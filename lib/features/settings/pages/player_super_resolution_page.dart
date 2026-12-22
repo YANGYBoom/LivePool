@@ -15,7 +15,7 @@ class PlayerSuperResolutionPage extends GetView<SettingsService> {
     final theme = Theme.of(context);
 
     return Scaffold(
-      appBar: AppBar(title: Text(i18n('super_resolution_section'))),
+      appBar: LivePoolAppBar(title: Text(i18n('super_resolution_section'))),
       body: ListView(
         physics: const LivePoolScrollPhysics(),
         padding: const EdgeInsets.all(12),

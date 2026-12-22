@@ -15,7 +15,7 @@ class PortraitLiveSettingsPage extends StatelessWidget {
     final settings = SettingsService.to.player;
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: Text(i18n('portrait_live_settings'))),
+      appBar: LivePoolAppBar(title: Text(i18n('portrait_live_settings'))),
       body: ListView(
         physics: const LivePoolScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),

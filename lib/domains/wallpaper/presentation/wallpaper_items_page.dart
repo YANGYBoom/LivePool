@@ -83,7 +83,7 @@ class _WallpaperItemsPageState extends State<WallpaperItemsPage> {
     return Scaffold(
       // The wallpaper painted by AppBackgroundLayer stays visible behind the
       // grid; only the tiles themselves are opaque.
-      appBar: AppBar(title: Text(title)),
+      appBar: LivePoolAppBar(title: Text(title)),
       body: source == null || group == null || controller == null
           ? AppStatusView(type: AppStatusType.empty, title: i18n('background_no_category'), subtitle: '')
           : BasePageView<BasePageScrollAndStateBone<WallpaperItem>, WallpaperItem>(
