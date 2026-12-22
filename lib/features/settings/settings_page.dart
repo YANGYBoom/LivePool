@@ -3,6 +3,7 @@ import 'package:livepool/core/index.dart';
 import 'package:livepool/core/platform/glass_nav_bar.dart';
 import 'package:livepool/core/source_check/source_check_feature.dart';
 import 'package:livepool/domains/iptv/presentation/iptv_page.dart';
+import 'package:livepool/domains/live/data/platforms/sites.dart';
 import 'package:livepool/domains/live/presentation/history/history_page.dart';
 import 'package:livepool/domains/live/data/favorite_room_controller.dart';
 import 'package:livepool/domains/live/data/history_controller.dart';
@@ -536,12 +537,13 @@ class SettingsPage extends GetView<SettingsService> {
           const SizedBox(height: 20),
           context.buildGroupTitle(i18n('settings_platform_and_network')),
           context.buildModernCard([
-            context.buildTile(
-              icon: Remix.tv_line,
-              title: i18n("iptv_settings"),
-              subtitle: i18n("manage_iptv_sources"),
-              onTap: () => Get.to(() => const IptvPage()),
-            ),
+            if (Sites.supportsIptv)
+              context.buildTile(
+                icon: Remix.tv_line,
+                title: i18n("iptv_settings"),
+                subtitle: i18n("manage_iptv_sources"),
+                onTap: () => Get.to(() => const IptvPage()),
+              ),
             context.buildTile(
               icon: Remix.global_line,
               title: i18n("custom_network_proxy"),

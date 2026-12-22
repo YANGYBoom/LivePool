@@ -48,6 +48,7 @@ import 'package:livepool/shared/platforms/kuaishou/kuaishou_site.dart';
 import 'package:livepool/shared/platforms/bilibili/bilibili_site.dart';
 import 'package:livepool/domains/live/data/favorite_room_controller.dart';
 import 'package:livepool/core/consts/platform_ids.dart';
+import 'package:livepool/core/platform/platform_utils.dart';
 import 'package:livepool/shared/platforms/empty_danmaku.dart';
 import 'package:livepool/shared/platforms/live_danmaku_capability.dart';
 
@@ -202,9 +203,24 @@ class Sites {
     tiktokSite: '$_assetRoot/tiktok.png',
   };
 
+  /// 某平台在当前系统形态下是否可用。
+  ///
+  /// 鸿蒙端启动时不初始化 Drift/SQLite（`DbService` 未注册），IPTV 的分区、
+  /// 取流与 EPG 都依赖它，因此 IPTV 不进入可选平台、默认关注列表与设置入口。
+  static bool isSiteAvailableOnPlatform(String siteId, {required bool isOhos}) {
+    if (siteId.trim().toLowerCase() == iptvSite) return !isOhos;
+    return true;
+  }
+
+  /// 当前运行环境是否提供 IPTV 平台。
+  static bool get supportsIptv => isSiteAvailableOnPlatform(iptvSite, isOhos: PlatformUtils.isOhos);
+
   /// 内置站点，或已安装的 Angel Live 插件站点。
-  static bool isSupported(String id) =>
-      supportedSiteIds.contains(id.trim().toLowerCase()) || AngelPluginCatalog.instance.contains(id);
+  static bool isSupported(String id) {
+    final String normalized = id.trim().toLowerCase();
+    if (normalized == iptvSite && !supportsIptv) return false;
+    return supportedSiteIds.contains(normalized) || AngelPluginCatalog.instance.contains(id);
+  }
 
   /// Platforms removed in 3.2.8 (hard to maintain, niche or no longer usable)
   /// and 3.2.11 (Kick: Cloudflare blocks it outside Android/Windows TLS).
@@ -472,7 +488,7 @@ class Sites {
       seventeenLiveSite,
       iptvSite,
     ])
-      _createSite(id),
+      if (isSiteAvailableOnPlatform(id, isOhos: PlatformUtils.isOhos)) _createSite(id),
   ]);
 
   /// Built-in sites plus enabled plugin sites. Plugin registrations are dynamic,
