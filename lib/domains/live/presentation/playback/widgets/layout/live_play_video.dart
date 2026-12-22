@@ -4,6 +4,7 @@ import 'package:livepool/core/index.dart';
 import 'package:livepool/domains/live/presentation/playback/states/room_state.dart';
 import 'package:livepool/domains/live/presentation/playback/controllers/live_play_controller.dart';
 import 'package:livepool/domains/live/presentation/playback/widgets/video_player/video_player.dart';
+import 'package:livepool/domains/live/presentation/playback/widgets/video_player/route_settled_builder.dart';
 import 'package:livepool/domains/live/presentation/playback/widgets/video_player/web_playback_view.dart';
 import 'package:livepool/domains/live/presentation/playback/widgets/video_player/video_loading.dart';
 import 'package:livepool/domains/live/presentation/playback/widgets/placeholder/not_living_video_widget.dart';
@@ -38,11 +39,15 @@ class LivePlayVideo extends StatelessWidget {
           // 只有网页播放器能播的房间：视频区域直接内嵌网页，不跳站点、不弹框。
           if (state.room.webPlaybackUrl.isNotEmpty) {
             // 分屏状态挂在播放页上，控制行（播放器控制条）读同一份源，用户才能
-            // 在 PK 房里找到切换入口。
-            return WebPlaybackView(
-              url: state.room.webPlaybackUrl,
-              split: controller.webSplit,
-              webFullscreen: webFullscreen,
+            // 在 PK 房里找到切换入口。ArkWeb 平台视图在推入转场期间创建会把
+            // 整段转场冻住，等路由动画结束再挂。
+            return RouteSettledBuilder(
+              placeholder: const VideoLoading(),
+              builder: (BuildContext context) => WebPlaybackView(
+                url: state.room.webPlaybackUrl,
+                split: controller.webSplit,
+                webFullscreen: webFullscreen,
+              ),
             );
           }
           final videoController = state.player.videoController;
