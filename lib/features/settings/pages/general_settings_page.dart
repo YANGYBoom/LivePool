@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/services.dart';
 import 'package:remixicon/remixicon.dart';
 import 'package:livepool/core/index.dart';
+import 'package:livepool/core/platform/platform_utils.dart';
 import 'package:livepool/core/config/exit_settings_controller.dart';
 import 'package:livepool/core/config/window_size_controller.dart';
 import 'package:stop_watch_timer/stop_watch_timer.dart';
@@ -21,7 +22,7 @@ class GeneralSettingsPage extends GetView<SettingsService> {
         children: [
           context.buildGroupTitle(i18n("general")),
           context.buildModernCard([
-            if (Platform.isAndroid || Platform.isWindows)
+            if (Platform.isAndroid || Platform.isWindows || PlatformUtils.isOhos)
               Obx(() {
                 final info = DisplayModeService.info.value;
                 final mode = SettingsService.to.app.refreshRateMode;

@@ -9,6 +9,7 @@ import { SystemBackBridge } from '../common/SystemBackBridge';
 import { VideoFilePickerBridge } from '../common/VideoFilePickerBridge';
 import { FileImportBridge } from '../common/FileImportBridge';
 import { FileSystemBridge } from '../common/FileSystemBridge';
+import { DisplayModeBridge } from '../common/DisplayModeBridge';
 
 export default class EntryAbility extends FlutterAbility {
   configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -30,5 +31,7 @@ export default class EntryAbility extends FlutterAbility {
     FileImportBridge.getInstance().attach(flutterEngine, this.context)
     // 目录选择、备份写入与打开日志目录：file_picker/open_filex 没有鸿蒙实现。
     FileSystemBridge.getInstance().attach(flutterEngine, this.context)
+    // 刷新率/省电策略：读取屏幕信息并向系统提交期望帧率范围。
+    DisplayModeBridge.getInstance().attach(flutterEngine)
   }
 }

@@ -297,7 +297,7 @@ class _MyAppState extends State<MyApp> with DesktopWindowMixin {
             builder: FlutterSmartDialog.init(
               builder: (context, child) {
                 Widget resultWidget = child ?? const SizedBox.shrink();
-                if (Platform.isAndroid) {
+                if (Platform.isAndroid || PlatformUtils.isOhos) {
                   resultWidget = AdaptiveRefreshRateScope(
                     mode: SettingsService.to.app.refreshRateMode,
                     child: resultWidget,

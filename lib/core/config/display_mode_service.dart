@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:livepool/get/get.dart';
@@ -81,6 +83,21 @@ class DisplayModeService {
   DisplayModeService._();
 
   static const MethodChannel _channel = MethodChannel('livepool/display_mode');
+
+  /// Android returns a plain Map; HarmonyOS returns a JSON string because
+  /// flutter_ohos's StandardMessageCodec round-trips Maps awkwardly through
+  /// ArkTS. Accept both forms so the channel contract stays platform-neutral.
+  static DisplayModeInfo? _decode(dynamic raw) {
+    if (raw is Map) {
+      return DisplayModeInfo.fromMap(Map<dynamic, dynamic>.from(raw));
+    }
+    if (raw is String && raw.isNotEmpty) {
+      final decoded = jsonDecode(raw);
+      if (decoded is Map) return DisplayModeInfo.fromMap(Map<dynamic, dynamic>.from(decoded));
+    }
+    return null;
+  }
+
   static final Rx<DisplayModeInfo?> info = Rx<DisplayModeInfo?>(null);
   static bool _handlerInstalled = false;
 
@@ -88,8 +105,9 @@ class DisplayModeService {
     if (_handlerInstalled) return;
     _handlerInstalled = true;
     _channel.setMethodCallHandler((call) async {
-      if (call.method != 'displayModeChanged' || call.arguments is! Map) return;
-      _publish(DisplayModeInfo.fromMap(Map<dynamic, dynamic>.from(call.arguments as Map)));
+      if (call.method != 'displayModeChanged') return;
+      final parsed = _decode(call.arguments);
+      if (parsed != null) _publish(parsed);
     });
   }
 
@@ -101,9 +119,9 @@ class DisplayModeService {
   static Future<DisplayModeInfo?> setHighRefreshRate(bool enabled) async {
     _ensureHandler();
     try {
-      final result = await _channel.invokeMapMethod<dynamic, dynamic>('setHighRefreshRate', {'enabled': enabled});
-      if (result == null) return null;
-      final parsed = DisplayModeInfo.fromMap(result);
+      final result = await _channel.invokeMethod<dynamic>('setHighRefreshRate', {'enabled': enabled});
+      final parsed = _decode(result);
+      if (parsed == null) return null;
       _publish(parsed);
       return parsed;
     } on MissingPluginException {
@@ -116,9 +134,9 @@ class DisplayModeService {
   static Future<DisplayModeInfo?> refreshInfo() async {
     _ensureHandler();
     try {
-      final result = await _channel.invokeMapMethod<dynamic, dynamic>('getDisplayModeInfo');
-      if (result == null) return null;
-      final parsed = DisplayModeInfo.fromMap(result);
+      final result = await _channel.invokeMethod<dynamic>('getDisplayModeInfo');
+      final parsed = _decode(result);
+      if (parsed == null) return null;
       _publish(parsed);
       return parsed;
     } on MissingPluginException {

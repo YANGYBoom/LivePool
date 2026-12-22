@@ -3,6 +3,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:livepool/core/index.dart';
+import 'package:livepool/core/platform/platform_utils.dart';
 import 'package:livepool/core/consts/app_consts.dart';
 import 'package:livepool/core/storage/hive_pref_util.dart';
 import 'package:livepool/core/consts/platform_ids.dart';
@@ -158,12 +159,17 @@ class AppSettingsController extends GetxController {
         unawaited(HivePrefUtil.setString('refreshRateMode', refreshRateMode.storageValue));
       }
     }
-    if (Platform.isAndroid) {
+    if (Platform.isAndroid || PlatformUtils.isOhos) {
       AdaptiveRefreshRateController.setMode(refreshRateMode);
       _refreshRateModeWorker = ever<String>(
         refreshRateModeName,
         (value) => AdaptiveRefreshRateController.setMode(AppRefreshRateMode.parse(value)),
       );
+      if (PlatformUtils.isOhos) {
+        // 鸿蒙桥接负责读取屏幕信息并应用帧率请求；启动时先拿一次，
+        // 设置页进入时即可展示当前/最高 Hz，不必等首次切换。
+        unawaited(DisplayModeService.refreshInfo());
+      }
     } else if (Platform.isWindows) {
       // Flutter follows the active Windows monitor's vsync. The native runner
       // reports that monitor's current/supported modes and pushes updates when
