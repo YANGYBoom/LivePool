@@ -3,6 +3,7 @@ import 'package:livepool/domains/live/domain/global_player_service.dart';
 import 'package:livepool/core/player/presentation/player_back_scope.dart';
 import 'package:livepool/domains/live/presentation/playback/states/ui_state.dart';
 import 'package:livepool/domains/live/presentation/playback/widgets/keyboard/video_keyboard.dart';
+import 'package:livepool/domains/live/presentation/playback/widgets/video_player/route_settled_builder.dart';
 import 'package:livepool/domains/live/presentation/playback/widgets/layout/live_play_content.dart';
 import 'package:livepool/domains/live/presentation/playback/controllers/live_play_controller.dart';
 
@@ -49,10 +50,13 @@ class LivePlayPage extends GetView<LivePlayController> {
         child: Container(color: canvasColor, width: double.infinity, height: double.infinity, child: content),
       );
 
-      return PlayerBackScope(
-        presentationActive: presentationActive,
-        onExitPresentation: controller.exitPresentationForSystemBack,
-        child: page,
+      return RouteSettledCallback(
+        onSettled: controller.startInitialLoad,
+        child: PlayerBackScope(
+          presentationActive: presentationActive,
+          onExitPresentation: controller.exitPresentationForSystemBack,
+          child: page,
+        ),
       );
     });
   }

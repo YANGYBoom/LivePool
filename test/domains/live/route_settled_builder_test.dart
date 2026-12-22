@@ -63,6 +63,50 @@ void main() {
     expect(find.text('loading'), findsNothing);
     expect(find.text('web'), findsOneWidget);
   });
+
+  testWidgets('RouteSettledCallback 在转场结束后只回调一次', (WidgetTester tester) async {
+    int calls = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Builder(
+          builder: (BuildContext context) {
+            return Scaffold(
+              body: Center(
+                child: TextButton(
+                  onPressed: () {
+                    Navigator.of(context).push(
+                      PageRouteBuilder<void>(
+                        transitionDuration: const Duration(milliseconds: 400),
+                        pageBuilder: (BuildContext context, _, _) {
+                          return RouteSettledCallback(onSettled: () => calls++, child: const Text('page'));
+                        },
+                      ),
+                    );
+                  },
+                  child: const Text('open'),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('open'));
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('page'), findsOneWidget);
+    expect(calls, 0, reason: '转场尚未结束时不能启动房间初始化');
+
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(calls, 0);
+
+    await tester.pumpAndSettle();
+    expect(calls, 1);
+
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(calls, 1, reason: '回调只能触发一次');
+  });
 }
 
 Widget _buildWeb(BuildContext context) => const Text('web');

@@ -213,7 +213,6 @@ class LivePlayController extends GetxController
       if (returnedFromPip) _restoreDanmakuPresentation();
     });
     _initTab();
-    Future.microtask(_initCore);
 
     // This observable is owned by the application-wide SettingsService. Keep
     // and dispose its Worker explicitly; otherwise every closed room remains
@@ -276,6 +275,18 @@ class LivePlayController extends GetxController
 
   void _initTab() {
     tabController = TabController(length: tabs.length, vsync: this, animationDuration: livePoolTabTransitionDuration);
+  }
+
+  bool _initialLoadStarted = false;
+
+  /// 页面推入转场结束后再开始取房间数据和取流。
+  ///
+  /// 房间初始化会触发插件调用、状态写入和整页布局切换；这些和转场动画抢
+  /// UI 线程时页面切进来会掉帧。由 [LivePlayPage] 在转场结束后调用一次。
+  void startInitialLoad() {
+    if (_initialLoadStarted || isClosed || _ownerClosed) return;
+    _initialLoadStarted = true;
+    Future.microtask(_initCore);
   }
 
   Future<void> _initCore() async {
