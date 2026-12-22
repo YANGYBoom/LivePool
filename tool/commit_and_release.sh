@@ -7,7 +7,7 @@
 #
 # 说明：
 #   - 只提交暂存区（git add 过）的改动，不会自动 add 未暂存文件。
-#   - 版本号会同步更新 pubspec.yaml 与 ohos/AppScope/app.json5。
+#   - 版本号会同步更新 pubspec.yaml、ohos/AppScope/app.json5 与关于页兜底版本常量。
 #   - Release 包统一使用 `BUILD_MODE=release` 构建，上传未签名 HAP 资产。
 #   - 依赖：git、gh（已登录且有 repo 权限）、Flutter-OH SDK（见 tool/env.sh）。
 set -euo pipefail
@@ -135,9 +135,12 @@ if confirm "当前版本为 ${cur_name}（versionCode ${cur_build}），是否�
     sed -i.bak -E "s/(\"versionCode\"[[:space:]]*:[[:space:]]*)[0-9]+/\1${new_build}/" ohos/AppScope/app.json5
     sed -i.bak -E "s/(\"versionName\"[[:space:]]*:[[:space:]]*\")[^\"]*\"/\1${new_name}\"/" ohos/AppScope/app.json5
     rm -f ohos/AppScope/app.json5.bak
+    sed -i.bak -E "s/(static const String harmonyVersion = ')[^']*'/\1${new_name}'/" lib/core/release/version_util.dart
+    sed -i.bak -E "s/(static const int harmonyBuildNumber = )[0-9]+/\1${new_build}/" lib/core/release/version_util.dart
+    rm -f lib/core/release/version_util.dart.bak
 
     say "版本已更新为 ${new_name}（versionCode ${new_build}）。"
-    git add pubspec.yaml ohos/AppScope/app.json5
+    git add pubspec.yaml ohos/AppScope/app.json5 lib/core/release/version_util.dart
     git commit -m "chore: 发布 v${new_name}"
     version_changed=1
     push_current
