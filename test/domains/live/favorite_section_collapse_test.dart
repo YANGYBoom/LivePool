@@ -1,6 +1,3 @@
-import 'dart:typed_data';
-
-import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
@@ -37,7 +34,7 @@ void main() {
     var toggles = 0;
 
     await tester.pumpWidget(
-      MaterialApp(
+      GetMaterialApp(
         home: Scaffold(
           body: StatefulBuilder(
             builder: (context, setState) {
