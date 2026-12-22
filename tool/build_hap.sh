@@ -40,4 +40,14 @@ case " $* " in
 esac
 
 echo "mode:    $build_mode"
+
+# Keep Dart AOT symbol tables out of the shipped libapp.so. The generated
+# symbol files stay under the ignored build/ directory for symbolication.
+split_debug_info="$repo_root/build/debug-info"
+case " $* " in
+  *" --split-debug-info"*) ;;
+  *) set -- "$@" "--split-debug-info=$split_debug_info" ;;
+esac
+echo "symbols: $split_debug_info"
+
 flutter build hap "--$build_mode" "$@"

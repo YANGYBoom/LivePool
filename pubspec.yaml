@@ -341,7 +341,10 @@ flutter:
     - assets/emo/images/douyu/
     - assets/emo/images/douyin/
     - assets/emo/images/bilibili/
-    - assets/emo/json/
+    - assets/emo/json/huya.json
+    - assets/emo/json/douyu.json
+    - assets/emo/json/douyin.json
+    - assets/emo/json/bilibili.json
     - assets/translations/
     - assets/fonts/fonts-manifest.json
     - assets/certificates/
