@@ -328,6 +328,7 @@ flutter:
     - assets/shaders/
     - assets/images/
     - assets/images/video/
+    - assets/cover_packs/
     - assets/icons/
     - assets/webdav/
     - assets/version.json

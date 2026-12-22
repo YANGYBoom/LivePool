@@ -1,5 +1,6 @@
 import 'package:livepool/core/index.dart';
 import 'package:livepool/core/source_check/source_check_result_store.dart';
+import 'package:livepool/domains/live/presentation/areas/area_cover_artwork_view.dart';
 import 'package:livepool/domains/live/presentation/areas/category_artwork.dart';
 import 'package:livepool/domains/live/presentation/areas/area_pic_mapper.dart';
 import 'package:livepool/domains/live/presentation/area_rooms/area_rooms_controller.dart';
@@ -201,9 +202,13 @@ class _FavoriteAreaFloatingButtonState extends State<FavoriteAreaFloatingButton>
     final rawAreaName = area.areaName?.trim() ?? '';
     final displayName = rawAreaName.isEmpty ? i18n('unnamed_area') : rawAreaName;
     final firstChar = String.fromCharCode(displayName.runes.first);
-    final pictureUrl = normalizeNetworkImageUrl(
-      AreaPicMapper.resolveCover(platform: area.platform, areaName: area.areaName, areaPic: area.areaPic),
+    final String rawPicture = AreaPicMapper.resolveCover(
+      platform: area.platform,
+      areaName: area.areaName,
+      areaPic: area.areaPic,
     );
+    final bool builtinPicture = isBuiltinAreaCover(rawPicture);
+    final pictureUrl = builtinPicture ? rawPicture : normalizeNetworkImageUrl(rawPicture);
     final bool hasPic = pictureUrl.isNotEmpty;
 
     return Container(
@@ -212,28 +217,30 @@ class _FavoriteAreaFloatingButtonState extends State<FavoriteAreaFloatingButton>
       decoration: BoxDecoration(shape: BoxShape.circle, color: theme.colorScheme.primaryContainer),
       child: ClipOval(
         child: hasPic
-            ? CachedNetworkImage(
-                imageUrl: pictureUrl,
-                cacheKey: pictureUrl,
-                cacheManager: AppImageCacheManager.instance,
-                httpHeaders: networkImageHeaders(pictureUrl),
-                width: 32,
-                height: 32,
-                fit: BoxFit.cover,
-                alignment: categoryArtworkAlignment(pictureUrl),
-                memCacheWidth: 64,
-                // maxWidthDiskCache: 128,
-                fadeInDuration: Duration.zero,
-                fadeOutDuration: Duration.zero,
-                errorWidget: (context, _, _) {
-                  return Center(
-                    child: Text(
-                      firstChar,
-                      style: AppTextStyles.t12Bold.copyWith(color: theme.colorScheme.onPrimaryContainer),
-                    ),
-                  );
-                },
-              )
+            ? (builtinPicture
+                  ? BuiltinAreaCoverTile(source: pictureUrl)
+                  : CachedNetworkImage(
+                      imageUrl: pictureUrl,
+                      cacheKey: pictureUrl,
+                      cacheManager: AppImageCacheManager.instance,
+                      httpHeaders: networkImageHeaders(pictureUrl),
+                      width: 32,
+                      height: 32,
+                      fit: BoxFit.cover,
+                      alignment: categoryArtworkAlignment(pictureUrl),
+                      memCacheWidth: 64,
+                      // maxWidthDiskCache: 128,
+                      fadeInDuration: Duration.zero,
+                      fadeOutDuration: Duration.zero,
+                      errorWidget: (context, _, _) {
+                        return Center(
+                          child: Text(
+                            firstChar,
+                            style: AppTextStyles.t12Bold.copyWith(color: theme.colorScheme.onPrimaryContainer),
+                          ),
+                        );
+                      },
+                    ))
             : Center(
                 child: Text(
                   firstChar,

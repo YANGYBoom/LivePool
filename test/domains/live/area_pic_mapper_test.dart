@@ -53,9 +53,18 @@ void main() {
 
     test('精选合集清单去重且可用', () {
       final list = AreaPicMapper.curatedCollections;
-      expect(list.length, greaterThan(10));
+      expect(list.length, greaterThan(30));
       expect(list.map((e) => e.label).toSet(), hasLength(list.length));
-      expect(list.every((e) => e.url.startsWith('http')), isTrue);
+      expect(list.map((e) => e.cover).toSet(), hasLength(list.length));
+      expect(list.every((e) => e.cover.startsWith('builtin:') || e.cover.startsWith('http')), isTrue);
+    });
+
+    test('补齐的常见游戏与生活板块也有封面', () {
+      for (final name in ['王者荣耀', '英雄联盟', '和平精英', '原神', '我的世界', '炉石传说', '赛车', '健身', '绘画', '摄影', '军事', '财经']) {
+        expect(AreaPicMapper.matchCurated(name), isNotEmpty, reason: '缺少 $name 的精选封面');
+      }
+      expect(AreaPicMapper.matchCurated('王者荣耀'), isNot(AreaPicMapper.matchCurated('英雄联盟')));
+      expect(AreaPicMapper.matchCurated('交友'), isNot(AreaPicMapper.matchCurated('交友互动')));
     });
 
     test('开启一键替换的平台优先使用精选合集封面', () {

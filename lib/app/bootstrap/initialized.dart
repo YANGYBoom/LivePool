@@ -11,6 +11,7 @@ import 'package:livepool/core/network/image_cache_manager.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:livepool/core/network/proxy_routing.dart';
 import 'package:livepool/core/storage/hive_pref_util.dart';
+import 'package:livepool/domains/live/presentation/areas/area_cover_pack_store.dart';
 import 'package:livepool/core/network/web_socket_util.dart';
 import 'package:livepool/core/platform/platform_utils.dart';
 import 'package:livepool/app/bootstrap/initial_services.dart';
@@ -71,6 +72,8 @@ class AppInitializer {
 
     await Hive.initFlutter(hiveDir.path);
     await HivePrefUtil.init();
+    // 提前预热封面风格缓存，避免首次绘制分区卡片时才读本地缓存。
+    unawaited(AreaCoverPackStore.instance.bootstrap(checkOnline: false));
     final migrationReport = await SettingsUpgradeMigration.migrate(
       target: Hive.box('app_settings'),
       legacyHiveFiles: AppPathManager().legacyHiveFiles,

@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:livepool/core/index.dart';
+import 'package:livepool/domains/live/presentation/areas/area_cover_artwork_view.dart';
 import 'package:livepool/domains/live/presentation/areas/area_cover_override_store.dart';
 import 'package:livepool/domains/live/presentation/areas/area_pic_mapper.dart';
 
@@ -42,7 +43,7 @@ class AreaCoverValidator {
         continue;
       }
       final String url = (area.areaPic ?? '').trim();
-      if (url.isEmpty) continue;
+      if (url.isEmpty || isBuiltinAreaCover(url)) continue;
       byUrl.putIfAbsent(url, () => []).add(area);
     }
     if (byUrl.isEmpty) return false;

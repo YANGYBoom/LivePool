@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:livepool/core/index.dart';
 import 'package:livepool/domains/live/presentation/areas/category_artwork.dart';
 import 'package:livepool/core/network/image_cache_manager.dart';
+import 'package:livepool/domains/live/presentation/areas/area_cover_artwork_view.dart';
 import 'package:livepool/domains/live/presentation/areas/area_pic_mapper.dart';
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:livepool/shared/platforms/cc/cc_catalog.dart';
@@ -144,7 +145,8 @@ class _AreaCardState extends State<AreaCard> {
   }
 
   Widget _buildCard(BuildContext context) {
-    final displayImageUrl = normalizeNetworkImageUrl(_getFinalUrl());
+    final String rawCover = _getFinalUrl();
+    final displayImageUrl = isBuiltinAreaCover(rawCover) ? rawCover : normalizeNetworkImageUrl(rawCover);
     final platform = widget.category.platform;
     if (displayImageUrl.isEmpty && platform != null && platform.isNotEmpty) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -204,7 +206,9 @@ class _AreaCardState extends State<AreaCard> {
                 child: ColoredBox(
                   color: Theme.of(context).colorScheme.surfaceContainerHigh,
                   child: displayImageUrl.isNotEmpty
-                      ? _buildNetworkImage(displayImageUrl)
+                      ? (isBuiltinAreaCover(displayImageUrl)
+                            ? BuiltinAreaCoverTile(source: displayImageUrl)
+                            : _buildNetworkImage(displayImageUrl))
                       : _buildInitialArtwork(context, displayName),
                 ),
               ),
@@ -232,9 +236,7 @@ class _AreaCardState extends State<AreaCard> {
                   Text(
                     subtitle,
                     style: AppTextStyles.t11.copyWith(
-                      color: widget.degraded
-                          ? scheme.onSurfaceVariant.withValues(alpha: 0.7)
-                          : scheme.onSurfaceVariant,
+                      color: widget.degraded ? scheme.onSurfaceVariant.withValues(alpha: 0.7) : scheme.onSurfaceVariant,
                     ),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
@@ -256,11 +258,7 @@ class _AreaCardState extends State<AreaCard> {
         card,
         Positioned.fill(
           child: IgnorePointer(
-            child: CustomPaint(
-              painter: DashedRoundedBorderPainter(
-                color: scheme.outline.withValues(alpha: 0.55),
-              ),
-            ),
+            child: CustomPaint(painter: DashedRoundedBorderPainter(color: scheme.outline.withValues(alpha: 0.55))),
           ),
         ),
       ],

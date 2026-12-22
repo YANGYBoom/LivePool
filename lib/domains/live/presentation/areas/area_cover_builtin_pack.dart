@@ -1,0 +1,121 @@
+import 'package:flutter/material.dart';
+import 'package:livepool/domains/live/domain/area_cover_pack.dart';
+import 'package:remixicon/remixicon.dart';
+
+/// 内置封面风格的标识；在线清单不允许覆盖这个 id。
+const String builtinAreaCoverPackId = 'builtin';
+
+/// 一张内置封面：Remix Icon（Apache-2.0）线性图标 + 原创渐变底色。
+class BuiltinAreaArtwork {
+  const BuiltinAreaArtwork(this.icon, this.startColor, this.endColor);
+
+  final IconData icon;
+  final Color startColor;
+  final Color endColor;
+}
+
+const Map<String, BuiltinAreaArtwork> builtinAreaArtworks = <String, BuiltinAreaArtwork>{
+  'hot': BuiltinAreaArtwork(Remix.fire_line, Color(0xFFFF5F6D), Color(0xFFFFC371)),
+  'beauty': BuiltinAreaArtwork(Remix.women_line, Color(0xFFF857A6), Color(0xFFFF5858)),
+  'star': BuiltinAreaArtwork(Remix.star_smile_line, Color(0xFF8E2DE2), Color(0xFF4A00E0)),
+  'talent': BuiltinAreaArtwork(Remix.mic_2_line, Color(0xFFF7971E), Color(0xFFFFD200)),
+  'dance': BuiltinAreaArtwork(Remix.footprint_line, Color(0xFFFF4E8A), Color(0xFFB621FE)),
+  'talk': BuiltinAreaArtwork(Remix.chat_smile_2_line, Color(0xFF7B4397), Color(0xFFDC2430)),
+  'chat': BuiltinAreaArtwork(Remix.chat_3_line, Color(0xFF2193B0), Color(0xFF6DD5ED)),
+  'music': BuiltinAreaArtwork(Remix.music_2_line, Color(0xFF7F00FF), Color(0xFFE100FF)),
+  'radio': BuiltinAreaArtwork(Remix.radio_line, Color(0xFF396AFC), Color(0xFF2948FF)),
+  'outdoor': BuiltinAreaArtwork(Remix.tent_line, Color(0xFF11998E), Color(0xFF38EF7D)),
+  'food': BuiltinAreaArtwork(Remix.restaurant_line, Color(0xFFFF8008), Color(0xFFFFC837)),
+  'acg': BuiltinAreaArtwork(Remix.ghost_smile_line, Color(0xFFDA22FF), Color(0xFF9733EE)),
+  'guofeng': BuiltinAreaArtwork(Remix.brush_line, Color(0xFFB71C1C), Color(0xFFE65100)),
+  'sports': BuiltinAreaArtwork(Remix.football_line, Color(0xFF16A34A), Color(0xFF4ADE80)),
+  'tech': BuiltinAreaArtwork(Remix.cpu_line, Color(0xFF0EA5E9), Color(0xFF2563EB)),
+  'knowledge': BuiltinAreaArtwork(Remix.book_open_line, Color(0xFF475569), Color(0xFF1E293B)),
+  'travel': BuiltinAreaArtwork(Remix.plane_line, Color(0xFF00B4DB), Color(0xFF0083B0)),
+  'shopping': BuiltinAreaArtwork(Remix.shopping_bag_3_line, Color(0xFFF97316), Color(0xFFFB923C)),
+  'card': BuiltinAreaArtwork(Remix.apps_line, Color(0xFF134E4A), Color(0xFF0D9488)),
+  'friend': BuiltinAreaArtwork(Remix.heart_3_line, Color(0xFFEC4899), Color(0xFFFB7185)),
+  'watch': BuiltinAreaArtwork(Remix.film_line, Color(0xFF4C1D95), Color(0xFF1E1B4B)),
+  'pet': BuiltinAreaArtwork(Remix.bear_smile_line, Color(0xFFF59E0B), Color(0xFFFDE047)),
+  'game': BuiltinAreaArtwork(Remix.gamepad_line, Color(0xFF2563EB), Color(0xFF7C3AED)),
+  'lol': BuiltinAreaArtwork(Remix.sword_line, Color(0xFF1D4ED8), Color(0xFF60A5FA)),
+  'kings': BuiltinAreaArtwork(Remix.vip_crown_line, Color(0xFFB45309), Color(0xFFFBBF24)),
+  'fps': BuiltinAreaArtwork(Remix.crosshair_line, Color(0xFFEA580C), Color(0xFFF97316)),
+  'genshin': BuiltinAreaArtwork(Remix.sparkling_line, Color(0xFF0D9488), Color(0xFF67E8F9)),
+  'minecraft': BuiltinAreaArtwork(Remix.stack_line, Color(0xFF15803D), Color(0xFF65A30D)),
+  'wow': BuiltinAreaArtwork(Remix.shield_line, Color(0xFF92400E), Color(0xFF451A03)),
+  'hearthstone': BuiltinAreaArtwork(Remix.diamond_line, Color(0xFF7C2D12), Color(0xFFF59E0B)),
+  'racing': BuiltinAreaArtwork(Remix.steering_2_line, Color(0xFFDC2626), Color(0xFF7F1D1D)),
+  'car': BuiltinAreaArtwork(Remix.car_line, Color(0xFF334155), Color(0xFF64748B)),
+  'fitness': BuiltinAreaArtwork(Remix.heart_pulse_line, Color(0xFF059669), Color(0xFF34D399)),
+  'variety': BuiltinAreaArtwork(Remix.tv_2_line, Color(0xFFDB2777), Color(0xFFF472B6)),
+  'paint': BuiltinAreaArtwork(Remix.paint_brush_line, Color(0xFF8B5CF6), Color(0xFFEC4899)),
+  'camera': BuiltinAreaArtwork(Remix.camera_line, Color(0xFF0284C7), Color(0xFF38BDF8)),
+  'farm': BuiltinAreaArtwork(Remix.plant_line, Color(0xFF4D7C0F), Color(0xFFA3E635)),
+  'military': BuiltinAreaArtwork(Remix.shield_line, Color(0xFF3F6212), Color(0xFF1A2E05)),
+  'finance': BuiltinAreaArtwork(Remix.stock_line, Color(0xFFB91C1C), Color(0xFFEF4444)),
+  'life': BuiltinAreaArtwork(Remix.live_line, Color(0xFFF97316), Color(0xFFEC4899)),
+};
+
+BuiltinAreaArtwork? builtinAreaArtworkOf(String cover) {
+  if (!cover.startsWith('builtin:')) return null;
+  return builtinAreaArtworks[cover.substring('builtin:'.length)];
+}
+
+AreaCoverEntry _builtinEntry(String label, List<String> keywords, String artId) {
+  return AreaCoverEntry(label: label, keywords: keywords, cover: 'builtin:$artId');
+}
+
+/// 内置原创封面风格：40 个常见板块语义，图标来自 Apache-2.0 的 Remix Icon，
+/// 配色为 LivePool 原创组合，不依赖任何平台的版权素材。
+final AreaCoverPack builtinAreaCoverPack = AreaCoverPack(
+  id: builtinAreaCoverPackId,
+  name: '原生渐变',
+  description: '内置线性图标与渐变底色，离线可用',
+  license: 'Apache-2.0（Remix Icon）',
+  author: 'LivePool',
+  sourceUrl: 'https://github.com/Remix-Design/RemixIcon',
+  builtin: true,
+  entries: <AreaCoverEntry>[
+    _builtinEntry('热门', <String>['热门', '热门推荐', '推荐', '娱乐推荐', '精选', '首页推荐', '新人', '热门榜'], 'hot'),
+    _builtinEntry('颜值', <String>['颜值', '美女', '竖屏美女', '颜值（横屏）', '颜值(横屏)', '女神', '高颜值', '颜值主播', 'plmm'], 'beauty'),
+    _builtinEntry('星秀', <String>['星秀', '秀场', '娱乐', '娱乐天地', '新秀', '星光'], 'star'),
+    _builtinEntry('才艺', <String>['才艺', '原创', '原创ip', '虚拟偶像', '舞见', '唱见', '达人'], 'talent'),
+    _builtinEntry('舞蹈', <String>['跳舞', '舞蹈', '宅舞', '舞力全开', '劲舞团', '舞蹈才艺', '国标舞', '广场舞'], 'dance'),
+    _builtinEntry('脱口秀', <String>['脱口秀', '搞笑', '相声', '小品', '喜剧', '整活', '段子'], 'talk'),
+    _builtinEntry('聊天', <String>['聊天', '闲聊', '谈心', '情感', '连麦', '交友互动', '陪聊'], 'chat'),
+    _builtinEntry('音乐', <String>['音乐', '唱歌', '点唱', '歌', 'ktv', '听歌', '音乐台', '演奏'], 'music'),
+    _builtinEntry('电台', <String>['电台', 'fm', '心动fm', '音频', '声优', 'asmr', '助眠', '情感电台'], 'radio'),
+    _builtinEntry('户外', <String>['户外', '野播', '露营', '徒步', '钓鱼', '赶海', '探险', '自驾', '户外探险'], 'outdoor'),
+    _builtinEntry('美食', <String>['美食', '吃播', '吃货', '烹饪', '做饭', '探店', '烘焙', '夜宵'], 'food'),
+    _builtinEntry('二次元', <String>['二次元', '动漫', 'acg', '酷次元', '虚拟主播', '虚拟', 'vtuber', 'vtb', 'vup', '虚拟区'], 'acg'),
+    _builtinEntry('国风', <String>['国风', '古风', '汉服', '汉风', '戏曲', '民乐', '中国风', '传统', '非遗'], 'guofeng'),
+    _builtinEntry('体育', <String>['体育', '足球', '篮球', '赛事', '运动', '健身', 'nba', '台球', '乒乓球', '羽毛球', '网球', '搏击'], 'sports'),
+    _builtinEntry('科技', <String>['科技', '数码', '手机', '电脑', 'it', '评测', '编程', 'ai', '人工智能', '硬件'], 'tech'),
+    _builtinEntry('知识', <String>['知识', '文化', '教育', '学习', '科普', '历史', '读书', '文化历史', '人文'], 'knowledge'),
+    _builtinEntry('旅游', <String>['旅游', '旅行', '风景', '出行', '自驾游', '酒店', '景点'], 'travel'),
+    _builtinEntry('购物', <String>['购物', '带货', '电商', '好物', '一起买', '剁手', '推荐好物'], 'shopping'),
+    _builtinEntry('棋牌', <String>['棋牌', '斗地主', '麻将', '德州', '桌游', '象棋', '围棋', '五子棋', '狼人杀', '剧本杀'], 'card'),
+    _builtinEntry('交友', <String>['交友', '相亲', '社交', '脱单', '恋爱', '约会', '同城', '交友娱乐'], 'friend'),
+    _builtinEntry('一起看', <String>['一起看', '放映', '观影', '追剧', '电视剧'], 'watch'),
+    _builtinEntry('宠物', <String>['宠物', '萌宠', '猫', '狗', '动物', '仓鼠', '爬宠'], 'pet'),
+    _builtinEntry('游戏', <String>['游戏', '网游', '手游', '单机', '主机', '电竞', '网游竞技', '竞技游戏', '动漫游戏', '游戏直播'], 'game'),
+    _builtinEntry('英雄联盟', <String>['英雄联盟', 'lol', '云顶之弈', '金铲铲', '金铲铲之战', 'moba'], 'lol'),
+    _builtinEntry('王者荣耀', <String>['王者荣耀', '王者', 'honorofkings'], 'kings'),
+    _builtinEntry('和平精英', <String>['和平精英', '吃鸡', 'pubg', '绝地求生', '射击游戏', 'fps', 'cs2', 'csgo', 'cf', '穿越火线'], 'fps'),
+    _builtinEntry('原神', <String>['原神', '崩坏', '星穹铁道', '崩坏星穹铁道', '绝区零', '米哈游', '角色扮演', 'rpg', 'mmo'], 'genshin'),
+    _builtinEntry('我的世界', <String>['我的世界', 'minecraft', '沙盒', '迷你世界'], 'minecraft'),
+    _builtinEntry('魔兽世界', <String>['魔兽世界', '魔兽', 'wow', '剑网3', '逆水寒', 'mmorpg'], 'wow'),
+    _builtinEntry('炉石传说', <String>['炉石传说', '炉石', 'hearthstone', '卡牌'], 'hearthstone'),
+    _builtinEntry('赛车', <String>['赛车', '跑跑卡丁车', 'qq飞车', '竞速', '赛车竞速'], 'racing'),
+    _builtinEntry('汽车', <String>['汽车', '试驾', '车评', '二手车'], 'car'),
+    _builtinEntry('健身', <String>['健身', '瑜伽', '运动健身', '塑形', '普拉提', '舞蹈健身'], 'fitness'),
+    _builtinEntry('综艺', <String>['综艺', '真人秀', '选秀', '娱乐综艺'], 'variety'),
+    _builtinEntry('绘画', <String>['绘画', '手绘', '插画', '手工', 'diy', '手作', '书法'], 'paint'),
+    _builtinEntry('摄影', <String>['摄影', '拍照', '摄像', '相机', '航拍'], 'camera'),
+    _builtinEntry('农业', <String>['农业', '三农', '乡村', '种植', '养殖', '田园'], 'farm'),
+    _builtinEntry('军事', <String>['军事', '军迷', '武器', '历史军事', '国防'], 'military'),
+    _builtinEntry('财经', <String>['财经', '股票', '基金', '投资', '经济', '证券'], 'finance'),
+    _builtinEntry('生活', <String>['生活', '日常', 'vlog', '记录', '生活日常'], 'life'),
+  ],
+);
