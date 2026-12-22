@@ -11,7 +11,7 @@ import 'package:livepool/domains/live/presentation/hot_areas/hot_areas_controlle
 import 'package:livepool/domains/live/presentation/hot_areas/hot_areas_page.dart';
 import 'package:livepool/domains/live/data/platforms/sites.dart';
 
-Future<void> _pump(WidgetTester tester) async {
+Future<void> _pump(WidgetTester tester, {Key? pageKey}) async {
   await tester.pumpWidget(
     EasyLocalization(
       supportedLocales: const [Locale('zh', 'CN'), Locale('en', 'US')],
@@ -19,9 +19,24 @@ Future<void> _pump(WidgetTester tester) async {
       fallbackLocale: const Locale('zh', 'CN'),
       // AppTextStyles 从 GetMaterialApp 装的 GetRoot 取全局 context；
       // 裸 MaterialApp 会抛 "GetRoot is not part of the three"。
-      child: const GetMaterialApp(home: Scaffold(body: HotAreasPage())),
+      child: GetMaterialApp(
+        home: Scaffold(body: HotAreasPage(key: pageKey)),
+      ),
     ),
   );
+  await tester.pumpAndSettle();
+}
+
+Finder _outerScrollable() =>
+    find.descendant(of: find.byKey(const ValueKey('platform-display-list')), matching: find.byType(Scrollable)).first;
+
+Future<void> _scrollToKey(WidgetTester tester, Key key) async {
+  await tester.scrollUntilVisible(find.byKey(key), 300, scrollable: _outerScrollable());
+  await tester.pumpAndSettle();
+}
+
+Future<void> _scrollToTop(WidgetTester tester) async {
+  await tester.drag(find.byKey(const ValueKey('platform-display-list')), const Offset(0, 5000));
   await tester.pumpAndSettle();
 }
 
@@ -92,10 +107,16 @@ void main() {
   });
 
   group('已隐藏的平台', () {
-    testWidgets('关掉的平台进入独立的「已隐藏」区块，而不是沉到列表末尾', (tester) async {
+    testWidgets('关掉的平台进入独立的「已隐藏」区块，并排在平台显示下面', (tester) async {
       // 关掉之前这里没有任何入口：平台显示页只按 hotAreasList 排，关掉的平台
       // 被排到 34 个平台的最后，要滚到底才看得见 —— 用户基本找不到恢复位置。
       await _pump(tester);
+      final HotAreasController controller = Get.find<HotAreasController>();
+      // 只保留三个平台，让两个区块都落在测试视口内，便于比较上下位置。
+      controller.sites.assignAll(
+        controller.sites.where((site) => <String>['douyu', 'bilibili', 'huya'].contains(site.id)).toList(),
+      );
+      await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('platform-hidden-list')), findsNothing);
 
       favorites.setPlatformShown('huya', shown: false);
@@ -110,9 +131,17 @@ void main() {
       expect(huyaSwitch, findsOneWidget);
       expect(tester.widget<Switch>(huyaSwitch).value, isFalse);
       expect(
-        tester.getTopLeft(find.byKey(const ValueKey('platform-title-huya'))).dy,
+        tester.getTopLeft(find.byKey(const ValueKey('platform-title-douyu'))).dy,
+        lessThan(tester.getTopLeft(find.byKey(const ValueKey('platform-title-huya'))).dy),
+        reason: '平台显示在前，已隐藏的平台放在平台显示的下面',
+      );
+      expect(
+        tester.getTopLeft(find.byKey(const ValueKey('platform-visible-section-header'))).dy,
         lessThan(tester.getTopLeft(find.byKey(const ValueKey('platform-title-douyu'))).dy),
-        reason: '已隐藏的平台要排在可见平台上面，用户一进页面就能看到',
+      );
+      expect(
+        tester.getTopLeft(find.byKey(const ValueKey('platform-hidden-section-header'))).dy,
+        lessThan(tester.getTopLeft(find.byKey(const ValueKey('platform-title-huya'))).dy),
       );
     });
 
@@ -120,6 +149,7 @@ void main() {
       await _pump(tester);
       favorites.setPlatformShown('huya', shown: false);
       await tester.pumpAndSettle();
+      await _scrollToKey(tester, const ValueKey('platform-switch-huya'));
 
       await tester.tap(find.byKey(const ValueKey('platform-switch-huya')));
       await tester.pumpAndSettle();
@@ -128,6 +158,7 @@ void main() {
       expect(favorites.hiddenPlatformIds, isNot(contains('huya')));
       expect(find.byKey(const ValueKey('platform-hidden-list')), findsNothing);
       // 重新打开后回到可见列表，拖拽把手也要回来。
+      await _scrollToTop(tester);
       expect(find.byKey(const ValueKey('platform-drag-huya')), findsOneWidget);
     });
 
@@ -135,10 +166,12 @@ void main() {
       await _pump(tester);
       favorites.setPlatformShown('huya', shown: false);
       await tester.pumpAndSettle();
+      await _scrollToKey(tester, const ValueKey('platform-title-huya'));
 
       expect(find.byKey(const ValueKey('platform-drag-huya')), findsNothing);
       expect(find.byKey(const ValueKey('platform-top-huya')), findsNothing);
       // 可见平台的把手不受影响。
+      await _scrollToTop(tester);
       expect(find.byKey(const ValueKey('platform-drag-douyu')), findsOneWidget);
     });
 
@@ -152,21 +185,91 @@ void main() {
       final HotAreasController controller = Get.find<HotAreasController>();
       // visibleSites 开头是 [bilibili, huya]（douyu 被挪到隐藏区），
       // 后面还有一堆从没打开过的平台 —— 它们不影响下标。
-      expect(
-        controller.visibleSites.take(3).map((Site site) => site.id),
-        <String>['bilibili', 'huya', 'douyin'],
-      );
+      expect(controller.visibleSites.take(3).map((Site site) => site.id), <String>['bilibili', 'huya', 'douyin']);
       controller.onReorder(1, 0);
       await tester.pumpAndSettle();
 
       expect(favorites.hotAreasList, <String>['huya', 'bilibili']);
-      expect(
-        controller.visibleSites.take(3).map((Site site) => site.id),
-        <String>['huya', 'bilibili', 'douyin'],
-      );
+      expect(controller.visibleSites.take(3).map((Site site) => site.id), <String>['huya', 'bilibili', 'douyin']);
       expect(controller.hiddenSites.map((Site site) => site.id), <String>['douyu']);
       // 被隐藏的平台没有借这次拖动偷溜回首页顺序。
       expect(favorites.hotAreasList, isNot(contains('douyu')));
+    });
+  });
+
+  group('分区展开与收起', () {
+    testWidgets('平台显示分区可以收起并重新展开', (tester) async {
+      await _pump(tester);
+      final Finder header = find.byKey(const ValueKey('platform-visible-section-header'));
+      expect(header, findsOneWidget);
+      expect(find.byKey(const ValueKey('platform-title-douyu')), findsOneWidget);
+
+      await tester.tap(header);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('platform-title-douyu')), findsNothing);
+      expect(find.byKey(const ValueKey('platform-title-bilibili')), findsNothing);
+      expect(header, findsOneWidget);
+      expect(HivePrefUtil.getBool(HotAreasController.visibleSectionExpandedKey), isFalse);
+
+      await tester.tap(header);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('platform-title-douyu')), findsOneWidget);
+      expect(HivePrefUtil.getBool(HotAreasController.visibleSectionExpandedKey), isTrue);
+    });
+
+    testWidgets('已隐藏的平台分区可以收起并重新展开', (tester) async {
+      await _pump(tester);
+      favorites.setPlatformShown('huya', shown: false);
+      await tester.pumpAndSettle();
+
+      final Finder header = find.byKey(const ValueKey('platform-hidden-section-header'));
+      await _scrollToKey(tester, const ValueKey('platform-hidden-section-header'));
+      expect(header, findsOneWidget);
+      expect(find.byKey(const ValueKey('platform-hidden-list')), findsOneWidget);
+
+      await tester.tap(header);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('platform-hidden-list')), findsNothing);
+      expect(find.text(i18n('platform_hidden_section_desc')), findsNothing);
+      expect(header, findsOneWidget);
+      expect(HivePrefUtil.getBool(HotAreasController.hiddenSectionExpandedKey), isFalse);
+
+      await tester.tap(header);
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('platform-hidden-list')), findsOneWidget);
+      expect(HivePrefUtil.getBool(HotAreasController.hiddenSectionExpandedKey), isTrue);
+    });
+
+    testWidgets('收起状态落盘，下次进入页面按上次状态展示', (tester) async {
+      await _pump(tester);
+      favorites.setPlatformShown('huya', shown: false);
+      await tester.pumpAndSettle();
+
+      // 收起「平台显示」后，已隐藏的平台区块上移到视口内，再把它也收起。
+      await tester.tap(find.byKey(const ValueKey('platform-visible-section-header')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('platform-hidden-section-header')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const ValueKey('platform-title-douyu')), findsNothing);
+      expect(find.byKey(const ValueKey('platform-hidden-list')), findsNothing);
+
+      // 模拟下次进入 App：控制器重新创建，从持久化偏好恢复状态。
+      Get.delete<HotAreasController>();
+      final HotAreasController restored = HotAreasController();
+      Get.put<HotAreasController>(restored);
+      await _pump(tester, pageKey: UniqueKey());
+
+      expect(restored.visibleSectionExpanded.value, isFalse);
+      expect(restored.hiddenSectionExpanded.value, isFalse);
+      expect(find.byKey(const ValueKey('platform-title-douyu')), findsNothing);
+      expect(find.byKey(const ValueKey('platform-hidden-list')), findsNothing);
+      expect(find.byKey(const ValueKey('platform-visible-section-header')), findsOneWidget);
+      expect(find.byKey(const ValueKey('platform-hidden-section-header')), findsOneWidget);
     });
   });
 }

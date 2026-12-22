@@ -15,44 +15,132 @@ class HotAreasPage extends GetView<HotAreasController> {
     return Scaffold(
       appBar: AppBar(title: Text(i18n('platform_display'))),
       body: ListView(
+        key: const ValueKey('platform-display-list'),
         physics: const LivePoolScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         children: [
           _buildTipBanner(theme),
           const SizedBox(height: 16),
-          // 已隐藏的平台单独成块，放在可见列表上面。
-          //
-          // 这两个分区共用同一个 [controller.sites]：关掉一个平台，它会从下面
-          // 移到上面；打开则反向移动。位置变了但控件身份不变，用户不会因为
-          // 点了开关就丢掉滚到的位置。
+          // 两个分区共用同一个 [controller.sites]：关掉一个平台，它会从上面的
+          // 可见列表移到下面的已隐藏区块；打开则反向移动。分区标题可点击
+          // 展开/收起，状态由控制器落盘保存，下次进入 App 按上次状态展示。
           Obx(() {
-            final hidden = controller.hiddenSites;
-            if (hidden.isEmpty) return const SizedBox.shrink();
+            final visible = controller.visibleSites;
+            final expanded = controller.visibleSectionExpanded.value;
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                context.buildGroupTitle(i18n('platform_hidden_section')),
-                Padding(
-                  padding: const EdgeInsets.only(left: 4, bottom: 10),
-                  child: Text(
-                    i18n('platform_hidden_section_desc'),
-                    style: AppTextStyles.t13.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
-                    ),
-                  ),
+                _buildSectionHeader(
+                  context,
+                  theme,
+                  key: const ValueKey('platform-visible-section-header'),
+                  title: i18n('platform_display'),
+                  count: visible.length,
+                  expanded: expanded,
+                  onToggle: controller.toggleVisibleSectionExpanded,
                 ),
-                _buildSiteList(context, theme, hidden, reorderable: false),
-                const SizedBox(height: 16),
+                if (expanded && visible.isNotEmpty) _buildSiteList(context, theme, visible, reorderable: true),
               ],
             );
           }),
-          context.buildGroupTitle(i18n('platform_display')),
+          const SizedBox(height: 16),
           Obx(() {
-            if (controller.sites.isEmpty) return const SizedBox.shrink();
-            return _buildSiteList(context, theme, controller.visibleSites, reorderable: true);
+            final hidden = controller.hiddenSites;
+            if (hidden.isEmpty) return const SizedBox.shrink();
+            final expanded = controller.hiddenSectionExpanded.value;
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildSectionHeader(
+                  context,
+                  theme,
+                  key: const ValueKey('platform-hidden-section-header'),
+                  title: i18n('platform_hidden_section'),
+                  count: hidden.length,
+                  expanded: expanded,
+                  onToggle: controller.toggleHiddenSectionExpanded,
+                ),
+                if (expanded) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(left: 4, bottom: 10),
+                    child: Text(
+                      i18n('platform_hidden_section_desc'),
+                      style: AppTextStyles.t13.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant.withValues(alpha: 0.75),
+                      ),
+                    ),
+                  ),
+                  _buildSiteList(context, theme, hidden, reorderable: false),
+                ],
+              ],
+            );
           }),
           const SizedBox(height: 32),
         ],
+      ),
+    );
+  }
+
+  /// 分区标题：点击整行切换展开/收起，右侧显示数量与箭头。
+  Widget _buildSectionHeader(
+    BuildContext context,
+    ThemeData theme, {
+    required Key key,
+    required String title,
+    required int count,
+    required bool expanded,
+    required VoidCallback onToggle,
+  }) {
+    final colors = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, bottom: 6),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          key: key,
+          borderRadius: BorderRadius.circular(10),
+          onTap: onToggle,
+          child: Semantics(
+            button: true,
+            expanded: expanded,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(vertical: 6),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTextStyles.t13.copyWith(fontWeight: FontWeight.w600, color: colors.onSurfaceVariant),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    constraints: const BoxConstraints(minWidth: 24, minHeight: 20),
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    alignment: Alignment.center,
+                    decoration: BoxDecoration(
+                      color: colors.onSurfaceVariant.withValues(alpha: 0.10),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      '$count',
+                      style: AppTextStyles.t11.copyWith(color: colors.onSurfaceVariant, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                  AnimatedRotation(
+                    turns: expanded ? 0.5 : 0,
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOutCubic,
+                    child: Icon(Icons.keyboard_arrow_down_rounded, size: 20, color: colors.onSurfaceVariant),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
       ),
     );
   }

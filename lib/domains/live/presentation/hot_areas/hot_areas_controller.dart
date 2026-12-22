@@ -1,20 +1,42 @@
+import 'dart:async';
+
 import 'package:livepool/core/index.dart';
 import 'package:livepool/core/config/app_settings_controller.dart';
+import 'package:livepool/core/storage/hive_pref_util.dart';
 import 'package:livepool/domains/live/data/platforms/sites.dart';
 import 'package:livepool/domains/live/data/favorite_room_controller.dart';
 
 class HotAreasController extends GetxController {
   final sites = <Site>[].obs;
+
+  /// 「平台显示」/「已隐藏的平台」分区的展开状态；默认展开，落盘保存，
+  /// 下次进入 App 时恢复上次的展示状态。
+  final visibleSectionExpanded = true.obs;
+  final hiddenSectionExpanded = true.obs;
+  static const String visibleSectionExpandedKey = 'platformVisibleSectionExpanded';
+  static const String hiddenSectionExpandedKey = 'platformHiddenSectionExpanded';
   Worker? _angelOptionWorker;
 
   @override
   void onInit() {
+    visibleSectionExpanded.value = HivePrefUtil.getBool(visibleSectionExpandedKey) ?? true;
+    hiddenSectionExpanded.value = HivePrefUtil.getBool(hiddenSectionExpandedKey) ?? true;
     _loadSites();
     if (Get.isRegistered<AppSettingsController>()) {
       // 解锁/隐藏 Angel 插件入口后，平台显示页要立刻出现或收起插件平台。
       _angelOptionWorker = ever(Get.find<AppSettingsController>().angelPluginOptionVisible, (_) => _loadSites());
     }
     super.onInit();
+  }
+
+  void toggleVisibleSectionExpanded() {
+    visibleSectionExpanded.toggle();
+    unawaited(HivePrefUtil.setBool(visibleSectionExpandedKey, visibleSectionExpanded.value));
+  }
+
+  void toggleHiddenSectionExpanded() {
+    hiddenSectionExpanded.toggle();
+    unawaited(HivePrefUtil.setBool(hiddenSectionExpandedKey, hiddenSectionExpanded.value));
   }
 
   void _loadSites() {
@@ -73,7 +95,7 @@ class HotAreasController extends GetxController {
   ///
   /// 原来页面只渲染 [sites] 一个列表，关掉的平台被排到末尾 —— 34 个平台的
   /// 列表里它们要滚到底才看得见，用户关掉之后基本找不到「重新打开」的位置。
-  /// 拆成两个分区后，已隐藏的平台在页面顶部单独成块，打开的动作就在眼前。
+  /// 拆成两个分区后，可见平台在前、已隐藏的平台单独成块放在页面下方。
   List<Site> get hiddenSites => sites.where((Site site) => isPlatformHidden(site.id)).toList(growable: false);
 
   void onChanged(String id, bool value) {
