@@ -26,6 +26,36 @@ final class _FakePlayer implements PlaybackListPlayer {
   }
 }
 
+/// Progress store whose write can be held open or made to fail.
+final class _ControlledStore implements PlaybackProgressStore {
+  final Map<String, Duration> positions = <String, Duration>{};
+  Completer<void>? block;
+  bool failSave = false;
+  int saveCalls = 0;
+
+  @override
+  Future<Duration?> positionOf(String itemId) async => positions[itemId];
+
+  @override
+  Future<void> save(String itemId, Duration position) async {
+    saveCalls++;
+    final pending = block;
+    if (pending != null) {
+      await pending.future;
+    }
+    if (failSave) {
+      throw StateError('storage refused');
+    }
+    positions[itemId] = position;
+  }
+
+  @override
+  Future<void> clear(String itemId) async => positions.remove(itemId);
+
+  @override
+  Future<void> clearAll() async => positions.clear();
+}
+
 PlayerSource _source(String id) => PlayerSource(
   id: SourceId(id),
   uri: Uri.parse('https://example.com/$id.m3u8'),
@@ -146,6 +176,38 @@ void main() {
       await controller.next();
 
       expect(await store.positionOf('item0'), const Duration(minutes: 3));
+    });
+
+    test('switching does not wait for the progress write', () async {
+      final gate = Completer<void>();
+      final store = _ControlledStore()..block = gate;
+      final controller = buildController(store: store);
+      addTearDown(controller.dispose);
+      await controller.open();
+      player.position = const Duration(minutes: 4);
+
+      await controller.next().timeout(const Duration(seconds: 2));
+
+      expect(controller.state.item?.id, 'item1');
+      expect(store.saveCalls, 1);
+      expect(store.positions['item0'], isNull, reason: 'the write is still in flight');
+
+      gate.complete();
+      await Future<void>.delayed(Duration.zero);
+      expect(store.positions['item0'], const Duration(minutes: 4));
+    });
+
+    test('a failing progress write does not block switching', () async {
+      final store = _ControlledStore()..failSave = true;
+      final controller = buildController(store: store);
+      addTearDown(controller.dispose);
+      await controller.open();
+      player.position = const Duration(minutes: 1);
+
+      await controller.next().timeout(const Duration(seconds: 2));
+
+      expect(controller.state.item?.id, 'item1');
+      expect(player.opened, <String>['item0', 'item1']);
     });
 
     test('resumes an item at its remembered position', () async {
@@ -287,6 +349,22 @@ void main() {
       expect(controller.state.item?.id, 'item1');
       expect(controller.state.index, 2);
       expect(player.opened.length, 1, reason: 'refresh must not restart playback');
+    });
+
+    test('clamps the index when the list shrinks around the current item', () async {
+      final controller = buildController(count: 4);
+      addTearDown(controller.dispose);
+      await controller.open(index: 3);
+
+      controller.updateItems(_items(2));
+
+      expect(controller.state.index, 1);
+      expect(controller.state.item?.id, 'item1');
+
+      await controller.previous();
+
+      expect(controller.state.item?.id, 'item0');
+      expect(controller.state.index, 0);
     });
 
     test('reports an empty state when the current item disappears', () async {

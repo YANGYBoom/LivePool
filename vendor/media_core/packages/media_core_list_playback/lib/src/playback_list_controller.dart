@@ -148,7 +148,14 @@ final class PlaybackListController {
        _player = player,
        _items = List<PlaybackListItem>.unmodifiable(items),
        _store = store ?? InMemoryPlaybackProgressStore(config: config) {
-    _poolItemsSync = _syncPoolItems();
+    _poolItemsSync = _syncPoolItems().catchError((Object error, StackTrace stackTrace) {
+      _log.error(
+        'could not sync the list to the pool',
+        error: error,
+        stackTrace: stackTrace,
+        fields: <String, Object?>{'count': _items.length},
+      );
+    });
   }
 
   /// Pool that warms neighbouring items, or `null` when the list drives a
@@ -226,8 +233,18 @@ final class PlaybackListController {
   /// item is kept by id when it survives the change and playback is left alone.
   void updateItems(List<PlaybackListItem> items) {
     _ensureNotDisposed();
+    final previous = _items;
     _items = List<PlaybackListItem>.unmodifiable(items);
-    _poolItemsSync = _syncPoolItems();
+    if (!_sameSources(previous, _items)) {
+      _poolItemsSync = _syncPoolItems().catchError((Object error, StackTrace stackTrace) {
+        _log.error(
+          'could not sync the list to the pool',
+          error: error,
+          stackTrace: stackTrace,
+          fields: <String, Object?>{'count': _items.length},
+        );
+      });
+    }
 
     final currentId = _state.item?.id;
     if (currentId != null) {
@@ -239,13 +256,32 @@ final class PlaybackListController {
       }
     }
 
+    final clamped = _index.clamp(0, _items.isEmpty ? 0 : _items.length - 1);
+    _index = clamped;
     _emit(
       PlaybackListState(
-        index: _index.clamp(0, _items.isEmpty ? 0 : _items.length - 1),
+        index: clamped,
         count: _items.length,
-        item: _items.isEmpty ? null : _items[_index.clamp(0, _items.length - 1)],
+        item: _items.isEmpty ? null : _items[clamped],
       ),
     );
+  }
+
+  /// Whether two lists point at the same sources, ignoring item ids.
+  ///
+  /// A refresh whose sources did not change does not need to re-sync the pool:
+  /// the pool's own `setItems` keeps unchanged entries but still serializes a
+  /// reconciliation, and repeating it on every rebuild churns warm players.
+  bool _sameSources(List<PlaybackListItem> previous, List<PlaybackListItem> current) {
+    if (previous.length != current.length) {
+      return false;
+    }
+    for (var index = 0; index < previous.length; index++) {
+      if (previous[index].source != current[index].source) {
+        return false;
+      }
+    }
+    return true;
   }
 
   /// Opens the item at [index], resuming it when progress was remembered.
@@ -398,9 +434,27 @@ final class PlaybackListController {
     return handle;
   }
 
-  /// Saves the outgoing item, then opens the target.
+  /// Starts saving the outgoing item and opens the target without waiting.
+  ///
+  /// The position is captured synchronously — it is only readable while the
+  /// outgoing item is still current — while the store write runs in the
+  /// background. Waiting for storage here would make every swipe pay for the
+  /// slowest disk or network write, and a failing write must not block playback.
   Future<void> _switchTo(int index) async {
-    await savePosition();
+    final item = _state.item;
+    if (item != null && config.resumeEnabled) {
+      final position = player.position;
+      unawaited(
+        _store.save(item.id, position).catchError((Object error, StackTrace stackTrace) {
+          _log.warning(
+            'could not save the position before switching items',
+            error: error,
+            stackTrace: stackTrace,
+            fields: <String, Object?>{'itemId': item.id, 'positionMs': position.inMilliseconds},
+          );
+        }),
+      );
+    }
     await open(index: index);
   }
 

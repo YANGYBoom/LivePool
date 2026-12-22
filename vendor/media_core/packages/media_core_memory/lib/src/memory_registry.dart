@@ -124,6 +124,15 @@ final class MemoryRegistry {
   MemoryReport report({MemorySnapshot? device}) {
     _ensureNotDisposed();
 
+    // Total once instead of walking every account for pressure, bytes and
+    // items separately; the snapshots below read the same ledgers again.
+    var totalBytes = 0;
+    var totalItems = 0;
+    for (final account in _accounts.values) {
+      totalBytes += account.bytes;
+      totalItems += account.items;
+    }
+
     final pressure = _budget.pressureFor(totalBytes);
 
     final snapshots =
