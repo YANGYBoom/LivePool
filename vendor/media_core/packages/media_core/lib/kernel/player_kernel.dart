@@ -6,6 +6,7 @@ import 'package:media_core/adapter/player_adapter_registry.dart';
 import 'package:media_core/coordinator/global_player_coordinator.dart';
 import 'package:media_core/core/player_identity.dart';
 import 'package:media_core/core/player_config.dart';
+import 'package:media_core/core/player_constants.dart';
 import 'package:media_core/event/event_context.dart';
 import 'package:media_core/event/event_priority.dart';
 import 'package:media_core/event/event_subscription.dart';
@@ -110,6 +111,8 @@ import 'package:media_core/kernel/player_handle.dart';
 /// await handle.play();
 /// ```
 final class PlayerKernel {
+  bool _disposed = false;
+
   /// Creates a kernel.
   ///
   /// Every dependency is optional and lazily constructed, so
@@ -293,6 +296,9 @@ final class PlayerKernel {
     PlayerSource? source,
     String? preferredBackend,
   }) async {
+    if (_disposed) {
+      throw StateError('PlayerKernel has been disposed.');
+    }
     var effectiveSource = source;
     if (effectiveSource != null) {
       effectiveSource = await _resolveSource(effectiveSource);
@@ -363,7 +369,20 @@ final class PlayerKernel {
 
     handle.setEngineFallbackEnabled(options.enableFallback && config.enableFallback);
 
-    await handle.initialize();
+    try {
+      await handle.initialize().timeout(PlayerConstants.initializationTimeout);
+    } on TimeoutException {
+      unawaited(handle.dispose());
+      rethrow;
+    } catch (_) {
+      await handle.dispose();
+      rethrow;
+    }
+
+    if (_disposed) {
+      await handle.dispose();
+      throw StateError('PlayerKernel has been disposed.');
+    }
 
     _registerEverywhere(handle);
 
@@ -864,6 +883,9 @@ final class PlayerKernel {
 
   /// Disposes the kernel and every live player.
   Future<void> dispose() async {
+    if (_disposed) return;
+    _disposed = true;
+
     final ids = List<PlayerId>.from(_handles.keys);
     for (final id in ids) {
       await release(id);

@@ -231,6 +231,16 @@ final class AvPlayerAdapter extends PlayerAdapterBase implements PlayerVideo {
   }
 
   @override
+  Future<void> silenceNow() async {
+    final playerId = _playerId;
+    if (playerId == null) return;
+    await Future.wait<void>(<Future<void>>[
+      _channel.setVolume(playerId, 0),
+      _channel.pause(playerId),
+    ]);
+  }
+
+  @override
   Future<void> onSetVolume(double volume) async {
     final playerId = _playerId;
     if (playerId == null) return;

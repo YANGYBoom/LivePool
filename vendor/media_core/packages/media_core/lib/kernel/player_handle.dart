@@ -686,6 +686,9 @@ final class PlayerHandle implements RecoveryTarget {
 
     _ladder.suspend();
 
+    // Mute audibly before waiting on any queued teardown.
+    await _silenceNow();
+
     // Stop handle-level adapter events first, then tear down the
     // runtime (which detaches its own bindings).
     await _adapterSubscription?.cancel();

@@ -215,6 +215,27 @@ extension PlayerHandleLifecycle on PlayerHandle {
     });
   }
 
+  /// Silences audio immediately, skipping the operation queue.
+  ///
+  /// No-op once the handle has been disposed.
+  Future<void> silenceNow() async {
+    if (_disposed) return;
+    await _silenceNow();
+  }
+
+  Future<void> _silenceNow() async {
+    try {
+      await _runtime.adapter.silenceNow().timeout(const Duration(milliseconds: 500));
+    } catch (error) {
+      MediaCoreLog.warning(
+        LogCategory.player,
+        'silenceNow failed for player ${_player.id.value}',
+        error: error,
+        fields: <String, Object?>{'backend': _registration.id},
+      );
+    }
+  }
+
   /// Resets this handle for pool reuse.
   Future<void> recycle() {
     _ensureNotDisposed();

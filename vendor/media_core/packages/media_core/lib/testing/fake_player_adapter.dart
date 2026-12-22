@@ -48,6 +48,9 @@ final class FakePlayerAdapter implements PlayerAdapter {
   /// Volumes passed to [setVolume].
   final List<double> volumes = <double>[];
 
+  /// Number of times [silenceNow] was requested.
+  int silenceCount = 0;
+
   /// Rates passed to [setRate].
   final List<double> rates = <double>[];
 
@@ -116,6 +119,10 @@ final class FakePlayerAdapter implements PlayerAdapter {
   @override
   Future<void> initialize(PlayerAdapterContext context) async {
     calls.add('initialize');
+    final gate = behavior.initializeGate;
+    if (gate != null) {
+      await gate.future;
+    }
     behavior.maybeFail('initialize');
 
     if (behavior.applyInitialConfig) {
@@ -129,6 +136,10 @@ final class FakePlayerAdapter implements PlayerAdapter {
   @override
   Future<void> open(PlayerSource source) async {
     calls.add('open');
+    final gate = behavior.openGate;
+    if (gate != null) {
+      await gate.future;
+    }
     behavior.maybeFail('open');
     openedSources.add(source);
     _currentSource = source;
@@ -148,6 +159,13 @@ final class FakePlayerAdapter implements PlayerAdapter {
     if (behavior.openWidth != null && behavior.openHeight != null) {
       _emit(PlayerAdapterEvent.videoSizeChanged(width: behavior.openWidth!, height: behavior.openHeight!));
     }
+  }
+
+  @override
+  Future<void> silenceNow() async {
+    silenceCount++;
+    behavior.maybeFail('silenceNow');
+    _mirror = _mirror.copyWith(volume: 0, playing: false, paused: true);
   }
 
   @override
@@ -487,6 +505,8 @@ final class FakePlayerAdapterBehavior {
     this.applyInitialConfig = true,
     this.failureError,
     this.screenshotBytes,
+    this.initializeGate,
+    this.openGate,
   });
 
   /// Default capabilities advertised by the fake.
@@ -585,6 +605,12 @@ final class FakePlayerAdapterBehavior {
 
   /// Whether [initialize] applies context config volume/rate.
   final bool applyInitialConfig;
+
+  /// When set, [FakePlayerAdapter.initialize] waits for this gate.
+  final Completer<void>? initializeGate;
+
+  /// When set, [FakePlayerAdapter.open] waits for this gate.
+  final Completer<void>? openGate;
 
   /// Error object thrown on failing methods.
   final Object? failureError;

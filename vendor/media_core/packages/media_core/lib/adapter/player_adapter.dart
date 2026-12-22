@@ -86,6 +86,12 @@ abstract interface class PlayerAdapter {
   /// Sets volume.
   Future<void> setVolume(double volume);
 
+  /// Silences the adapter immediately, without waiting for any queued work.
+  ///
+  /// Implementations should take the shortest path to stopping audible output
+  /// so callers can rely on it during disposal.
+  Future<void> silenceNow();
+
   /// Sets playback speed.
   Future<void> setRate(double rate);
 
