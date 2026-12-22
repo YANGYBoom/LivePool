@@ -17,8 +17,10 @@
 
 ### 验证
 
-- 完成静态检查（`git diff --check`、括号平衡检查、架构校验 `validate_architecture.py --strict`）。
-- 当前环境缺少 Flutter/DevEco SDK，定向单测与 release HAP 构建归档待在具备工具链的环境补做。
+- 定向测试 123 项全部通过（鸿蒙 IPTV 入口门禁、Live 播放控制器、播放池编排器、列表播放控制器、内存模块）。
+- `flutter analyze` 0 issues；`git diff --check`、架构校验 `validate_architecture.py --strict` 通过。
+- release HAP 构建成功（74.1 MB，`com.livepool.live_pool`，versionName `1.1.0` / versionCode `5`），已在 `127.0.0.1:5555` 模拟器完成覆盖安装与启动冒烟。
+- 归档：`build/release_assets/LivePool-1.1.0.hap`，SHA-256：`cf657c9b6a0edd63364578e7101a300d1f311ca27c65720f55ee0983c1173dc5`。
 
 ## v1.0.3（2026-12-22）
 
