@@ -93,11 +93,13 @@ LivePlaybackController _controller(
   PlayerKernel kernel, {
   Duration sourceReadyTimeout = const Duration(seconds: 18),
   RecoverySourceResolver? onRecoverySources,
+  EngineFallbackSourceResolver? onEngineFallbackSources,
 }) {
   return LivePlaybackController(
     kernel,
     watchdogs: LiveWatchdogs(enabled: false, sourceReadyTimeout: sourceReadyTimeout),
     onRecoverySources: onRecoverySources,
+    onEngineFallbackSources: onEngineFallbackSources,
   );
 }
 
@@ -410,6 +412,131 @@ void main() {
     }, timeout: const Timeout(Duration(seconds: 30)));
   });
 
+  group('superseded sweep', () {
+    test('a superseded verification stops waiting for the old candidate', () async {
+      // A play/switchLine while a dead candidate is being verified used to
+      // leave that verification sitting out its whole sourceReadyTimeout while
+      // the queued command waited behind the capacity-1 queue.
+      final adapters = {'engine-a': _fake('engine-a')};
+      final kernel = _kernel(adapters);
+      final controller = _controller(kernel, sourceReadyTimeout: const Duration(seconds: 12));
+
+      final failures = <PlayerFailure>[];
+      final subscription = controller.onError.listen(failures.add);
+
+      final first = controller.play(
+        _request(['https://a.example/live.flv'], allowEngineFallback: false),
+      );
+      await _untilPlayRequested(adapters['engine-a']!);
+
+      final started = DateTime.now();
+      final second = controller.play(
+        _request(['https://b.example/live.flv'], allowEngineFallback: false),
+      );
+
+      final deadline = DateTime.now().add(const Duration(seconds: 5));
+      while (DateTime.now().isBefore(deadline) && adapters['engine-a']!.openedSources.length < 2) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(
+        adapters['engine-a']!.openedSources.length,
+        2,
+        reason: 'the superseding play must open its own candidate without waiting out the old verify window',
+      );
+
+      var secondDone = false;
+      second.then((_) => secondDone = true);
+      var position = 500;
+      final feedDeadline = DateTime.now().add(const Duration(seconds: 10));
+      while (!secondDone && DateTime.now().isBefore(feedDeadline)) {
+        adapters['engine-a']!.updatePosition(Duration(milliseconds: position));
+        position += 250;
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+      }
+      await second;
+      await first;
+      final elapsed = DateTime.now().difference(started);
+
+      expect(
+        elapsed,
+        lessThan(const Duration(seconds: 10)),
+        reason: 'the superseded candidate must end verification at once, not sit out its 12s window',
+      );
+      expect(failures, isEmpty);
+      expect(controller.sources.single.uri.host, 'b.example');
+      expect(controller.backendId, 'engine-a');
+
+      await subscription.cancel();
+      await controller.dispose();
+      await kernel.dispose();
+    }, timeout: const Timeout(Duration(seconds: 30)));
+
+    test('a lagging engine-fallback refresh cannot overwrite a newer play', () async {
+      final adapters = {
+        'engine-a': _fake('engine-a', failOn: const {'open'}),
+        'engine-b': _fake('engine-b'),
+      };
+      final kernel = _kernel(adapters);
+      final gate = Completer<List<PlayerSource>>();
+      var calls = 0;
+      final controller = _controller(
+        kernel,
+        sourceReadyTimeout: const Duration(seconds: 8),
+        onEngineFallbackSources: (String engine, List<PlayerSource> sources) {
+          calls++;
+          if (calls == 1) {
+            return gate.future;
+          }
+          return Future<List<PlayerSource>>.value(const <PlayerSource>[]);
+        },
+      );
+
+      final failures = <PlayerFailure>[];
+      final subscription = controller.onError.listen(failures.add);
+
+      final first = controller.play(_request(['https://a.example/live.flv']));
+
+      final waitResolver = DateTime.now().add(const Duration(seconds: 5));
+      while (DateTime.now().isBefore(waitResolver) && calls == 0) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(calls, 1, reason: 'the first sweep must reach the engine fallback resolver');
+
+      final next = controller.play(_request(['https://b.example/live.flv']));
+      gate.complete(<PlayerSource>[_line('https://stale.example/live.flv')]);
+
+      final deadline = DateTime.now().add(const Duration(seconds: 8));
+      while (DateTime.now().isBefore(deadline) && !adapters['engine-b']!.calls.contains('play')) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(adapters['engine-b']!.calls, contains('play'));
+
+      var nextDone = false;
+      next.then((_) => nextDone = true);
+      var position = 500;
+      final feedDeadline = DateTime.now().add(const Duration(seconds: 10));
+      while (!nextDone && DateTime.now().isBefore(feedDeadline)) {
+        adapters['engine-b']!.updatePosition(Duration(milliseconds: position));
+        position += 250;
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+      }
+      await next;
+      await first;
+
+      expect(controller.sources.map((source) => source.uri.host), ['b.example']);
+      expect(
+        adapters['engine-b']!.openedSources.map((source) => source.uri.host),
+        isNot(contains('stale.example')),
+        reason: 'a late fallback refresh from a superseded sweep must never reach an engine',
+      );
+      expect(failures, isEmpty);
+
+      await subscription.cancel();
+      await controller.dispose();
+      await kernel.dispose();
+    }, timeout: const Timeout(Duration(seconds: 40)));
+  });
+
   group('recovery source refresh', () {
     test('a recovery opens the fresh lines instead of retrying the dead one', () async {
       // The shape of an expired signed URL: the platform rejects the address
@@ -630,7 +757,8 @@ Future<void> _untilPlayRequested(FakePlayerAdapter adapter) async {
 /// stands in for a stream that is actually advancing. It seeks the adapters
 /// rather than `controller.handle`, because the handle is only published once
 /// verification has already passed — during the sweep it is still staged.
-/// Verification polls every 250 ms inside its deadline, which this covers.
+/// Verification wakes on each transport update and re-checks on a short
+/// cadence inside its deadline, both of which this covers.
 Future<void> _pumpPosition(
   Iterable<FakePlayerAdapter> adapters, {
   Duration window = const Duration(seconds: 4),
