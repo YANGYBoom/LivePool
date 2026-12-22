@@ -787,6 +787,207 @@ void main() {
       await kernel.dispose();
     }, timeout: const Timeout(Duration(seconds: 40)));
   });
+
+  group('sweep opening deadline and live EOF', () {
+    test('a staged open that hangs is retired so the next engine can play', () async {
+      final hungOpen = Completer<void>();
+      final adapterA = _fake('engine-a')
+        ..behavior = FakePlayerAdapterBehavior(
+          openDuration: const Duration(minutes: 3),
+          openGate: hungOpen,
+        );
+      final adapterB = _fake('engine-b');
+      final kernel = _kernel({'engine-a': adapterA, 'engine-b': adapterB});
+      final controller = _controller(kernel, sourceReadyTimeout: const Duration(milliseconds: 400));
+
+      final failures = <PlayerFailure>[];
+      final subscription = controller.onError.listen(failures.add);
+
+      final started = DateTime.now();
+      final playing = controller.play(
+        _request(['https://a.example/live.flv']),
+        preferredBackend: 'engine-a',
+      );
+
+      final deadline = DateTime.now().add(const Duration(seconds: 5));
+      while (DateTime.now().isBefore(deadline) && !adapterB.calls.contains('play')) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(adapterB.calls, contains('play'), reason: 'the hung engine must not stall the sweep');
+      adapterB.updatePosition(const Duration(seconds: 1));
+      await playing;
+
+      expect(DateTime.now().difference(started), lessThan(const Duration(seconds: 4)));
+      expect(controller.backendId, 'engine-b');
+      expect(controller.handle, isNotNull);
+      expect(failures, isEmpty);
+      expect(kernel.handles, hasLength(1));
+
+      hungOpen.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(adapterA.calls, contains('dispose'));
+      expect(controller.backendId, 'engine-b');
+      expect(failures, isEmpty);
+
+      await subscription.cancel();
+      await controller.dispose();
+      await kernel.dispose();
+    }, timeout: const Timeout(Duration(seconds: 15)));
+
+    test('a same-engine line switch releases a handle whose open never finishes', () async {
+      final secondOpen = Completer<void>();
+      final adapter = _fake('engine-a');
+      final kernel = _kernel({'engine-a': adapter});
+      final controller = _controller(kernel, sourceReadyTimeout: const Duration(milliseconds: 400));
+
+      final failures = <PlayerFailure>[];
+      final subscription = controller.onError.listen(failures.add);
+
+      final playing = controller.play(
+        _request(['https://a.example/live.flv', 'https://b.example/live.flv'], allowEngineFallback: false),
+      );
+      await _untilPlayRequested(adapter);
+      adapter.updatePosition(const Duration(seconds: 1));
+      await playing;
+      expect(controller.handle, isNotNull);
+
+      adapter.behavior = FakePlayerAdapterBehavior(
+        openDuration: const Duration(minutes: 3),
+        openGate: secondOpen,
+      );
+      final started = DateTime.now();
+      await controller.switchLine(1);
+      final elapsed = DateTime.now().difference(started);
+
+      expect(elapsed, lessThan(const Duration(seconds: 4)));
+      expect(controller.handle, isNull);
+      expect(kernel.handles, isEmpty);
+      expect(failures, hasLength(1));
+      expect(failures.single.code, PlayerErrorCode.noPlayableStream);
+
+      secondOpen.complete();
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+      expect(adapter.calls, contains('dispose'));
+      expect(controller.handle, isNull);
+      expect(kernel.handles, isEmpty);
+
+      await subscription.cancel();
+      await controller.dispose();
+      await kernel.dispose();
+    }, timeout: const Timeout(Duration(seconds: 15)));
+
+    test('close silences a staged handle before its delayed open finishes', () async {
+      final openGate = Completer<void>();
+      final adapter = _fake('engine-a')
+        ..behavior = FakePlayerAdapterBehavior(
+          openDuration: const Duration(minutes: 3),
+          openGate: openGate,
+        );
+      final kernel = _kernel({'engine-a': adapter});
+      final controller = _controller(kernel);
+
+      final stagedReady = Completer<PlayerHandle>();
+      controller.onPlayerStaged = (handle) {
+        if (!stagedReady.isCompleted) stagedReady.complete(handle);
+      };
+
+      final playing = controller.play(_request(['https://a.example/live.flv'], allowEngineFallback: false));
+      final staged = await stagedReady.future.timeout(const Duration(seconds: 2));
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      final closing = controller.close();
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+
+      expect(adapter.calls, contains('silenceNow'));
+      expect(staged.disposed, isFalse);
+
+      openGate.complete();
+      await closing;
+      await playing;
+
+      expect(staged.disposed, isTrue);
+      expect(controller.handle, isNull);
+      expect(kernel.handles, isEmpty);
+
+      await controller.dispose();
+      await kernel.dispose();
+    }, timeout: const Timeout(Duration(seconds: 10)));
+
+    test('live EOF enqueues recovery and reopens the playing line', () async {
+      final adapters = {'engine-a': _fake('engine-a')};
+      final adapter = adapters['engine-a']!;
+      final kernel = _kernel(adapters);
+      final controller = _controller(kernel);
+
+      final failures = <PlayerFailure>[];
+      final subscription = controller.onError.listen(failures.add);
+
+      final playing = controller.play(
+        _request(['https://a.example/live.flv'], allowEngineFallback: false),
+      );
+      await _untilPlayRequested(adapter);
+      adapter.updatePosition(const Duration(seconds: 1));
+      await playing;
+      expect(adapter.openedSources, hasLength(1));
+
+      adapter.emitCompleted();
+
+      final deadline = DateTime.now().add(const Duration(seconds: 3));
+      while (DateTime.now().isBefore(deadline) &&
+          adapter.calls.where((call) => call == 'play').length < 2) {
+        await Future<void>.delayed(const Duration(milliseconds: 20));
+      }
+      expect(
+        adapter.calls.where((call) => call == 'play').length,
+        greaterThanOrEqualTo(2),
+        reason: 'live EOF must enter recovery and replay the line',
+      );
+      expect(adapter.openedSources, hasLength(2));
+
+      adapter.updatePosition(const Duration(seconds: 2));
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+      expect(controller.handle, isNotNull);
+      expect(failures, isEmpty);
+
+      await subscription.cancel();
+      await controller.dispose();
+      await kernel.dispose();
+    }, timeout: const Timeout(Duration(seconds: 15)));
+
+    test('a completed event on a non-live source does not trigger live recovery', () async {
+      final adapters = {'engine-a': _fake('engine-a')};
+      final adapter = adapters['engine-a']!;
+      final kernel = _kernel(adapters);
+      final controller = _controller(kernel);
+
+      final uri = Uri.parse('https://a.example/movie.mp4');
+      final source = PlayerSource(
+        id: SourceId(uri.toString()),
+        uri: uri,
+        type: SourceType.remote,
+        protocol: SourceProtocol.fromScheme(uri.scheme),
+        mediaType: SourceMediaType.video,
+        format: SourceFormat.fromUri(uri),
+      );
+
+      final playing = controller.play(
+        LiveSourceRequest(sources: <PlayerSource>[source], allowEngineFallback: false),
+      );
+      await _untilPlayRequested(adapter);
+      adapter.updatePosition(const Duration(seconds: 1));
+      await playing;
+
+      adapter.emitCompleted();
+      await Future<void>.delayed(const Duration(milliseconds: 200));
+
+      expect(adapter.openedSources, hasLength(1));
+      expect(adapter.calls.where((call) => call == 'open').length, 1);
+      expect(controller.handle, isNotNull);
+
+      await controller.dispose();
+      await kernel.dispose();
+    }, timeout: const Timeout(Duration(seconds: 15)));
+  });
 }
 
 /// Waits until the sweep has opened the source and asked for playback — the

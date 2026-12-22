@@ -104,14 +104,13 @@ final class LiveWatchdogs {
     this.enabled = true,
   }) : _capabilities = capabilities;
 
-  /// Opened-but-not-playing deadline.
+  /// Opening and opened-but-not-playing deadline.
   ///
   /// Zero disables this watchdog.
   ///
-  /// This is also how long the sweep's verification gives a candidate to
-  /// produce its first position advance — one question, one deadline.
-  /// Verification runs *before* this watchdog is armed, so the two never
-  /// overlap; they are the same tolerance applied to consecutive phases.
+  /// The sweep applies the same duration separately to opening the candidate
+  /// and to its first position advance. Verification runs *before* this
+  /// watchdog is armed, so the two windows never overlap.
   ///
   /// It is deliberately generous. A live source can legitimately take this
   /// long to show a position while the engine is still working: an HLS

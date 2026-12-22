@@ -330,7 +330,7 @@ extension _LivePlaybackSweep on LivePlaybackController {
 
     _sweepAdapterError = null;
 
-    await handle.open(source);
+    await _openCandidate(handle, source);
 
     // Same fencing as the staged path applies after its open: a superseding
     // play of exactly this playback wants this candidate committed, so the
@@ -360,6 +360,46 @@ extension _LivePlaybackSweep on LivePlaybackController {
     watchdogs.armSourceReady();
 
     _setState(_liveState(PlayerPlaybackState.buffering));
+  }
+
+  /// Opens [source] on [handle], bounding the call by the watchdog's
+  /// source-ready deadline.
+  ///
+  /// A native open that never completes cannot be cancelled, so on timeout
+  /// the handle is retired: detached from the controller, removed from the
+  /// kernel immediately and disposed in the background, letting the sweep
+  /// advance to the next candidate on the same engine.
+  Future<void> _openCandidate(PlayerHandle handle, PlayerSource source) async {
+    final timeout = watchdogs.sourceReadyTimeout;
+    if (timeout <= Duration.zero) {
+      await handle.open(source);
+      return;
+    }
+
+    try {
+      await handle.open(source).timeout(timeout);
+    } on TimeoutException {
+      if (identical(_handle, handle)) {
+        await _adapterSub?.cancel();
+        _adapterSub = null;
+        await _backendSub?.cancel();
+        _backendSub = null;
+        _handle = null;
+        _currentSource = null;
+        watchdogs
+          ..cancelAll()
+          ..updateCapabilities(null);
+      }
+
+      // release removes the handle from the kernel synchronously, then waits
+      // for disposal behind the still-running open. Let that cleanup finish
+      // in the background instead of delaying the next candidate.
+      unawaited(kernel.release(handle.id));
+      throw TimeoutException(
+        '${source.uri} on ${handle.backendId} did not finish opening within ${timeout.inSeconds}s.',
+        timeout,
+      );
+    }
   }
 
   /// Builds the replacement player for [engine], proves it plays, then
@@ -408,6 +448,8 @@ extension _LivePlaybackSweep on LivePlaybackController {
 
     final staged = await (pending ?? kernel.create(preferredBackend: engine));
 
+    _stagedCandidates.add(staged);
+
     // A staged attempt owns no subscription until it commits, so an engine
     // that fails *while opening* — a playlist that 404s, a refused connection
     // — told the sweep nothing at all: verification sat out its whole window
@@ -427,11 +469,17 @@ extension _LivePlaybackSweep on LivePlaybackController {
       staged.setRecoveryEnabled(false);
       staged.declarePlayIntent(true);
 
+      if (_abandoned(generation) && !_supersededBySamePlayback(engine, source)) {
+        throw StateError('Staged engine $engine was abandoned before open.');
+      }
+
+      onPlayerStaged?.call(staged);
+
       if (_audioOnly) {
         await staged.setAudioOnly(true);
       }
 
-      await staged.open(source);
+      await _openCandidate(staged, source);
 
       if (_abandoned(generation) && !_supersededBySamePlayback(engine, source)) {
         throw StateError('Staged engine $engine was abandoned mid-open.');
@@ -493,6 +541,8 @@ extension _LivePlaybackSweep on LivePlaybackController {
       }
 
       rethrow;
+    } finally {
+      _stagedCandidates.remove(staged);
     }
 
     // The commit above already happened, so a superseded generation only

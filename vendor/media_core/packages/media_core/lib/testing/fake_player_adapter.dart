@@ -163,6 +163,7 @@ final class FakePlayerAdapter implements PlayerAdapter {
 
   @override
   Future<void> silenceNow() async {
+    calls.add('silenceNow');
     silenceCount++;
     behavior.maybeFail('silenceNow');
     _mirror = _mirror.copyWith(volume: 0, playing: false, paused: true);

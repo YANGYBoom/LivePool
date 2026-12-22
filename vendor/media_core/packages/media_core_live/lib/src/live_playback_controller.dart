@@ -89,6 +89,7 @@ final class LivePlaybackController {
     LiveWatchdogs? watchdogs,
     this.onEngineFallbackSources,
     this.onRecoverySources,
+    this.onPlayerStaged,
   }) : watchdogs = watchdogs ?? LiveWatchdogs() {
     _wireWatchdogs();
   }
@@ -108,6 +109,11 @@ final class LivePlaybackController {
   ///
   /// Null — the default — re-opens the lines the sweep already holds.
   final RecoverySourceResolver? onRecoverySources;
+
+  /// Called when the current sweep has created its candidate, before that
+  /// handle is opened. A surface may bind to it immediately while leaving
+  /// adoption to [onHandleChanged].
+  void Function(PlayerHandle handle)? onPlayerStaged;
 
   /// Watchdog bundle inferring stalls.
   final LiveWatchdogs watchdogs;
@@ -141,6 +147,15 @@ final class LivePlaybackController {
   /// candidate transition. A sweep superseded while the refresh ran releases
   /// the prefetch instead of consuming it.
   Future<PlayerHandle>? _engineSwitchPlayer;
+
+  final Set<PlayerHandle> _stagedCandidates = <PlayerHandle>{};
+
+  void _silenceStagedCandidates() {
+    for (final handle in _stagedCandidates) {
+      handle.declarePlayIntent(false);
+      unawaited(handle.silenceNow().catchError((Object _) {}));
+    }
+  }
 
   /// Bumped by [play] and [close]. A sweep captures it when it starts and
   /// abandons itself if it moved meanwhile.
@@ -294,6 +309,8 @@ final class LivePlaybackController {
     _playbackRequested = false;
     _playGeneration++;
 
+    _silenceStagedCandidates();
+
     _supersedeQueued('superseded by pause');
 
     watchdogs.cancelAll();
@@ -390,6 +407,8 @@ final class LivePlaybackController {
     _playbackRequested = false;
     _playGeneration++;
 
+    _silenceStagedCandidates();
+
     _supersedeQueued('superseded by close');
 
     watchdogs.cancelAll();
@@ -410,6 +429,8 @@ final class LivePlaybackController {
 
     _playbackRequested = false;
     _playGeneration++;
+
+    _silenceStagedCandidates();
 
     _supersedeQueued('superseded by dispose');
     watchdogs.cancelAll();

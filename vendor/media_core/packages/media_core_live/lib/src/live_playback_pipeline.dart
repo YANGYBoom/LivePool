@@ -282,9 +282,30 @@ extension _LivePlaybackPipeline on LivePlaybackController {
           unawaited(_enqueue(TaskType.recover, _runRecoverTask));
         }
 
+      case PlayerAdapterCompleted():
+        // A live broadcast / IPTV stream should never terminate with EOF;
+        // upstream TCP resets or HLS window rolls surface as completed and
+        // must immediately enter recovery instead of freezing on the last frame.
+        if (_currentSource?.type != SourceType.live) {
+          break;
+        }
+
+        const eofMessage = 'live stream ended unexpectedly (EOF)';
+        if (_draining) {
+          _sweepAdapterError = eofMessage;
+        } else if (_playbackRequested) {
+          MediaCoreLog.warning(
+            LogCategory.recovery,
+            eofMessage,
+            fields: <String, Object?>{'backend': backendId, 'line': _currentSource?.uri.toString()},
+          );
+          _supersedeQueued('superseded by live EOF');
+          _sweepStart = _sourceIndex;
+          unawaited(_enqueue(TaskType.recover, _runRecoverTask));
+        }
+
       case PlayerAdapterVideoSizeChanged():
       case PlayerAdapterStopped():
-      case PlayerAdapterCompleted():
       case PlayerAdapterOpened():
       case PlayerAdapterDurationChanged():
       case PlayerAdapterVideoReconfigured():
