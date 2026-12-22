@@ -74,10 +74,7 @@ void main() {
       expect(layout.isTrustworthy, isTrue);
 
       // 排序必须先按行再按列：左上、右上、左下、右下。
-      expect(
-        layout.cells.map((cell) => '${cell.row}${cell.column}').toList(),
-        <String>['00', '01', '10', '11'],
-      );
+      expect(layout.cells.map((cell) => '${cell.row}${cell.column}').toList(), <String>['00', '01', '10', '11']);
       // index 和列表下标一致，面板可以直接拿 index 用。
       for (var i = 0; i < layout.cells.length; i++) {
         expect(layout.cells[i].index, i);
@@ -149,7 +146,6 @@ void main() {
       expect(layout!.rows, 2);
       expect(layout.cellCount, 2);
     });
-
   });
 
   group('单人画面不能被误判成多人', () {
@@ -384,6 +380,112 @@ void main() {
       expect(layout?.cellCount ?? 0, lessThan(4), reason: '不等分的切分不能当成连麦格子');
     });
   });
+  group('平台叠层与颜色差异（虎牙/斗鱼/抖音 PK 实测形态）', () {
+    test('虎牙 1v1 PK：顶部计分条 + 居中 VS 徽标 + 底部礼物条仍认成两格', () {
+      // 480×270 的 16:9 合成画面，无分隔带硬切。顶部 24px 计分条、底部 24px
+      // 礼物条横贯全宽，中间 30px 高的 VS 徽标把接缝打断。旧判据要求整条边
+      // 连续跳变且贯穿率 >= 0.75，这种直播间会被判成单人房 —— 入口不出现。
+      final frame = _paintRgb(480, 270, (x, y) {
+        if (y < 24 || y >= 246) return const _Rgb3(22, 22, 30);
+        if (x >= 220 && x < 260 && y >= 120 && y < 150) return const _Rgb3(245, 200, 50);
+        final base = x < 240 ? const _Rgb3(50, 120, 190) : const _Rgb3(190, 90, 60);
+        return _shift(base, _grain(x, y));
+      });
+
+      final layout = detector.detect(frame, width: 480, height: 270);
+
+      expect(layout, isNotNull, reason: '带平台叠层的虎牙 1v1 PK 不该被认成单人房');
+      expect(layout!.isSplit, isTrue);
+      expect(layout.cellCount, 2);
+      expect(layout.cells[0].width, closeTo(0.5, 0.05));
+      expect(layout.cells[1].width, closeTo(0.5, 0.05));
+      expect(layout.isTrustworthy, isTrue, reason: '置信度要够裁切，否则面板退回通用预设');
+    });
+
+    test('等亮但不同色的两路画面也能认出（旧版只看亮度会漏）', () {
+      // 左深蓝、右深红：亮度只差约 8 级，但颜色差 66。旧判据只看 luma，
+      // 会把这种 PK 房当成整幅同一画面。
+      final frame = _paintRgb(320, 180, (x, y) {
+        final base = x < 160 ? const _Rgb3(40, 42, 140) : const _Rgb3(140, 42, 40);
+        return _shift(base, _grain(x, y) ~/ 2);
+      });
+
+      final layout = detector.detect(frame, width: 320, height: 180);
+
+      expect(layout, isNotNull);
+      expect(layout!.cellCount, 2);
+    });
+
+    test('上下 PK（竖屏抖音/快手形态）+ 居中横条 → 2 行', () {
+      final frame = _paintRgb(270, 480, (x, y) {
+        if (x >= 110 && x < 160 && y >= 220 && y < 260) return const _Rgb3(245, 200, 50);
+        final base = y < 240 ? const _Rgb3(70, 110, 150) : const _Rgb3(180, 130, 90);
+        return _shift(base, _grain(x, y));
+      });
+
+      final layout = detector.detect(frame, width: 270, height: 480);
+
+      expect(layout, isNotNull);
+      expect(layout!.rows, 2);
+      expect(layout.cellCount, 2);
+    });
+
+    test('田字四格带顶部计分条与中央连接徽标仍认成 4 格', () {
+      final frame = _paintRgb(480, 270, (x, y) {
+        if (y < 20) return const _Rgb3(24, 24, 30);
+        if (x >= 226 && x < 254 && y >= 122 && y < 148) return const _Rgb3(240, 200, 60);
+        final left = x < 240;
+        final top = y < 135;
+        final base = left
+            ? (top ? const _Rgb3(50, 100, 170) : const _Rgb3(170, 80, 50))
+            : (top ? const _Rgb3(190, 70, 90) : const _Rgb3(90, 140, 90));
+        return _shift(base, _grain(x, y));
+      });
+
+      final layout = detector.detect(frame, width: 480, height: 270);
+
+      expect(layout, isNotNull);
+      expect(layout!.cellCount, 4);
+      expect(layout.columns, 2);
+      expect(layout.rows, 2);
+    });
+
+    test('虎牙队长居中三列（1+1+1）+ 顶部计分条 + 居中徽标 → 3 格', () {
+      // 左小格 0..120、中间队长 120..360、右小格 360..480；顶部计分条遮住
+      // 三列上部，中间的 PK 徽标同时压住两条接缝。
+      final frame = _paintRgb(480, 270, (x, y) {
+        if (y < 22) return const _Rgb3(22, 22, 30);
+        if (x >= 228 && x < 252 && y >= 122 && y < 148) return const _Rgb3(245, 200, 50);
+        final base = x < 120
+            ? const _Rgb3(70, 110, 180)
+            : x < 360
+            ? const _Rgb3(180, 110, 70)
+            : const _Rgb3(80, 160, 110);
+        return _shift(base, _grain(x, y));
+      });
+
+      final layout = detector.detect(frame, width: 480, height: 270);
+
+      expect(layout, isNotNull);
+      expect(layout!.cellCount, 3);
+      expect(layout.columns, 3);
+      expect(layout.isTrustworthy, isTrue);
+      expect(layout.cells[1].width, closeTo(0.5, 0.08));
+    });
+
+    test('非对等的竖边（单人游戏画面贴着 UI 面板）不再认成两格', () {
+      // 设备实测的单人游戏房误判：游戏画面占左 76%，右侧是阵容面板。
+      // 旧判据把它当成 1v1 分屏；网格均衡闸要求两格尺寸相近，必须拒绝。
+      final frame = _paintRgb(320, 180, (x, y) {
+        final base = x < 243 ? const _Rgb3(60, 90, 140) : const _Rgb3(200, 190, 170);
+        return _shift(base, _grain(x, y));
+      });
+
+      final layout = detector.detect(frame, width: 320, height: 180);
+
+      expect(layout, isNull, reason: '76%/24% 的单人房边缘不是对等的两格 PK');
+    });
+  });
 }
 
 /// 把 `(x, y) -> 灰度` 画成 RGBA 缓冲。
@@ -410,3 +512,28 @@ Uint8List _paint(int width, int height, int Function(int x, int y) luma) {
 /// 用确定性公式而不是 `math.Random`：测试失败时能复现同一张图，
 /// 不需要靠种子碰运气。
 int _grain(int x, int y) => (x * 7 + y * 11) % 80 - 40;
+
+/// 把 `(x, y) -> RGB` 画成 RGBA 缓冲（颜色判据用）。
+Uint8List _paintRgb(int width, int height, _Rgb3 Function(int x, int y) rgb) {
+  final data = Uint8List(width * height * 4);
+  for (var y = 0; y < height; y++) {
+    for (var x = 0; x < width; x++) {
+      final value = rgb(x, y);
+      final offset = (y * width + x) * 4;
+      data[offset] = value.r.clamp(0, 255).toInt();
+      data[offset + 1] = value.g.clamp(0, 255).toInt();
+      data[offset + 2] = value.b.clamp(0, 255).toInt();
+      data[offset + 3] = 255;
+    }
+  }
+  return data;
+}
+
+_Rgb3 _shift(_Rgb3 base, int delta) => _Rgb3(base.r + delta, base.g + delta, base.b + delta);
+
+class _Rgb3 {
+  const _Rgb3(this.r, this.g, this.b);
+  final int r;
+  final int g;
+  final int b;
+}

@@ -31,14 +31,7 @@ enum SplitProbeStatus {
 
 /// 探测结果。`layout` 只在 [SplitProbeStatus.split] 下非空。
 class SplitProbeResult {
-  const SplitProbeResult._(
-    this.status, {
-    this.layout,
-    this.width = 0,
-    this.height = 0,
-    this.source,
-    this.detail,
-  });
+  const SplitProbeResult._(this.status, {this.layout, this.width = 0, this.height = 0, this.source, this.detail});
 
   const SplitProbeResult.idle() : this._(SplitProbeStatus.idle);
 
@@ -173,13 +166,7 @@ class SplitLayoutProbe {
         ? _contentInsets(frame.rgba, width: frame.width, height: frame.height)
         : NormalizedVideoInsets.none;
     return SplitProbeResult.split(
-      rebaseSplitLayout(
-        layout,
-        left: insets.left,
-        top: insets.top,
-        right: insets.right,
-        bottom: insets.bottom,
-      ),
+      rebaseSplitLayout(layout, left: insets.left, top: insets.top, right: insets.right, bottom: insets.bottom),
       width: frame.width,
       height: frame.height,
       source: shot.source,
@@ -490,8 +477,12 @@ Future<SplitProbeResult> probeSplitByVote({
 }
 
 /// 两套格子几何是否「同一套」。
+///
+/// 只比每个格子的实际矩形，不比 `columns` / `rows` 这两个说明性字段。
+/// 同一个 3 格画面可能这一帧走规则网格（columns=3, rows=1），下一帧走非对称
+/// 路径（两条切线只在一侧，columns=2, rows=2）—— 矩形完全一样，若把行列数
+/// 当身份会误判成几何不一致，投票直接退回单人。
 bool _sameGeometry(SplitLayout a, SplitLayout b, double tolerance) {
-  if (a.columns != b.columns || a.rows != b.rows) return false;
   if (a.cells.length != b.cells.length) return false;
   for (var i = 0; i < a.cells.length; i++) {
     final SplitCell ca = a.cells[i];

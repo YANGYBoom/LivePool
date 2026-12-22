@@ -547,18 +547,19 @@ String fallbackSplitRegionLabel(String key) => switch (key) {
 
 /// 播放控制栏里的「只看一位」按钮。
 ///
-/// 显隐只看一件事：**画面里是不是真的认出了两格以上**（外加「用户已经选过
-/// 区域」这个例外，否则裁进单人画面后没有退出的地方）。
+/// 显隐取决于两路信号取「或」：**画面里真的认出两格以上**，或**平台明确
+/// 下发正在 PK**（目前只有 B 站会填 `isPk`），外加「用户已经选过区域」这个
+/// 例外，否则裁进单人画面后没有退出的地方。
 ///
-/// 不按平台的 `isPk` 字段判断：全库只有 B 站会填这个字段，虎牙和斗鱼的详情
-/// 响应里连一个 PK 相关字段都没有，按字段判断会让这两家最典型的多人 PK 房
-/// 彻底没有入口。也不按「能播就给」判断：单人房挂一个点了只能放大局部的
-/// 按钮，会被误解成房间在 PK。这两条弯路都走过，具体原因见
+/// 不能只按平台的 `isPk` 判断：虎牙、斗鱼、抖音、快手的详情响应里连一个
+/// PK 相关字段都没有，按字段判断会让这些平台最典型的多人 PK 房彻底没有
+/// 入口。也不按「能播就给」判断：单人房挂一个点了只能放大局部的按钮，会被
+/// 误解成房间在 PK。两路信号取「或」的完整理由见
 /// [shouldShowSplitRegionEntry]。
 ///
-/// 这条规则能立住的前提是识别器认得出无缝拼接（两路画面直接硬切、中间没有
-/// 分隔带）。`SplitLayoutDetector` 的硬切判据补上之后，最常见的双人连麦形态
-/// 才不会被漏掉。
+/// 这条规则能立住的前提是识别器认得出无缝拼接、平台叠层与颜色差异。
+/// `SplitLayoutDetector` 的硬切判据补上之后，最常见的双人连麦形态才不会被
+/// 漏掉。
 class SplitRegionButton extends StatelessWidget {
   const SplitRegionButton({
     super.key,
@@ -615,7 +616,11 @@ class SplitRegionButton extends StatelessWidget {
       // 裁剪生效时必须显示：用户可能正处在单人视角里，得留一个能退出的入口。
       // 其余情况看画面里到底认出了几格 —— 单人房不给按钮。
       final bool active = controller.splitRegion.value != null;
-      if (!shouldShowSplitRegionEntry(hasDetectedSplit: controller.hasDetectedSplit, hasManualRegion: active)) {
+      if (!shouldShowSplitRegionEntry(
+        hasDetectedSplit: controller.hasDetectedSplit,
+        hasManualRegion: active,
+        platformSaysPk: controller.room.isPk == true,
+      )) {
         return const SizedBox.shrink();
       }
       return IconButton(

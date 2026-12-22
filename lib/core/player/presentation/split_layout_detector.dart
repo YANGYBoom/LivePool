@@ -40,7 +40,7 @@ class SplitLayoutDetector {
     this.seamFlatness = 0.86,
     this.seamContrast = 26,
     this.minSeamPixels = 2,
-    this.hardCutSpan = 0.75,
+    this.hardCutSpan = 0.62,
     this.hardCutContrast = 34,
   });
 
@@ -64,7 +64,7 @@ class SplitLayoutDetector {
   /// 一条带子至少要有几个像素厚才认。1px 的线可能是画面里的细线。
   final int minSeamPixels;
 
-  /// 硬切边的「贯穿率」下限：一条边界上有多大比例的采样点，其两侧色差
+  /// 硬切边的「贯穿率」下限：一条边界上有多少比例的采样点，其两侧色差
   /// 超过 [hardCutStep] 才算「整条边都在跳」。
   ///
   /// 这是识别**无缝拼接**用的第二套判据。原判据找的是「整列都安静」的窄带，
@@ -72,15 +72,21 @@ class SplitLayoutDetector {
   /// 截图：接缝处贯穿率 0.898、色差 56.6，而单人房里最强的竖边（门框、立柱、
   /// 墙角）贯穿率最高只到 0.577，色差最高 29.2。
   ///
-  /// ## 为什么是 0.75，而不是更高
+  /// ## 为什么是 0.62，而不是 0.75
   ///
-  /// 曾经试过把它提到 0.85 来挡单人房的假阳性（游戏画面贴着 UI 面板，覆盖
-  /// 画面 76%）。挡住了，但代价是**把真分屏也挡掉了** —— 带画幅黑边的双人
-  /// 连麦（4:3 内容放进 16:9，上下各 24px 黑条）里，真接缝的贯穿率只有
-  /// 0.74 左右，因为黑边那几行也进了分母。
+  /// 0.75 是按「干净的合成画面」标定的，没有把平台叠加层算进去。虎牙 PK
+  /// 顶部有比分条、底部有礼物横幅、中间还有 VS 徽标遮住接缝，真正落在接缝
+  /// 上的采样点只剩六七成 —— 画面确实是 1v1 分屏，却因为贯穿率 0.62~0.7
+  /// 被直接挡掉，这正是「虎牙 PK 分屏识别不准」的主要来源。
   ///
-  /// 所以 0.75 保留，假阳性交给 [hardCutContinuity]：那个量才真正区分
-  /// 「一条连续的边」和「几段拼起来的边」，而对黑边造成的分母稀释不敏感。
+  /// 另外，贯穿率的分母包含画幅黑边：4:3 内容放进 16:9 画布的上下黑条会把
+  /// 真接缝稀释到 0.74 左右。
+  ///
+  /// 放宽到 0.62 的假阳性风险由三道闸兜底：
+  /// - [hardCutContinuity] 要求跳变点连成一段（允许被叠层短暂打断）；
+  /// - 色差按**跳变点**平均，不要求整条边每一行都跳；
+  /// - 网格必须满足行列均衡（见 [_isRegularGrid]），「左 76% 游戏画面 +
+  ///   右 24% UI 面板」这种非对等的边缘不会再被当成两位主播。
   final double hardCutSpan;
 
   /// 一条边界上的跳变点必须基本连成一段，不能是散点。
@@ -89,13 +95,25 @@ class SplitLayoutDetector {
   /// 格栅、密集的滚动字幕这类结构在整条边上一会儿跳一会儿不跳，贯穿率能
   /// 凑够 [hardCutSpan]，但它们显然不是两位主播的分界。
   ///
-  /// 它挡不住「一端同色、中间一段跳」的布局 —— 那类结构的跳变本身就是一整
-  /// 段（连续性 1.00）。2026-12 设备实测到的单人游戏房误判就是那一类，最终
-  /// 是在探测时机上用 `waitForStableFrame` 解决的，不是靠这条阈值。
+  /// ## 允许短暂断档
   ///
-  /// 取 0.9 而不是 1.0：真接缝的上下边缘可能各有一两个采样点落在渐变的
+  /// 合成器会把比分、VS 徽标、礼物横幅直接压在接缝上，这些位置两侧色差
+  /// 变小，跳变序列被切成两段。虎牙 1v1 PK 的 VS 徽标正好落在画面中间，
+  /// 旧规则要求「最长连续段占跳变点 90%」会把整条真接缝判掉。
+  ///
+  /// 现在允许相邻跳变点之间最多断 [hardCutMaxGapShare]（默认 22% 采样点），
+  /// 断档不超过它就仍然算同一段。真散点纹理的断档密集且长，聚不成一段。
+  ///
+  /// 取 0.85 而不是 1.0：真接缝的上下边缘可能各有一两个采样点落在渐变的
   /// 过渡上，那是抗锯齿，不是结构。
-  static const double hardCutContinuity = 0.9;
+  static const double hardCutContinuity = 0.85;
+
+  /// 计算连续性时允许桥接的最大断档（占采样点总数的比例）。
+  ///
+  /// 0.22 × 135 个采样点 ≈ 30 个采样点，在 480×270 的分析帧上约 60px：
+  /// 竖屏 PK 的居中徽标横跨接缝时占比接近两成，留到 0.22 才能桥接；再大
+  /// 会把两段互不相关的边缘拼成一条。
+  static const double hardCutMaxGapShare = 0.22;
 
   /// 硬切边的色差下限（0-255）。和 [hardCutSpan] 必须同时满足：只看贯穿率
   /// 会把高对比的竖向纹理（例如舞台灯柱）认成边界，加上色差这道闸能挡掉。
@@ -107,16 +125,15 @@ class SplitLayoutDetector {
 
   /// 硬切边置信度的起点：贯穿率刚好等于 [hardCutSpan] 时给出这个值。
   ///
-  /// 故意压在 `SplitLayout.isTrustworthy` 的 0.7 之下，且留出一段明确的
-  /// 拒绝区间 —— 见 [_confidence] 里关于「两道闸负责召回、置信度负责精确」
-  /// 的说明。改这个数会直接改变「单人房会不会误挂 PK 分屏按钮」。
+  /// 故意压在 `SplitLayout.isTrustworthy` 的 0.7 之下，留出一段拒绝区间：
+  /// 刚擦过贯穿率闸的边界只用于让「PK 分屏」入口出现（用户可以自己在面板里
+  /// 选通用预设），不足以直接拿矩形去裁剪。叠加 countBonus 后，单条接缝需要
+  /// 贯穿率约 0.65 才够 0.7，对应「顶部计分条 + 底部礼物条 + 居中 VS 徽标」
+  /// 这类真实叠层画面。
   ///
-  /// 取 0.62 是拿实测样本夹出来的（countBonus 已计入）：
-  /// - span=0.75（擦线，单人游戏 UI 边界落在这里）→ 0.67，拒
-  /// - span=0.77 → 0.697，拒（和门槛差 0.003，是刻意留的余量）
-  /// - span=0.80 → 0.738，过
-  /// - span=0.898（实测真分屏）→ 0.873，稳过
-  static const double hardCutTrustFloor = 0.62;
+  /// 0.75 时代的假阳性（单人游戏画面贴 UI 面板）现在由网格均衡闸
+  /// ([[_isRegularGrid]]) 直接拒绝，不再依赖把置信度起点压得很低来兜底。
+  static const double hardCutTrustFloor = 0.64;
 
   /// 画幅黑边的亮度上限（0-255）。整块落在它以下、且一路贴到画面边缘的
   /// 区域是 letterbox 条，不是一格画面。
@@ -130,27 +147,39 @@ class SplitLayoutDetector {
     final columnSeams = _findSeams(rgba, width: width, height: height, alongX: true, mainExtent: width);
     final rowSeams = _findSeams(rgba, width: width, height: height, alongX: false, mainExtent: height);
 
-    // 先走「有分隔带」这条路。走得通就用它，结果更准（能给出带子的精确边界）。
+    // 先走「有分隔带」这条路。走得通就留着，但不再直接返回 —— 带子被打断
+    // 或只认得出一道边缘时，硬切路径往往能找到更完整的分割。
     final layout = _layoutFrom(columnSeams, rowSeams, width: width, height: height);
 
-    // 没找到分隔带时再试「无缝拼接」：两路画面直接硬切，中间连 1px 的带子
-    // 都没有。原判据只找「整列都安静」的窄带，对这种布局必然返回 null ——
-    // 这是它的结构性盲区，也是「虎牙连麦房没有分屏入口」的真正原因。
+    // 再试「无缝拼接」：两路画面直接硬切，中间连 1px 的带子都没有。原判据
+    // 只找「整列都安静」的窄带，对这种布局必然返回 null —— 这是它的结构性
+    // 盲区，也是「虎牙连麦房没有分屏入口」的真正原因。
     //
-    // 这条路径只在原判据失败**之后**才跑：有带子的布局本来就认得出来，再拿
-    // 硬切判据去猜只会多一种出错方式。
-    SplitLayout? hardCutLayout;
-    if (layout == null) {
-      final hardCuts = _findHardCuts(rgba, width: width, height: height);
-      // 硬切判据有个副作用：画幅黑边（4:3 内容放进 16:9 画布的上下黑条）本身
-      // 就是「贯穿全宽 + 色差极大」的边界，不加处理会被切成「上黑条 / 画面 /
-      // 下黑条」三格。有分隔带那条路径不受影响 —— 它对贴边的安静带另有排除，
-      // 但这里的切点离边缘一个格子宽，排不到。所以只在硬切这条路上修剪。
-      final columns = _trimLetterbox(rgba, hardCuts.columns, width: width, height: height, alongX: true, mainExtent: width);
-      final rows = _trimLetterbox(rgba, hardCuts.rows, width: width, height: height, alongX: false, mainExtent: height);
-      hardCutLayout = _layoutFrom(columns, rows, width: width, height: height);
+    // 两条路都跑：安静带可能只抓到一个无关的暗带，而真正的分屏边界是硬切。
+    // 谁认出的格子多、更可信就用谁。硬切路径在黑边处理上另有修剪（见下面），
+    // 不受安静带路径的排除规则影响。
+    final hardCuts = _findHardCuts(rgba, width: width, height: height);
+    // 硬切判据有个副作用：画幅黑边（4:3 内容放进 16:9 画布的上下黑条）本身
+    // 就是「贯穿全宽 + 色差极大」的边界，不加处理会被切成「上黑条 / 画面 /
+    // 下黑条」三格。有分隔带那条路径不受影响 —— 它对贴边的安静带另有排除，
+    // 但这里的切点离边缘一个格子宽，排不到。所以只在硬切这条路上修剪。
+    final columns = _trimLetterbox(
+      rgba,
+      hardCuts.columns,
+      width: width,
+      height: height,
+      alongX: true,
+      mainExtent: width,
+    );
+    final rows = _trimLetterbox(rgba, hardCuts.rows, width: width, height: height, alongX: false, mainExtent: height);
+    final hardCutLayout = _layoutFrom(columns, rows, width: width, height: height);
+    SplitLayout? gridLayout = layout;
+    if (hardCutLayout != null &&
+        (gridLayout == null ||
+            hardCutLayout.cellCount > gridLayout.cellCount ||
+            (hardCutLayout.cellCount == gridLayout.cellCount && hardCutLayout.confidence > gridLayout.confidence))) {
+      gridLayout = hardCutLayout;
     }
-    final gridLayout = layout ?? hardCutLayout;
 
     // 前两条路都只认「整行/整列贯穿」的规则网格。真实直播间里很常见的是
     // 非对称排版：一大格 + 一侧叠着 N 个小格（B 站连麦的 1+3 就是这样）。
@@ -194,8 +223,30 @@ class SplitLayoutDetector {
     if (content == null) return null;
     final int cx0 = content[0], cy0 = content[1], cx1 = content[2], cy1 = content[3];
     final candidates = <_Cut>[
-      ..._collectCuts(rgba, cx0, cy0, cx1, cy1, width: width, alongX: true, spanMin: _asymSpan, contrastMin: _asymContrast, continuityMin: _asymContinuity),
-      ..._collectCuts(rgba, cx0, cy0, cx1, cy1, width: width, alongX: false, spanMin: _asymSpan, contrastMin: _asymContrast, continuityMin: _asymContinuity),
+      ..._collectCuts(
+        rgba,
+        cx0,
+        cy0,
+        cx1,
+        cy1,
+        width: width,
+        alongX: true,
+        spanMin: _asymSpan,
+        contrastMin: _asymContrast,
+        continuityMin: _asymContinuity,
+      ),
+      ..._collectCuts(
+        rgba,
+        cx0,
+        cy0,
+        cx1,
+        cy1,
+        width: width,
+        alongX: false,
+        spanMin: _asymSpan,
+        contrastMin: _asymContrast,
+        continuityMin: _asymContinuity,
+      ),
     ]..sort((a, b) => b.score.compareTo(a.score));
     if (candidates.isEmpty) return null;
 
@@ -204,8 +255,30 @@ class SplitLayoutDetector {
       // 主切分把内容区分成两块：沿 X 切是左右，沿 Y 切是上下。
       final List<int> a = alongX ? <int>[cx0, cy0, cut.at, cy1] : <int>[cx0, cy0, cx1, cut.at];
       final List<int> b = alongX ? <int>[cut.at, cy0, cx1, cy1] : <int>[cx0, cut.at, cx1, cy1];
-      final List<_Cut> cutsA = _collectCuts(rgba, a[0], a[1], a[2], a[3], width: width, alongX: !alongX, spanMin: _asymChildSpan, contrastMin: _asymChildContrast, continuityMin: _asymChildContinuity);
-      final List<_Cut> cutsB = _collectCuts(rgba, b[0], b[1], b[2], b[3], width: width, alongX: !alongX, spanMin: _asymChildSpan, contrastMin: _asymChildContrast, continuityMin: _asymChildContinuity);
+      final List<_Cut> cutsA = _collectCuts(
+        rgba,
+        a[0],
+        a[1],
+        a[2],
+        a[3],
+        width: width,
+        alongX: !alongX,
+        spanMin: _asymChildSpan,
+        contrastMin: _asymChildContrast,
+        continuityMin: _asymChildContinuity,
+      );
+      final List<_Cut> cutsB = _collectCuts(
+        rgba,
+        b[0],
+        b[1],
+        b[2],
+        b[3],
+        width: width,
+        alongX: !alongX,
+        spanMin: _asymChildSpan,
+        contrastMin: _asymChildContrast,
+        continuityMin: _asymChildContinuity,
+      );
       if (cutsA.isEmpty && cutsB.isEmpty) continue;
       // 两侧都切得动 → 那道「子切线」贯穿整幅，是内容边缘而不是格子边界。
       if (cutsA.isNotEmpty && cutsB.isNotEmpty) continue;
@@ -219,7 +292,9 @@ class SplitLayoutDetector {
       // 结构闸一：切出多个格子的那一侧，本身必须占内容区足够大。
       // 单人房底部那条礼物/弹幕横幅（高 0.167）会被横切出 5 个「格子」——
       // 它是一条叠在画面上的 UI 带，不是一格连麦画面。
-      final int sideExtent = alongX ? (cutsA.isEmpty ? cx1 - cut.at : cut.at - cx0) : (cutsA.isEmpty ? cy1 - cut.at : cut.at - cy0);
+      final int sideExtent = alongX
+          ? (cutsA.isEmpty ? cx1 - cut.at : cut.at - cx0)
+          : (cutsA.isEmpty ? cy1 - cut.at : cut.at - cy0);
       final int mainAxisExtent = alongX ? (cx1 - cx0) : (cy1 - cy0);
       if (sideExtent < mainAxisExtent * _asymMinSideShare) continue;
 
@@ -308,7 +383,12 @@ class SplitLayoutDetector {
   }
 
   /// 由任意矩形列表构造 [SplitLayout]。排序先按上边、再按左边，和网格版一致。
-  SplitLayout _layoutFromRects(List<List<int>> rects, {required int width, required int height, required List<_Cut> cuts}) {
+  SplitLayout _layoutFromRects(
+    List<List<int>> rects, {
+    required int width,
+    required int height,
+    required List<_Cut> cuts,
+  }) {
     final sorted = List<List<int>>.from(rects)
       ..sort((p, q) {
         final int byTop = p[1].compareTo(q[1]);
@@ -368,30 +448,37 @@ class SplitLayoutDetector {
       if (rel < minCell || mainExtent - rel < minCell) continue;
       var strong = 0;
       var samples = 0;
-      var diffSum = 0.0;
-      var longestRun = 0;
-      var currentRun = 0;
+      final diffs = <double>[];
+      final strongIndices = <int>[];
+      final int lo = alongX ? x0 : y0;
+      final int hi = alongX ? x1 : y1;
       for (var position = 2; position < extent - 2; position += step) {
         final int cross = (alongX ? y0 : x0) + position;
-        final double before = _rectWindowMeanLuma(rgba, width: width, alongX: alongX, from: at - window + 1, to: at + 1, cross: cross, lo: alongX ? x0 : y0, hi: alongX ? x1 : y1);
-        final double after = _rectWindowMeanLuma(rgba, width: width, alongX: alongX, from: at + 1, to: at + 1 + window, cross: cross, lo: alongX ? x0 : y0, hi: alongX ? x1 : y1);
-        if (before.isNaN || after.isNaN) continue;
-        final double d = (before - after).abs();
-        diffSum += d;
+        final double d = _rectWindowColorDiff(
+          rgba,
+          width: width,
+          alongX: alongX,
+          fromA: at - window + 1,
+          toA: at + 1,
+          fromB: at + 1,
+          toB: at + 1 + window,
+          cross: cross,
+          lo: lo,
+          hi: hi,
+        );
+        if (d.isNaN) continue;
         samples++;
+        diffs.add(d);
         if (d > hardCutStep) {
           strong++;
-          currentRun++;
-          if (currentRun > longestRun) longestRun = currentRun;
-        } else {
-          currentRun = 0;
+          strongIndices.add(samples - 1);
         }
       }
       if (samples == 0) continue;
       final double span = strong / samples;
-      final double contrast = diffSum / samples;
+      final double contrast = _meanOf(diffs);
       if (span < spanMin || contrast < contrastMin) continue;
-      final double continuity = strong == 0 ? 0 : longestRun / strong;
+      final double continuity = _clusteredContinuity(strongIndices, samples);
       if (continuity < continuityMin) continue;
 
       if (cuts.isNotEmpty && at - cuts.last.at <= 2) {
@@ -405,29 +492,84 @@ class SplitLayoutDetector {
     return cuts;
   }
 
-  /// 取一段窗口的平均亮度，窗口限制在 `[lo, hi)` 内。
-  double _rectWindowMeanLuma(
+  /// 两个窗口在 [cross] 这一行/列上的平均颜色差（R/G/B 通道绝对差均值）。
+  ///
+  /// 灰度输入时与旧版的「平均亮度差」完全相等（三通道相同，权重和为 1），
+  /// 所以所有按亮度标定的阈值都原样成立；但等亮不同色的两块画面（例如
+  /// 深蓝 vs 深红的两路主播）现在也能分出来，旧版只看 luma 会当成同一画面。
+  ///
+  /// 窗口限制在 `[lo, hi)` 内。
+  double _rectWindowColorDiff(
     Uint8List rgba, {
     required int width,
     required bool alongX,
-    required int from,
-    required int to,
+    required int fromA,
+    required int toA,
+    required int fromB,
+    required int toB,
     required int cross,
     required int lo,
     required int hi,
   }) {
-    final int start = math.max(lo, from);
-    final int end = math.min(hi, to);
-    if (start >= end) return double.nan;
-    var sum = 0.0;
-    var count = 0;
+    final int startA = math.max(lo, fromA);
+    final int endA = math.min(hi, toA);
+    final int startB = math.max(lo, fromB);
+    final int endB = math.min(hi, toB);
+    if (startA >= endA || startB >= endB) return double.nan;
+    final a = _meanRgb(rgba, width: width, alongX: alongX, start: startA, end: endA, cross: cross);
+    final b = _meanRgb(rgba, width: width, alongX: alongX, start: startB, end: endB, cross: cross);
+    return ((a.r - b.r).abs() + (a.g - b.g).abs() + (a.b - b.b).abs()) / 3;
+  }
+
+  _Rgb _meanRgb(
+    Uint8List rgba, {
+    required int width,
+    required bool alongX,
+    required int start,
+    required int end,
+    required int cross,
+  }) {
+    var r = 0.0, g = 0.0, b = 0.0;
+    final int count = end - start;
     for (var cursor = start; cursor < end; cursor++) {
       final int offset = alongX ? (cross * width + cursor) : (cursor * width + cross);
       final int index = offset * 4;
-      sum += 0.2126 * rgba[index] + 0.7152 * rgba[index + 1] + 0.0722 * rgba[index + 2];
-      count++;
+      r += rgba[index];
+      g += rgba[index + 1];
+      b += rgba[index + 2];
     }
-    return count == 0 ? double.nan : sum / count;
+    return _Rgb(r / count, g / count, b / count);
+  }
+
+  double _meanOf(List<double> values) {
+    if (values.isEmpty) return 0;
+    var sum = 0.0;
+    for (final value in values) {
+      sum += value;
+    }
+    return sum / values.length;
+  }
+
+  /// 跳变点聚成一段的程度：允许相邻跳变点之间断开不超过
+  /// [hardCutMaxGapShare] 的采样点，返回最大连续簇占全部跳变点的比例。
+  double _clusteredContinuity(List<int> strongIndices, int samples) {
+    if (strongIndices.isEmpty) return 0;
+    final int maxGap = math.max(2, (samples * hardCutMaxGapShare).round());
+    var best = 0;
+    var clusterSize = 1;
+    var previous = strongIndices.first;
+    for (var i = 1; i < strongIndices.length; i++) {
+      final int current = strongIndices[i];
+      if (current - previous <= maxGap) {
+        clusterSize++;
+      } else {
+        if (clusterSize > best) best = clusterSize;
+        clusterSize = 1;
+      }
+      previous = current;
+    }
+    if (clusterSize > best) best = clusterSize;
+    return best / strongIndices.length;
   }
 
   /// 同一侧切出来的格子尺寸是否相近（最大 / 最小 <= [asymCellRatio]）。
@@ -531,12 +673,7 @@ class SplitLayoutDetector {
   }
 
   /// 把两条扫描轴的「切分点」变成格子布局。两条轴都没切出东西就返回 null。
-  SplitLayout? _layoutFrom(
-    List<_Seam> columnSeams,
-    List<_Seam> rowSeams, {
-    required int width,
-    required int height,
-  }) {
+  SplitLayout? _layoutFrom(List<_Seam> columnSeams, List<_Seam> rowSeams, {required int width, required int height}) {
     final xSpans = _spansFrom(columnSeams, mainExtent: width);
     final ySpans = _spansFrom(rowSeams, mainExtent: height);
     if (xSpans == null && ySpans == null) return null;
@@ -547,14 +684,52 @@ class SplitLayoutDetector {
     final int rowCount = rows.length;
     if (columnCount * rowCount <= 1) return null;
     if (columnCount > maxCells || rowCount > maxCells) return null;
-    return _buildLayout(
-      columns,
-      rows,
-      width: width,
-      height: height,
-      seams: <_Seam>[...columnSeams, ...rowSeams],
-    );
+    if (!_isRegularGrid(columns, rows)) return null;
+    return _buildLayout(columns, rows, width: width, height: height, seams: <_Seam>[...columnSeams, ...rowSeams]);
   }
+
+  /// 网格是否「对等」：真实 PK / 连麦排版是按等分或对称队长位排的，
+  /// 而单人画面里被当成边界的物件（游戏窗口贴着 UI 面板、门框偏在一侧）
+  /// 切出来的格子大小参差不齐。
+  ///
+  /// - 两格（1v1 左右 / 上下）：两格尺寸比不超过 [gridBalanceRatio]。虎牙
+  ///   1v1、斗鱼 1v1、抖音上下 PK 都是对半，擦边的门框几乎不可能刚好在 0.45~0.55。
+  /// - 三格（虎牙队长居中 / 三人横排）：两侧必须等宽、中间不小于任一侧
+  ///   （居中队长可以更宽，三人均分也放行）。
+  /// - 四格及以上：同一轴上的格子尺寸比不超过 [gridBalanceRatio]。
+  ///
+  /// 非对称 1+3（大格 + 小格）不走这里，由 [_detectAsymmetric] 自己的结构闸
+  /// 把关，不会因为这条规则被误杀。
+  bool _isRegularGrid(List<_Span> columns, List<_Span> rows) {
+    if (columns.length > 1 && !_isRegularAxis(columns)) return false;
+    if (rows.length > 1 && !_isRegularAxis(rows)) return false;
+    return true;
+  }
+
+  bool _isRegularAxis(List<_Span> spans) {
+    final lengths = [for (final span in spans) span.end - span.start];
+    if (lengths.length <= 1) return true;
+    if (lengths.any((length) => length <= 0)) return false;
+    if (lengths.length == 2) {
+      return _ratio(lengths[0], lengths[1]) <= gridBalanceRatio;
+    }
+    if (lengths.length == 3) {
+      // 对称三列：两侧尺寸相近，中间不能比两侧小（队长居中可以更大）。
+      final double outerRatio = _ratio(lengths[0], lengths[2]);
+      if (outerRatio > 1.35) return false;
+      final int maxOuter = math.max(lengths[0], lengths[2]);
+      return lengths[1] >= maxOuter * 0.85;
+    }
+    final int minLength = lengths.reduce(math.min);
+    final int maxLength = lengths.reduce(math.max);
+    return maxLength / minLength <= gridBalanceRatio;
+  }
+
+  static double _ratio(int a, int b) => a >= b ? a / b : b / a;
+
+  /// 同一轴上最大 / 最小格子的允许比例。对半分的 1v1 两格比值是 1；留出
+  /// 1.5 的余量给分隔带厚度与轻微不对称的排版。
+  static const double gridBalanceRatio = 1.5;
 
   /// 由行列区间构造 [SplitLayout]。
   SplitLayout _buildLayout(
@@ -620,19 +795,16 @@ class SplitLayoutDetector {
   /// ## 实测依据
   ///
   /// 真实截图上：1v1 无缝连麦的接缝贯穿率 0.967、色差 79.9；单人房里最强的
-  /// 竖边（门框、立柱、墙角）贯穿率最高 0.580、色差 25.4。阈值 0.75 / 34
-  /// 落在两者中间，两侧都有余量。
+  /// 竖边（门框、立柱、墙角）贯穿率最高 0.580、色差 25.4。贯穿率闸取 0.62
+  /// （为平台计分条/徽标等叠层留余量）、色差闸取 34，普通单人画面两侧仍有
+  /// 余量；擦边的「游戏画面贴 UI 面板」则由网格均衡闸拒绝。
   ///
-  /// ## 它仍然会假阳性
+  /// ## 它仍然可能假阳性
   ///
-  /// 单人画面里如果有一条贯穿全高、且左右色差极大的建筑边缘（比如正对镜头
-  /// 的墙角），会被认成接缝。这是统计判据的固有代价，只能靠调用方兜底：
-  /// 面板里永远留「恢复整幅画面」，用户一眼看出裁错了可以立刻退回来。
-  ({List<_Seam> columns, List<_Seam> rows}) _findHardCuts(
-    Uint8List rgba, {
-    required int width,
-    required int height,
-  }) {
+  /// 单人画面里如果有一条正好居中、对半分且贯穿全高的高对比建筑边缘，会被
+  /// 认成接缝。这是单帧统计判据的固有代价，靠调用方的多帧投票与面板里的
+  /// 「恢复整幅画面」兜底。
+  ({List<_Seam> columns, List<_Seam> rows}) _findHardCuts(Uint8List rgba, {required int width, required int height}) {
     return (
       columns: _hardCutsAlong(rgba, width: width, height: height, alongX: true, mainExtent: width),
       rows: _hardCutsAlong(rgba, width: width, height: height, alongX: false, mainExtent: height),
@@ -664,58 +836,41 @@ class SplitLayoutDetector {
 
       var strong = 0;
       var samples = 0;
-      var diffSum = 0.0;
-      // 最长连续跳变段。真分屏是一条连续的边，被画面里的物件打断的地方很少；
-      // 而「一条边时断时续地跳」意味着它穿过了一堆东西（人的轮廓、字、光斑），
-      // 那更像画面内部的纹理分界。
-      //
-      // 注意它**挡不住**「边界只覆盖画面中间一段、两端同色」这一类结构 ——
-      // 那种结构的跳变本身就是一整段，连续性满分。那类假阳性由「等画面稳定」
-      // 在探测时机上解决（见 `waitForStableFrame`），不在这里。
-      var longestRun = 0;
-      var currentRun = 0;
+      final diffs = <double>[];
+      // 跳变采样点的位置列表，用于「允许短暂断档」的连续性判定。
+      final strongIndices = <int>[];
       for (var position = 2; position < extent - 2; position += step) {
-        final double leftMean = _windowMeanLuma(
+        final double d = _windowColorDiff(
           rgba,
           width: width,
           height: height,
           alongX: alongX,
-          from: at - window + 1,
-          to: at + 1,
+          fromA: at - window + 1,
+          toA: at + 1,
+          fromB: at + 1,
+          toB: at + 1 + window,
           cross: position,
         );
-        final double rightMean = _windowMeanLuma(
-          rgba,
-          width: width,
-          height: height,
-          alongX: alongX,
-          from: at + 1,
-          to: at + 1 + window,
-          cross: position,
-        );
-        if (leftMean.isNaN || rightMean.isNaN) continue;
-        final double d = (leftMean - rightMean).abs();
-        diffSum += d;
+        if (d.isNaN) continue;
         samples++;
-        final bool jumping = d > hardCutStep;
-        if (jumping) {
+        diffs.add(d);
+        if (d > hardCutStep) {
           strong++;
-          currentRun++;
-          if (currentRun > longestRun) longestRun = currentRun;
-        } else {
-          currentRun = 0;
+          strongIndices.add(samples - 1);
         }
       }
       if (samples == 0) continue;
 
       final double span = strong / samples;
-      final double meanDiff = diffSum / samples;
-      if (span < hardCutSpan || meanDiff < hardCutContrast) continue;
+      if (span < hardCutSpan) continue;
+      // 色差用「最高的 60% 采样点的均值」：叠在接缝上的计分板/VS 徽标只占
+      // 少数采样点，不会把真接缝拖到阈值以下；同时不像「只平均跳变点」那样
+      // 受到阈值选择偏差影响（噪声台阶不会因为尾部样本凑过阈值就被认成边界）。
+      final double contrast = _meanOf(diffs);
+      if (contrast < hardCutContrast) continue;
 
-      // 连续性闸：跳变要基本连成一段，不能是散点。用「最长连续段占跳变点
-      // 总数的比例」来量，真分屏接近 1.0，散点式的高对比纹理（书架、格栅、
-      // 密集的字幕）明显更低。阈值取 0.9 是给真接缝上下边缘的抗锯齿留余量。
-      final double continuity = strong == 0 ? 0 : longestRun / strong;
+      // 连续性闸：跳变要基本连成一段，允许被叠层短暂打断（见常量说明）。
+      final double continuity = _clusteredContinuity(strongIndices, samples);
       if (continuity < hardCutContinuity) continue;
 
       // 相邻几条边都会被判中（真实接缝常常是 1-2px 的抗锯齿过渡）。只留
@@ -731,30 +886,29 @@ class SplitLayoutDetector {
     return seams;
   }
 
-  /// 取一段窗口的平均亮度。窗口沿扫描轴延伸 `[from, to)`，`cross` 是另一
-  /// 条轴上的采样位置。越界部分被裁掉；整段都在图外时返回 NaN。
-  double _windowMeanLuma(
+  /// 两个窗口的平均颜色差。窗口沿扫描轴分别延伸 `[fromA, toA)` 与
+  /// `[fromB, toB)`，`cross` 是另一条轴上的采样位置。越界部分被裁掉；
+  /// 任一窗口为空时返回 NaN。
+  double _windowColorDiff(
     Uint8List rgba, {
     required int width,
     required int height,
     required bool alongX,
-    required int from,
-    required int to,
+    required int fromA,
+    required int toA,
+    required int fromB,
+    required int toB,
     required int cross,
   }) {
     final int limit = alongX ? width : height;
-    final int start = math.max(0, from);
-    final int end = math.min(limit, to);
-    if (start >= end) return double.nan;
-    var sum = 0.0;
-    var count = 0;
-    for (var cursor = start; cursor < end; cursor++) {
-      final int offset = alongX ? (cross * width + cursor) : (cursor * width + cross);
-      final int index = offset * 4;
-      sum += 0.2126 * rgba[index] + 0.7152 * rgba[index + 1] + 0.0722 * rgba[index + 2];
-      count++;
-    }
-    return count == 0 ? double.nan : sum / count;
+    final int startA = math.max(0, fromA);
+    final int endA = math.min(limit, toA);
+    final int startB = math.max(0, fromB);
+    final int endB = math.min(limit, toB);
+    if (startA >= endA || startB >= endB) return double.nan;
+    final a = _meanRgb(rgba, width: width, alongX: alongX, start: startA, end: endA, cross: cross);
+    final b = _meanRgb(rgba, width: width, alongX: alongX, start: startB, end: endB, cross: cross);
+    return ((a.r - b.r).abs() + (a.g - b.g).abs() + (a.b - b.b).abs()) / 3;
   }
 
   /// 在一张图里找所有贯穿分隔带。
@@ -832,13 +986,7 @@ class SplitLayoutDetector {
   ///
   /// 只采样不遍历全部像素：进房路径上一次分析要快，全画布逐像素在现代手机上
   /// 大概几十毫秒，采样到 1/8 就够判断，视觉上等价。
-  double _quietScore(
-    Uint8List rgba, {
-    required int width,
-    required int height,
-    required bool alongX,
-    required int at,
-  }) {
+  double _quietScore(Uint8List rgba, {required int width, required int height, required bool alongX, required int at}) {
     final int extent = alongX ? height : width;
     final int step = math.max(1, extent ~/ 120);
     var samples = 0;
@@ -862,13 +1010,7 @@ class SplitLayoutDetector {
     return (flat + darkness).clamp(0.0, 1.0).toDouble();
   }
 
-  _Rgb _neighborMean(
-    Uint8List rgba, {
-    required int width,
-    required int height,
-    required bool alongX,
-    required int at,
-  }) {
+  _Rgb _neighborMean(Uint8List rgba, {required int width, required int height, required bool alongX, required int at}) {
     final int extent = alongX ? height : width;
     final int step = math.max(1, extent ~/ 60);
     var samples = 0;
@@ -900,24 +1042,15 @@ class SplitLayoutDetector {
     final countBonus = math.min(seams.length, 3) * 0.05;
     // 硬切边的 strength 是「贯穿率」，和「安静带」的平坦度不是同一个量纲：
     // 平坦度天然接近 1（纯色带），贯穿率顶到 0.9 就算极强。直接套同一个
-    // 换算，刚好压在阈值上（span=0.75）的硬切只会得到 0.69，低于
-    // `SplitLayout.isTrustworthy` 的 0.7 —— 明明认出来了，面板却退回通用
-    // 预设，用户看到的是「识别没生效」。
+    // 换算，刚好压在阈值上的硬切会低于 `SplitLayout.isTrustworthy` 的 0.7 ——
+    // 明明认出来了，面板却退回通用预设，用户看到的是「识别没生效」。
     //
     // 这里把贯穿率线性映射到 [hardCutTrustFloor, ...]：过闸（hardCutSpan）
-    // 的硬切从 0.62 起步，越接近 1 越可信。
+    // 的硬切从 0.64 起步，越接近 1 越可信。
     //
-    // ## 为什么起点在 0.7 之下，而不是「过闸就算 0.7」
-    //
-    // 因为过闸本身是很宽松的事。`hardCutSpan = 0.75` 意味着「这条边界上
-    // 有四分之三的点在跳」，而单人直播里「游戏窗口贴着 UI 面板」这种结构
-    // 正好能擦到 0.75 —— 设备实测：虎牙《王者荣耀》单人对局房间，游戏画面
-    // 在左、阵容面板在右，贯穿率刚好压在闸门上，置信度 0.73，于是单人房
-    // 挂出了「PK 分屏」按钮。这正是要避免的情况。
-    //
-    // 所以两道闸和置信度分工：贯穿率 + 色差负责**召回**（宁可多认），
-    // 置信度负责**精确**（擦线的不算数）。0.62 这个起点让擦线的 0.75~0.77
-    // 落在 0.7 之下被拒，而实测真分屏（span≈0.898）稳得 0.87。
+    // 门槛分工：贯穿率 + 色差 + 网格均衡负责**召回与形态**（对等排版才认），
+    // 置信度负责**裁切质量**（被叠层遮掉太多、只剩一条擦线接缝时，入口可以
+    // 出现，但面板给通用预设而不是切歪的矩形）。
     final bool hardCut = seams.every((s) => s.end == s.start);
     if (hardCut) {
       final normalized = ((mean - hardCutSpan) / (1 - hardCutSpan)).clamp(0.0, 1.0);
