@@ -12,20 +12,25 @@ import 'package:livepool/core/platform/app_path_manager.dart';
 import 'package:livepool/core/platform/platform_utils.dart';
 import 'package:livepool/core/platform/system_back_bridge.dart';
 import 'package:livepool/core/widgets/clipboard_paste.dart';
+import 'package:livepool/features/browser/browser_bookmark_actions.dart';
 import 'package:livepool/features/browser/browser_controller.dart';
 import 'package:livepool/features/browser/browser_credential_controller.dart';
+import 'package:livepool/features/browser/browser_download_actions.dart';
+import 'package:livepool/features/browser/browser_download_confirm_sheet.dart';
 import 'package:livepool/features/browser/browser_download_controller.dart';
 import 'package:livepool/features/browser/browser_download_sheet.dart';
 import 'package:livepool/features/browser/browser_find_bar.dart';
 import 'package:livepool/features/browser/browser_history_controller.dart';
 import 'package:livepool/features/browser/browser_history_page.dart';
 import 'package:livepool/features/browser/browser_long_press_sheet.dart';
-import 'package:livepool/features/browser/browser_password_page.dart';
+import 'package:livepool/features/browser/browser_navigation_controller.dart';
 import 'package:livepool/features/browser/browser_preferences.dart';
 import 'package:livepool/features/browser/browser_settings_controller.dart';
 import 'package:livepool/features/browser/browser_site_controller.dart';
 import 'package:livepool/features/browser/browser_site_settings_page.dart';
-import 'package:livepool/features/browser/bookmarks_page.dart';
+import 'package:livepool/features/browser/browser_tabs_controller.dart';
+import 'package:livepool/features/browser/browser_tabs_sheet.dart';
+import 'package:livepool/features/browser/browser_web_actions.dart';
 import 'package:livepool/features/browser/icon_library_page.dart';
 import 'package:livepool/features/browser/web_bookmark_controller.dart';
 import 'package:share_plus/share_plus.dart';
@@ -81,10 +86,10 @@ class BrowserPage extends StatefulWidget {
 }
 
 class _BrowserPageState extends State<BrowserPage> {
-  /// 每个标签页独立持有浏览器控制器与查找控制器，切回来时页面状态还在。
-  final List<_BrowserTab> _tabs = <_BrowserTab>[];
-  late _BrowserTab _activeTab;
-  int _tabSeq = 0;
+  /// 标签页集合、激活态与创建/关闭顺序由独立控制器管理。
+  late final BrowserTabsController _tabsController;
+  BrowserTab get _activeTab => _tabsController.active;
+  List<BrowserTab> get _tabs => _tabsController.tabs;
 
   late BrowserController _browser;
   late final TextEditingController _addressController;
@@ -98,6 +103,9 @@ class _BrowserPageState extends State<BrowserPage> {
   late final BrowserDownloadController _downloads;
   late final BrowserHistoryController _history;
   late final BrowserCredentialController _credentials;
+  static const BrowserNavigationController _navigation = BrowserNavigationController();
+  late final BrowserBookmarkActionController _bookmarkActions;
+  late final BrowserDownloadActionController _downloadActions;
   final ScrollController _startPageScroll = ScrollController();
   InAppWebViewController? _webView;
 
@@ -105,7 +113,7 @@ class _BrowserPageState extends State<BrowserPage> {
   BrowserRuntimeConfig _runtime = resolveBrowserRuntime(null, BrowserGlobalPrefs.defaults);
 
   /// 页内查找：跟随当前标签页，带原生匹配计数。
-  FindInteractionController get _findInteraction => _activeTab.find;
+  FindInteractionController get _findInteraction => _activeTab.find!;
   final TextEditingController _findText = TextEditingController();
   final FocusNode _findFocus = FocusNode();
   Timer? _findDebounce;
@@ -128,8 +136,17 @@ class _BrowserPageState extends State<BrowserPage> {
     _settings = Get.isRegistered<BrowserSettingsController>()
         ? Get.find<BrowserSettingsController>()
         : Get.put(BrowserSettingsController());
-    _activeTab = _createTab(initialAddress: widget.initialAddress);
-    _tabs.add(_activeTab);
+    _tabsController = BrowserTabsController(
+      search: () => _settings.prefs.v.search,
+      onFindResult: (browser, activeMatch, totalMatches) {
+        if (!mounted || !_findVisible || !identical(_activeTab.browser, browser)) return;
+        setState(() {
+          _findActiveMatch = activeMatch;
+          _findTotalMatches = totalMatches;
+        });
+      },
+    );
+    _tabsController.initialize(initialAddress: widget.initialAddress);
     _browser = _activeTab.browser;
     _showingWebView = _browser.currentUri != null && !_browser.awaitingFirstPaint;
     _bookmarks = Get.isRegistered<WebBookmarkController>()
@@ -148,6 +165,15 @@ class _BrowserPageState extends State<BrowserPage> {
         ? Get.find<BrowserCredentialController>()
         : Get.put(BrowserCredentialController());
     _runtime = _resolveRuntime(_browser.currentUri);
+    _bookmarkActions = BrowserBookmarkActionController(
+      browser: () => _browser,
+      bookmarks: _bookmarks,
+      credentials: _credentials,
+    );
+    _downloadActions = BrowserDownloadActionController(
+      downloads: _downloads,
+      fallbackUserAgent: () => _runtime.userAgentString,
+    );
     _addressController = TextEditingController(text: _browser.address);
     _addressFocus.addListener(_onAddressFocusChanged);
     _browser.addListener(_syncAddress);
@@ -161,27 +187,12 @@ class _BrowserPageState extends State<BrowserPage> {
     }
   }
 
-  _BrowserTab _createTab({String? initialAddress}) {
-    final id = 'tab-${_tabSeq++}';
-    final browser = BrowserController(initialAddress: initialAddress, search: _settings.prefs.v.search);
-    final find = FindInteractionController(
-      onFindResultReceived: (_, activeMatch, totalMatches, _) {
-        if (!mounted || !_findVisible || !identical(_activeTab.browser, browser)) return;
-        setState(() {
-          _findActiveMatch = activeMatch;
-          _findTotalMatches = totalMatches;
-        });
-      },
-    );
-    return _BrowserTab(id: id, browser: browser, find: find);
-  }
-
   /// 切换标签页：地址栏、标题栏和传入的配置都跟着换到新标签。
-  Future<void> _activateTab(_BrowserTab tab) async {
+  Future<void> _activateTab(BrowserTab tab) async {
     if (identical(tab, _activeTab)) return;
     _browser.removeListener(_syncAddress);
     setState(() {
-      _activeTab = tab;
+      _tabsController.setActive(tab);
       _browser = tab.browser;
       _webView = tab.webView;
     });
@@ -192,33 +203,33 @@ class _BrowserPageState extends State<BrowserPage> {
   }
 
   Future<void> _newTab({String? address}) async {
-    final tab = _createTab(initialAddress: address);
-    setState(() => _tabs.add(tab));
+    final tab = _tabsController.createTab(initialAddress: address);
+    setState(() => _tabsController.add(tab));
     await _activateTab(tab);
   }
 
-  Future<void> _closeTab(_BrowserTab tab) async {
+  Future<void> _closeTab(BrowserTab tab) async {
     if (_tabs.length <= 1) {
       await _closePage();
       return;
     }
-    final index = _tabs.indexOf(tab);
     final wasActive = identical(tab, _activeTab);
     if (wasActive) _browser.removeListener(_syncAddress);
-    setState(() => _tabs.remove(tab));
+    BrowserTab? next;
+    setState(() {
+      next = _tabsController.remove(tab);
+    });
     // 等 WebView 从树上摘掉以后再销毁控制器，避免在挂载状态下释放平台视图。
     WidgetsBinding.instance.addPostFrameCallback((_) {
       tab.browser.removeListener(_syncAddress);
       tab.browser.dispose();
-      unawaited(tab.find.clearMatches().catchError((_) {}));
-      tab.find.dispose();
+      unawaited(tab.find?.clearMatches().catchError((_) {}));
+      tab.find?.dispose();
     });
-    if (!wasActive) return;
-    final next = _tabs[index.clamp(0, _tabs.length - 1)];
+    if (!wasActive || next == null) return;
     setState(() {
-      _activeTab = next;
-      _browser = next.browser;
-      _webView = next.webView;
+      _browser = next!.browser;
+      _webView = next!.webView;
     });
     _browser.addListener(_syncAddress);
     _runtime = _resolveRuntime(_browser.currentUri);
@@ -256,8 +267,8 @@ class _BrowserPageState extends State<BrowserPage> {
       if (identical(tab.browser, _browser)) continue;
       tab.browser.removeListener(_syncAddress);
       tab.browser.dispose();
-      unawaited(tab.find.clearMatches().catchError((_) {}));
-      tab.find.dispose();
+      unawaited(tab.find?.clearMatches().catchError((_) {}));
+      tab.find?.dispose();
     }
     BrowserController.isShowingWebsite.value = false;
     _addressController.dispose();
@@ -402,23 +413,14 @@ class _BrowserPageState extends State<BrowserPage> {
   }
 
   Future<bool> _openBookmarks({bool autoImport = false}) async {
-    final selected = await Navigator.of(context).push<String>(
-      MaterialPageRoute(
-        builder: (_) => BookmarksPage(controller: _bookmarks, autoImport: autoImport),
-      ),
-    );
+    final selected = await _bookmarkActions.pickBookmark(context, autoImport: autoImport);
     if (selected == null || !mounted) return false;
     await _browser.submitAddress(selected);
     return true;
   }
 
-  Future<void> _openPasswords({bool autoImport = false}) async {
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(
-        builder: (_) => BrowserPasswordPage(controller: _credentials, autoImport: autoImport),
-      ),
-    );
-  }
+  Future<void> _openPasswords({bool autoImport = false}) =>
+      _bookmarkActions.openPasswords(context, autoImport: autoImport);
 
   Future<bool> _openHistory() async {
     final selected = await Navigator.of(context)
@@ -447,7 +449,7 @@ class _BrowserPageState extends State<BrowserPage> {
   }
 
   /// 页面加载完成后再记录，标题这时才可靠；加载失败的页面不进历史。
-  Future<void> _recordHistory(String? url, [_BrowserTab? tab]) async {
+  Future<void> _recordHistory(String? url, [BrowserTab? tab]) async {
     final owner = tab?.browser ?? _browser;
     if (url == null || owner.errorMessage != null || _incognito) return;
     String? title;
@@ -460,10 +462,8 @@ class _BrowserPageState extends State<BrowserPage> {
   }
 
   Future<void> _toggleBookmark() async {
-    final url = await _browser.engineUrl();
-    if (url == null || !mounted) return;
-    _bookmarks.toggle(title: _browser.title ?? url, url: url);
-    setState(() {});
+    if (!mounted) return;
+    if (await _bookmarkActions.toggleCurrent() && mounted) setState(() {});
   }
 
   Future<void> _closePage() async {
@@ -609,20 +609,13 @@ class _BrowserPageState extends State<BrowserPage> {
   /// 打开地址前先套用对应站点的配置；非 http(s) 链接交给系统处理。
   Future<void> _openUrl(String rawUrl) async {
     _exitEditing();
-    var target = rawUrl.trim();
-    // 长按取到的地址可能是相对路径，按当前页面补全，否则会被当成搜索词。
-    final parsed = Uri.tryParse(target);
-    if (parsed != null && !parsed.hasScheme) {
-      final base = Uri.tryParse(_browser.address);
-      if (base != null && base.hasScheme) target = base.resolveUri(parsed).toString();
-    }
-    final uri = Uri.tryParse(target);
-    if (uri != null && (uri.scheme == 'mailto' || uri.scheme == 'tel')) {
-      if (!await ExternalUrl.open(target) && mounted) ToastUtil.show(i18n('browser_open_link_failed'));
+    final target = _navigation.resolveTarget(rawUrl, currentAddress: _browser.address);
+    if (target.externalOnly) {
+      if (!await ExternalUrl.open(target.url) && mounted) ToastUtil.show(i18n('browser_open_link_failed'));
       return;
     }
-    await _applyRuntime(_resolveRuntime(uri), reload: false);
-    await _browser.submitAddress(target);
+    await _applyRuntime(_resolveRuntime(Uri.tryParse(target.url)), reload: false);
+    await _browser.submitAddress(target.url);
   }
 
   /// 系统返回（按键/侧滑手势）：浏览中先退网页历史，历史到头回到起始页；
@@ -688,8 +681,21 @@ class _BrowserPageState extends State<BrowserPage> {
                   onPressed: () => unawaited(_closePage()),
                   icon: const Icon(Icons.close_rounded),
                 ),
-                title: _buildWebTitle(context),
-                actions: _buildWebActions(context),
+                title: BrowserWebTitle(browser: _browser),
+                actions: [
+                  BrowserWebActions(
+                    browser: _browser,
+                    bookmarked: _bookmarkActions.isCurrentBookmarked,
+                    tabCount: _tabs.length,
+                    runtime: _runtime,
+                    incognito: _incognito,
+                    downloadCount: _downloads.tasks.length,
+                    onBack: () => unawaited(_handleBack()),
+                    onOpenTabs: () => unawaited(_openTabsSheet()),
+                    onToggleBookmark: () => unawaited(_toggleBookmark()),
+                    onMenuAction: _handleWebMenuAction,
+                  ),
+                ],
               ),
         // WebView 常驻，起始页盖在上面：重复创建平台视图在这台设备上会重新变白。
         // 新一轮浏览的历史清理由 BrowserController 在加载结束时处理。
@@ -703,225 +709,51 @@ class _BrowserPageState extends State<BrowserPage> {
     );
   }
 
-  /// 网页标题只做展示，不响应点击（改地址统一回起始页搜索框输入）。
-  Widget _buildWebTitle(BuildContext context) {
-    final theme = Theme.of(context);
-    final title = (_browser.title ?? '').trim();
-    final address = _browser.address;
-    final primary = title.isEmpty ? (address.isEmpty ? i18n('browser_title') : address) : title;
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-      child: Text(
-        primary,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-      ),
-    );
-  }
-
-  List<Widget> _buildWebActions(BuildContext context) {
-    final bookmarked = _bookmarks.isBookmarked(_browser.address);
-    final theme = Theme.of(context);
-    return [
-      IconButton(
-        key: const ValueKey('browser-web-back'),
-        tooltip: i18n('browser_back'),
-        onPressed: () => unawaited(_handleBack()),
-        icon: const Icon(Icons.arrow_back_rounded),
-      ),
-      IconButton(
-        key: const ValueKey('browser-tabs'),
-        tooltip: i18n('browser_tabs'),
-        onPressed: () => unawaited(_openTabsSheet()),
-        icon: Badge.count(
-          count: _tabs.length,
-          isLabelVisible: _tabs.length > 1,
-          child: const Icon(Icons.filter_none_rounded),
-        ),
-      ),
-      IconButton(
-        key: const ValueKey('browser-bookmark'),
-        tooltip: i18n('browser_bookmark_toggle'),
-        onPressed: () => unawaited(_toggleBookmark()),
-        icon: Icon(
-          bookmarked ? Icons.star_rounded : Icons.star_outline_rounded,
-          color: bookmarked ? theme.colorScheme.primary : null,
-        ),
-      ),
-      PopupMenuButton<String>(
-        tooltip: i18n('browser_more'),
-        constraints: anchoredMenuConstraints(context),
-        onSelected: (value) {
-          switch (value) {
-            case 'reload':
-              unawaited(_browser.isLoading ? _browser.stop() : _browser.reload());
-              break;
-            case 'forward':
-              unawaited(_browser.goForward());
-              break;
-            case 'find':
-              _openFindBar();
-              break;
-            case 'share':
-              unawaited(_shareCurrentPage());
-              break;
-            case 'history':
-              unawaited(_openHistory());
-              break;
-            case 'desktop':
-              unawaited(_toggleDesktopMode());
-              break;
-            case 'dark':
-              unawaited(_toggleDarkMode());
-              break;
-            case 'downloads':
-              unawaited(showBrowserDownloadSheet(context, _downloads));
-              break;
-            case 'bookmarks':
-              unawaited(_openBookmarks());
-              break;
-            case 'clearPageData':
-              unawaited(_confirmAndClearCurrentPageData());
-              break;
-            case 'incognito':
-              _toggleIncognito();
-              break;
-            case 'screenshot':
-              // 等弹出菜单这一帧收完再开始截屏，避免在路由切换中插入 Toast。
-              WidgetsBinding.instance.addPostFrameCallback((_) {
-                if (mounted) unawaited(_captureFullPage());
-              });
-              break;
-            case 'siteSettings':
-              unawaited(_openSiteSettings());
-              break;
-          }
-        },
-        itemBuilder: (context) => [
-          PopupMenuItem(
-            value: 'siteSettings',
-            child: ListTile(
-              leading: const Icon(Icons.settings_outlined),
-              title: Text(i18n('browser_site_settings')),
-              contentPadding: EdgeInsets.zero,
-            ),
-          ),
-          PopupMenuItem(
-            value: 'reload',
-            child: ListTile(
-              leading: Icon(_browser.isLoading ? Icons.close_rounded : Icons.refresh_rounded),
-              title: Text(i18n(_browser.isLoading ? 'browser_stop' : 'browser_refresh')),
-              contentPadding: EdgeInsets.zero,
-            ),
-          ),
-          PopupMenuItem(
-            value: 'forward',
-            enabled: _browser.canGoForward,
-            child: ListTile(
-              leading: const Icon(Icons.arrow_forward_rounded),
-              title: Text(i18n('browser_forward')),
-              contentPadding: EdgeInsets.zero,
-            ),
-          ),
-          PopupMenuItem(
-            value: 'find',
-            child: ListTile(
-              leading: const Icon(Icons.search_rounded),
-              title: Text(i18n('browser_find_in_page')),
-              contentPadding: EdgeInsets.zero,
-            ),
-          ),
-          PopupMenuItem(
-            value: 'share',
-            child: ListTile(
-              leading: const Icon(Icons.share_outlined),
-              title: Text(i18n('browser_share_page')),
-              contentPadding: EdgeInsets.zero,
-            ),
-          ),
-          PopupMenuItem(
-            value: 'history',
-            child: ListTile(
-              leading: const Icon(Icons.history_rounded),
-              title: Text(i18n('browser_history')),
-              contentPadding: EdgeInsets.zero,
-            ),
-          ),
-          PopupMenuItem(
-            value: 'desktop',
-            child: ListTile(
-              leading: const Icon(Icons.desktop_windows_outlined),
-              title: Text(i18n('browser_desktop_site')),
-              contentPadding: EdgeInsets.zero,
-              trailing: Icon(
-                _runtime.isDesktop ? Icons.check_rounded : null,
-                size: 18,
-                color: theme.colorScheme.primary,
-              ),
-            ),
-          ),
-          PopupMenuItem(
-            value: 'dark',
-            child: ListTile(
-              leading: const Icon(Icons.dark_mode_outlined),
-              title: Text(i18n('browser_theme_mode')),
-              contentPadding: EdgeInsets.zero,
-              trailing: Icon(
-                _runtime.theme == BrowserThemeMode.alwaysOn ? Icons.check_rounded : null,
-                size: 18,
-                color: theme.colorScheme.primary,
-              ),
-            ),
-          ),
-          PopupMenuItem(
-            value: 'downloads',
-            child: ListTile(
-              leading: const Icon(Icons.download_outlined),
-              title: Text(
-                _downloads.tasks.isEmpty
-                    ? i18n('browser_downloads')
-                    : '${i18n('browser_downloads')} (${_downloads.tasks.length})',
-              ),
-              contentPadding: EdgeInsets.zero,
-            ),
-          ),
-          PopupMenuItem(
-            value: 'bookmarks',
-            child: ListTile(
-              leading: const Icon(Icons.bookmarks_outlined),
-              title: Text(i18n('browser_bookmarks')),
-              contentPadding: EdgeInsets.zero,
-            ),
-          ),
-          PopupMenuItem(
-            value: 'clearPageData',
-            child: ListTile(
-              leading: const Icon(Icons.cleaning_services_outlined),
-              title: Text(i18n('browser_clear_current_page_data')),
-              contentPadding: EdgeInsets.zero,
-            ),
-          ),
-          PopupMenuItem(
-            value: 'incognito',
-            child: ListTile(
-              leading: Icon(_incognito ? Icons.visibility_off_rounded : Icons.visibility_off_outlined),
-              title: Text(i18n('browser_incognito')),
-              contentPadding: EdgeInsets.zero,
-              trailing: Icon(_incognito ? Icons.check_rounded : null, size: 18, color: theme.colorScheme.primary),
-            ),
-          ),
-          PopupMenuItem(
-            value: 'screenshot',
-            child: ListTile(
-              leading: const Icon(Icons.photo_camera_outlined),
-              title: Text(i18n('browser_screenshot')),
-              contentPadding: EdgeInsets.zero,
-            ),
-          ),
-        ],
-      ),
-    ];
+  void _handleWebMenuAction(BrowserWebMenuAction action) {
+    switch (action) {
+      case BrowserWebMenuAction.reload:
+        unawaited(_browser.isLoading ? _browser.stop() : _browser.reload());
+        break;
+      case BrowserWebMenuAction.forward:
+        unawaited(_browser.goForward());
+        break;
+      case BrowserWebMenuAction.find:
+        _openFindBar();
+        break;
+      case BrowserWebMenuAction.share:
+        unawaited(_shareCurrentPage());
+        break;
+      case BrowserWebMenuAction.history:
+        unawaited(_openHistory());
+        break;
+      case BrowserWebMenuAction.desktop:
+        unawaited(_toggleDesktopMode());
+        break;
+      case BrowserWebMenuAction.dark:
+        unawaited(_toggleDarkMode());
+        break;
+      case BrowserWebMenuAction.downloads:
+        unawaited(showBrowserDownloadSheet(context, _downloads));
+        break;
+      case BrowserWebMenuAction.bookmarks:
+        unawaited(_openBookmarks());
+        break;
+      case BrowserWebMenuAction.clearPageData:
+        unawaited(_confirmAndClearCurrentPageData());
+        break;
+      case BrowserWebMenuAction.incognito:
+        _toggleIncognito();
+        break;
+      case BrowserWebMenuAction.screenshot:
+        // 等弹出菜单这一帧收完再开始截屏，避免在路由切换中插入 Toast。
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) unawaited(_captureFullPage());
+        });
+        break;
+      case BrowserWebMenuAction.siteSettings:
+        unawaited(_openSiteSettings());
+        break;
+    }
   }
 
   /// 把快捷开关写回站点配置；当前地址没有对应站点时改全局默认值。
@@ -1123,117 +955,24 @@ class _BrowserPageState extends State<BrowserPage> {
   }
 
   Future<void> _handleDownloadStartRequest(DownloadStartRequest request) async {
-    final url = request.url.toString();
-    final name = BrowserDownloadController.resolveFileName(
-      suggested:
-          request.suggestedFilename ??
-          BrowserDownloadController.fileNameFromContentDisposition(request.contentDisposition),
-      url: url,
-      mimeType: request.mimeType,
-    );
     if (!mounted) return;
-    final confirmed = await _confirmDownload(name, request.contentLength);
-    if (!confirmed || !mounted) return;
-    final headers = await _downloadHeaders(url, request.userAgent);
-    await _downloads.start(
-      url: url,
-      fileName: name,
-      mimeType: request.mimeType,
-      contentLength: request.contentLength,
-      headers: headers,
+    final started = await _downloadActions.handleStartRequest(
+      request,
+      confirm: (fileName, contentLength) async {
+        if (!mounted) return false;
+        return showBrowserDownloadConfirmSheet(context, fileName: fileName, contentLength: contentLength);
+      },
     );
-    if (mounted) ToastUtil.show(i18n('browser_download_started'));
-  }
-
-  Future<bool> _confirmDownload(String fileName, int contentLength) async {
-    final size = BrowserDownloadController.formatBytes(contentLength);
-    return await showModalBottomSheet<bool>(
-          context: context,
-          isScrollControlled: true,
-          useSafeArea: true,
-          backgroundColor: Theme.of(context).colorScheme.surface,
-          shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
-          builder: (sheetContext) => SafeArea(
-            top: false,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(20, 16, 20, 24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          i18n('browser_download_confirm_title'),
-                          style: Theme.of(sheetContext).textTheme.titleMedium,
-                        ),
-                      ),
-                      IconButton.filledTonal(
-                        onPressed: () => Navigator.pop(sheetContext, false),
-                        icon: const Icon(Icons.close_rounded),
-                      ),
-                    ],
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(fileName, maxLines: 2, overflow: TextOverflow.ellipsis),
-                        if (size.isNotEmpty) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            i18n('browser_download_size', args: {'size': size}),
-                            style: Theme.of(sheetContext).textTheme.bodySmall
-                                ?.copyWith(color: Theme.of(sheetContext).colorScheme.onSurfaceVariant),
-                          ),
-                        ],
-                        const SizedBox(height: 8),
-                        Text(i18n('browser_download_confirm')),
-                      ],
-                    ),
-                  ),
-                  FilledButton(
-                    onPressed: () => Navigator.pop(sheetContext, true),
-                    child: Text(i18n('browser_downloads')),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ) ??
-        false;
-  }
-
-  Future<Map<String, String>> _downloadHeaders(String url, String? userAgent) async {
-    final headers = <String, String>{
-      'User-Agent': (userAgent?.trim().isNotEmpty ?? false) ? userAgent!.trim() : _runtime.userAgentString,
-    };
-    try {
-      final cookies = await CookieManager.instance().getCookies(url: WebUri(url));
-      final header = cookies
-          .where((cookie) => cookie.name.isNotEmpty)
-          .map((cookie) => '${cookie.name}=${cookie.value}')
-          .join('; ');
-      if (header.isNotEmpty) headers['Cookie'] = header;
-    } catch (_) {
-      // 取不到 Cookie 时仍按匿名请求下载。
-    }
-    return headers;
+    if (started && mounted) ToastUtil.show(i18n('browser_download_started'));
   }
 
   Future<void> _startImageDownload(String url) async {
-    final uri = Uri.tryParse(url);
-    if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) return;
-    final headers = await _downloadHeaders(url, null);
-    final name = BrowserDownloadController.resolveFileName(url: url, mimeType: null);
-    await _downloads.start(url: url, fileName: name, headers: headers);
-    if (mounted) ToastUtil.show(i18n('browser_download_started'));
+    final started = await _downloadActions.startImageDownload(url);
+    if (started && mounted) ToastUtil.show(i18n('browser_download_started'));
   }
 
   /// 单个标签页的 WebView；回调都绑定到自己标签的控制器，互不串台。
-  Widget _buildTabWebView(BuildContext context, _BrowserTab tab) {
+  Widget _buildTabWebView(BuildContext context, BrowserTab tab) {
     final browser = tab.browser;
     return InAppWebView(
       key: ValueKey('webview-${tab.id}'),
@@ -1242,7 +981,7 @@ class _BrowserPageState extends State<BrowserPage> {
         if (identical(tab, _activeTab)) _webView = webView;
         unawaited(browser.attachEngine(_InAppBrowserEngine(webView)));
       },
-      findInteractionController: tab.find,
+      findInteractionController: tab.find!,
       onLoadStart: (_, url) => browser.onLoadStart(url?.toString()),
       onLoadStop: (_, url) {
         unawaited(browser.onLoadStop(url?.toString()));
@@ -1278,117 +1017,13 @@ class _BrowserPageState extends State<BrowserPage> {
 
   /// 所有标签页的标签管理面板：切换、关闭、新建。
   Future<void> _openTabsSheet() async {
-    final theme = Theme.of(context);
-    await showModalBottomSheet<void>(
-      context: context,
-      isScrollControlled: true,
-      useSafeArea: true,
-      backgroundColor: theme.colorScheme.surface,
-      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(32))),
-      builder: (sheetContext) => StatefulBuilder(
-        builder: (sheetContext, setSheetState) => SafeArea(
-          top: false,
-          child: ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.7),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 12),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text(
-                          i18n('browser_tabs'),
-                          style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-                        ),
-                      ),
-                      Text(
-                        '${_tabs.length}',
-                        style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                      ),
-                      const SizedBox(width: 8),
-                      IconButton.filledTonal(
-                        onPressed: () => Navigator.of(sheetContext).pop(),
-                        icon: const Icon(Icons.close_rounded),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Flexible(
-                    child: ListView.separated(
-                      shrinkWrap: true,
-                      padding: const EdgeInsets.only(bottom: 8),
-                      itemCount: _tabs.length + 1,
-                      separatorBuilder: (_, _) => const SizedBox(height: 6),
-                      itemBuilder: (context, index) {
-                        if (index == _tabs.length) {
-                          return ListTile(
-                            contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-                            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                            leading: Icon(Icons.add_rounded, color: theme.colorScheme.primary),
-                            title: Text(i18n('browser_new_tab')),
-                            onTap: () {
-                              Navigator.of(sheetContext).pop();
-                              unawaited(_newTab());
-                            },
-                          );
-                        }
-                        final tab = _tabs[index];
-                        final active = identical(tab, _activeTab);
-                        return ListTile(
-                          contentPadding: const EdgeInsets.symmetric(horizontal: 12),
-                          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                          tileColor: active
-                              ? theme.colorScheme.primary.withValues(alpha: 0.10)
-                              : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
-                          title: Text(
-                            _tabLabel(tab),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              fontWeight: active ? FontWeight.w700 : FontWeight.w500,
-                            ),
-                          ),
-                          subtitle: Text(
-                            tab.browser.address.isEmpty ? i18n('browser_start_page') : tab.browser.address,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                          ),
-                          trailing: IconButton(
-                            visualDensity: VisualDensity.compact,
-                            tooltip: i18n('browser_close_tab'),
-                            onPressed: () {
-                              unawaited(_closeTab(tab));
-                              setSheetState(() {});
-                            },
-                            icon: const Icon(Icons.close_rounded, size: 18),
-                          ),
-                          onTap: () {
-                            Navigator.of(sheetContext).pop();
-                            unawaited(_activateTab(tab));
-                          },
-                        );
-                      },
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-      ),
+    await showBrowserTabsSheet(
+      context,
+      controller: _tabsController,
+      onCloseTab: _closeTab,
+      onNewTab: () => _newTab(),
+      onActivate: _activateTab,
     );
-  }
-
-  String _tabLabel(_BrowserTab tab) {
-    final title = (tab.browser.title ?? '').trim();
-    if (title.isNotEmpty) return title;
-    final address = tab.browser.address;
-    if (address.isEmpty) return i18n('browser_start_page');
-    return Uri.tryParse(address)?.host ?? address;
   }
 
   Widget _buildWebView(BuildContext context) {
@@ -2467,16 +2102,6 @@ class _PageMetrics {
   final double height;
   final double viewport;
   final double scrollY;
-}
-
-/// 一个标签页：各自持有浏览器控制器、查找控制器和创建后的 WebView。
-class _BrowserTab {
-  _BrowserTab({required this.id, required this.browser, required this.find});
-
-  final String id;
-  final BrowserController browser;
-  final FindInteractionController find;
-  InAppWebViewController? webView;
 }
 
 /// 自定义搜索地址弹窗：输入框控制器跟随弹窗自身生命周期创建与释放，

@@ -1,4 +1,6 @@
+import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:livepool/features/browser/browser_download_actions.dart';
 import 'package:livepool/features/browser/browser_download_controller.dart';
 
 void main() {
@@ -92,5 +94,48 @@ void main() {
     expect(BrowserDownloadController.formatBytes(512), '512 B');
     expect(BrowserDownloadController.formatBytes(1024), '1.0 KB');
     expect(BrowserDownloadController.formatBytes(1536 * 1024), '1.5 MB');
+  });
+
+  group('下载请求动作控制器', () {
+    test('缺省 UA 回退当前运行时 UA，并拼接有效 Cookie', () async {
+      final actions = BrowserDownloadActionController(
+        downloads: BrowserDownloadController(),
+        fallbackUserAgent: () => 'LivePool Desktop UA',
+        cookieLoader: (uri) async => [
+          Cookie(name: 'sid', value: 'abc'),
+          Cookie(name: '', value: 'ignored'),
+          Cookie(name: 'theme', value: 'dark'),
+        ],
+      );
+
+      final headers = await actions.buildHeaders('https://example.com/file', null);
+
+      expect(headers['User-Agent'], 'LivePool Desktop UA');
+      expect(headers['Cookie'], 'sid=abc; theme=dark');
+    });
+
+    test('请求自带 UA 优先；取 Cookie 失败仍保留匿名请求头', () async {
+      final actions = BrowserDownloadActionController(
+        downloads: BrowserDownloadController(),
+        fallbackUserAgent: () => 'fallback',
+        cookieLoader: (uri) async => throw StateError('cookie channel unavailable'),
+      );
+
+      final headers = await actions.buildHeaders('https://example.com/file', '  Custom UA  ');
+
+      expect(headers['User-Agent'], 'Custom UA');
+      expect(headers.containsKey('Cookie'), isFalse);
+    });
+
+    test('非 http(s) 图片地址不启动下载', () async {
+      final actions = BrowserDownloadActionController(
+        downloads: BrowserDownloadController(),
+        fallbackUserAgent: () => 'fallback',
+        cookieLoader: (uri) async => const <Cookie>[],
+      );
+
+      expect(await actions.startImageDownload('data:image/png;base64,AAAA'), isFalse);
+      expect(await actions.startImageDownload('not a url'), isFalse);
+    });
   });
 }
