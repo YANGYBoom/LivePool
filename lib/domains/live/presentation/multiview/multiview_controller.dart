@@ -22,6 +22,7 @@ import 'package:livepool/domains/live/presentation/playback/controllers/player_c
 import 'package:livepool/domains/live/presentation/multiview/danmaku/multiview_danmaku_session.dart';
 import 'package:livepool/domains/live/data/platforms/sites.dart';
 import 'package:livepool/domains/live/domain/global_player_service.dart';
+import 'package:livepool/domains/live/domain/playback_source_interceptor.dart';
 
 typedef MultiviewStreamResolver = Future<MultiviewStreamSource> Function(
   LiveRoom liveroom, {
@@ -29,6 +30,8 @@ typedef MultiviewStreamResolver = Future<MultiviewStreamSource> Function(
 });
 
 typedef MultiviewGlobalPauseHook = Future<void> Function();
+
+typedef MultiviewWallVideoResolver = VideoController? Function(int cellIndex, String playerId);
 
 /// Loads and saves the per-room volume used by multiview.
 typedef MultiviewRoomVolumeLoader = double Function(LiveRoom liveroom);
@@ -46,7 +49,11 @@ class MultiviewController extends GetxController {
     this.frameStallTimeout = const Duration(seconds: 10),
     bool Function()? isFramePresentationVisible,
     this.frameWatchdogElapsed,
-  }) : _siteFor = siteFor ?? Sites.of,
+    wall.MultiviewController? wallController,
+    this.cellInterceptorFactory,
+    this.wallVideoResolver,
+  }) : _injectedWall = wallController,
+       _siteFor = siteFor ?? Sites.of,
        _pauseGlobalPlayback = pauseGlobalPlayback ?? _defaultPauseGlobalPlayback,
        _danmakuEngineFactory = danmakuEngineFactory ?? _defaultDanmakuEngineFactory,
        _roomVolumeLoader = roomVolumeLoader ?? _defaultRoomVolumeLoader,
@@ -134,6 +141,7 @@ class MultiviewController extends GetxController {
         qualityIndex: appliedIndex < 0 ? qualityIndex : appliedIndex,
         leaseFor: _leaseLookup(site, detail, applied, nextUrls),
         sourceQueryPolicies: resolution.sourceQueryPolicies,
+        streamFacts: resolution.streamFacts,
       );
     }
 
@@ -159,6 +167,7 @@ class MultiviewController extends GetxController {
       qualityLoader: loadQuality,
       lines: initial.lines,
       sourceQueryPolicies: initial.sourceQueryPolicies,
+      streamFacts: initial.streamFacts,
     );
   }
 
@@ -228,6 +237,10 @@ class MultiviewController extends GetxController {
   final BarrageController barrageController = BarrageController();
 
   final MultiviewStreamResolver? _streamResolver;
+  final wall.MultiviewController? _injectedWall;
+  final PlaybackSourceInterceptor Function()? cellInterceptorFactory;
+  final MultiviewWallVideoResolver? wallVideoResolver;
+  final Map<int, PlaybackSourceInterceptor> _cellInterceptors = {};
   final Site Function(String) _siteFor;
   final Map<int, LiveQualityDiscoveryScope> _discoveryScopes = {};
   final Set<Future<void>> _retiringDiscoveries = {};
@@ -276,11 +289,12 @@ class MultiviewController extends GetxController {
   wall.MultiviewController get _wallController {
     final existing = _wall;
     if (existing != null) return existing;
-    final host = mc.KernelPoolPlayerHost(PlayerKernelService.instance.kernel);
-    final controller = wall.MultiviewController(
-      players: host,
-      config: wall.MultiviewConfig.defaults.copyWith(layout: _wallLayout(layout.value), maxCells: maxCellCount),
-    );
+    final controller =
+        _injectedWall ??
+        wall.MultiviewController(
+          players: mc.KernelPoolPlayerHost(PlayerKernelService.instance.kernel),
+          config: wall.MultiviewConfig.defaults.copyWith(layout: _wallLayout(layout.value), maxCells: maxCellCount),
+        );
     _wall = controller;
     _wallSub = controller.onChanged.listen((_) => _syncFromWall());
     return controller;
@@ -516,6 +530,8 @@ class MultiviewController extends GetxController {
     if (index >= controller.cells.length) return null;
     final playerId = controller.cells[index].playerId;
     if (playerId == null) return null;
+    final customResolver = wallVideoResolver;
+    if (customResolver != null) return customResolver(index, playerId);
     final handle = PlayerKernelService.instance.kernel.get(mc.PlayerId(playerId));
     if (handle == null || handle.disposed) return null;
     final adapter = handle.adapter;
@@ -534,6 +550,7 @@ class MultiviewController extends GetxController {
       _cancelDiscovery(i);
       _sourceContexts.remove(i);
       _volumes.remove(i);
+      await _disposeCellInterceptor(i);
       await controller?.clear(i);
     }
 
@@ -608,6 +625,7 @@ class MultiviewController extends GetxController {
     _cancelDiscovery(cellIndex);
     _sourceContexts.remove(cellIndex);
     _volumes.remove(cellIndex);
+    unawaited(_disposeCellInterceptor(cellIndex));
     if (_audioFocusIndex.value == cellIndex) {
       _refocusToFirstPlaying(fallback: cellIndex);
     }
@@ -632,6 +650,7 @@ class MultiviewController extends GetxController {
       _cancelDiscovery(i);
       _sourceContexts.remove(i);
       _volumes.remove(i);
+      await _disposeCellInterceptor(i);
       if (i < playingFlags.length) playingFlags[i] = false;
       _updateCell(i, MultiviewCellState.empty(i));
     }
@@ -732,7 +751,20 @@ class MultiviewController extends GetxController {
     final roomVolume = _roomVolumeLoader(targetRoom).clamp(0.0, 1.0);
     _volumes[cellIndex] = roomVolume;
     try {
-      await _wallController.assign(cellIndex, _wallSource(cellIndex, source));
+      await _wallController.assign(cellIndex, await _wallSource(cellIndex, source));
+      _updateCell(
+        cellIndex,
+        cells[cellIndex].copyWith(
+          qualities: source.qualities.isEmpty ? null : source.qualities,
+          qualityIndex: source.qualities.isEmpty ? 0 : source.qualityIndex,
+          qualityLoader: source.qualityLoader,
+          headers: source.headers,
+          lines: source.lines,
+          lineIndex: source.lineIndex,
+          sourceQueryPolicies: source.sourceQueryPolicies,
+          ownedSource: source.ownedSource,
+        ),
+      );
     } catch (error, stackTrace) {
       developer.log(
         'MultiviewController: start playback failed for ${targetRoom.platform}/${targetRoom.roomId}',
@@ -764,7 +796,7 @@ class MultiviewController extends GetxController {
     unawaited(_syncDanmakuSession());
   }
 
-  wall.MultiviewCellSource _wallSource(int cellIndex, MultiviewStreamSource source) {
+  Future<wall.MultiviewCellSource> _wallSource(int cellIndex, MultiviewStreamSource source) async {
     final owned = source.ownedSource;
     final lease = owned == null ? source.leaseFor?.call(source.url) : null;
     final room = cells[cellIndex].room;
@@ -781,15 +813,25 @@ class MultiviewController extends GetxController {
       OpenVolume.metadataKey: holdsAudio ? (Platform.isAndroid || Platform.isIOS ? 1.0 : roomVolume) : 0.0,
       if (owned != null) kMediaKitCustomInputKey: customInputMetadataOf(owned),
     };
+    final baseSource = mc.PlayerSource(
+      id: mc.SourceId('multiview-$cellIndex-${owned?.identity ?? source.url.hashCode}'),
+      uri: uri,
+      type: mc.SourceType.live,
+      protocol: owned == null ? mc.SourceProtocol.unknown : mc.SourceProtocol.custom,
+      headers: mc.SourceHeaders(source.headers),
+      title: room?.title,
+      metadata: metadata,
+    );
+    final effective = await _interceptCellSource(cellIndex, baseSource, source);
     return wall.MultiviewCellSource(
       source: mc.PlayerSource(
-        id: mc.SourceId('multiview-$cellIndex-${owned?.identity ?? source.url.hashCode}'),
-        uri: uri,
-        type: mc.SourceType.live,
-        protocol: owned == null ? mc.SourceProtocol.unknown : mc.SourceProtocol.custom,
-        headers: mc.SourceHeaders(source.headers),
-        title: room?.title,
-        metadata: metadata,
+        id: baseSource.id,
+        uri: effective.uri,
+        type: baseSource.type,
+        protocol: effective.protocol,
+        headers: effective.headers,
+        title: baseSource.title,
+        metadata: baseSource.metadata,
       ),
       roomId: room?.identityKey,
       qualityLabel: source.qualities.isEmpty ? null : source.qualities[source.qualityIndex].quality,
@@ -809,7 +851,7 @@ class MultiviewController extends GetxController {
       final next = await loader(quality);
       if (next.ownedSource != null) return null;
       _sourceContexts[cellIndex] = next;
-      final fresh = _wallSource(cellIndex, next);
+      final fresh = await _wallSource(cellIndex, next);
       _updateCell(
         cellIndex,
         cells[cellIndex].copyWith(
@@ -845,7 +887,7 @@ class MultiviewController extends GetxController {
     }
     final next = await loader(state.qualities[qualityIndex]);
     _sourceContexts[cellIndex] = next;
-    await _wallController.assign(cellIndex, _wallSource(cellIndex, next));
+    await _wallController.assign(cellIndex, await _wallSource(cellIndex, next));
     _updateCell(
       cellIndex,
       cells[cellIndex].copyWith(
@@ -877,15 +919,18 @@ class MultiviewController extends GetxController {
     final switched = MultiviewStreamSource(
       url: state.lines[lineIndex],
       headers: state.headers,
+      detail: context.detail,
       qualities: state.qualities,
       qualityIndex: state.qualityIndex,
       qualityLoader: context.qualityLoader,
       lines: state.lines,
       lineIndex: lineIndex,
       sourceQueryPolicies: state.sourceQueryPolicies,
+      streamFacts: context.streamFacts,
+      leaseFor: context.leaseFor,
     );
     _sourceContexts[cellIndex] = switched;
-    await _wallController.assign(cellIndex, _wallSource(cellIndex, switched));
+    await _wallController.assign(cellIndex, await _wallSource(cellIndex, switched));
     _updateCell(cellIndex, cells[cellIndex].copyWith(lineIndex: lineIndex));
   }
 
@@ -950,7 +995,72 @@ class MultiviewController extends GetxController {
   // ---------------------------------------------------------------------------
 
   Future<void> _teardownSlot(int cellIndex) async {
+    await _disposeCellInterceptor(cellIndex);
     await _wall?.clear(cellIndex);
+  }
+
+  PlaybackSourceInterceptor? _cellInterceptor(int cellIndex) {
+    final existing = _cellInterceptors[cellIndex];
+    if (existing != null) return existing;
+    final factory = cellInterceptorFactory ?? GlobalPlayerService.sourceInterceptorFactory;
+    if (factory == null) return null;
+    try {
+      final created = factory();
+      _cellInterceptors[cellIndex] = created;
+      return created;
+    } catch (error, stackTrace) {
+      developer.log(
+        'MultiviewController: create source interceptor failed for cell $cellIndex',
+        name: 'MultiviewController',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return null;
+    }
+  }
+
+  Future<void> _disposeCellInterceptor(int cellIndex) async {
+    final interceptor = _cellInterceptors.remove(cellIndex);
+    if (interceptor == null) return;
+    try {
+      await interceptor.release();
+      await interceptor.close();
+    } catch (error, stackTrace) {
+      developer.log(
+        'MultiviewController: dispose source interceptor failed for cell $cellIndex',
+        name: 'MultiviewController',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
+  }
+
+  Future<mc.PlayerSource> _interceptCellSource(
+    int cellIndex,
+    mc.PlayerSource source,
+    MultiviewStreamSource context,
+  ) async {
+    if (context.ownedSource != null) return source;
+    final interceptor = _cellInterceptor(cellIndex);
+    if (interceptor == null) return source;
+    try {
+      final intercepted = await interceptor.intercept(
+        PlaybackSourceInterception(
+          sources: <mc.PlayerSource>[source],
+          streamFacts: context.streamFacts,
+          sourceQueryPolicies: context.sourceQueryPolicies,
+        ),
+      );
+      return intercepted.isEmpty ? source : intercepted.first;
+    } catch (error, stackTrace) {
+      developer.log(
+        'MultiviewController: source interception failed for cell $cellIndex, playing directly',
+        name: 'MultiviewController',
+        error: error,
+        stackTrace: stackTrace,
+      );
+      return source;
+    }
   }
 
   void _failCell(int cellIndex, MultiviewCellErrorKind kind, String detail) {
@@ -991,6 +1101,9 @@ class MultiviewController extends GetxController {
       _retireDiscovery(scope);
     }
     _discoveryScopes.clear();
+    for (final index in _cellInterceptors.keys.toList()) {
+      unawaited(_disposeCellInterceptor(index));
+    }
     unawaited(_danmakuSession.disconnect());
     super.onClose();
   }

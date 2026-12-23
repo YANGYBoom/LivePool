@@ -1,0 +1,198 @@
+import 'dart:async';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:livepool/core/models/live_room.dart';
+import 'package:livepool/domains/live/domain/playback_source_interceptor.dart';
+import 'package:livepool/domains/live/presentation/multiview/models/multiview_models.dart';
+import 'package:livepool/domains/live/presentation/multiview/multiview_controller.dart';
+import 'package:livepool/shared/platforms/live_site.dart';
+import 'package:media_core/media_core.dart';
+import 'package:media_core_multiview/media_core_multiview.dart' as wall;
+
+final class _FakeHandle implements PoolPlayerHandle {
+  _FakeHandle(this.id);
+
+  @override
+  final String id;
+
+  final StreamController<PlayerTransportState> _states = StreamController<PlayerTransportState>.broadcast();
+
+  PlayerSource? openedSource;
+
+  @override
+  bool isDisposed = false;
+
+  @override
+  Stream<PlayerTransportState> get playbackStream => _states.stream;
+
+  void emitPosition(Duration position) {
+    _states.add(PlayerTransportState.initial().copyWith(position: position));
+  }
+
+  @override
+  Future<void> open(PlayerSource source, {bool autoPlay = false}) async {
+    openedSource = source;
+    emitPosition(Duration.zero);
+  }
+
+  @override
+  Future<void> play() async {}
+
+  @override
+  Future<void> pause() async {}
+
+  @override
+  Future<void> recycle() async {}
+
+  @override
+  Future<void> setVolume(double value) async {}
+
+  @override
+  Future<void> setMute(bool value) async {}
+}
+
+final class _FakePlayerHost implements PoolPlayerHost {
+  final List<_FakeHandle> handles = <_FakeHandle>[];
+  int _acquireCount = 0;
+
+  _FakeHandle get lastHandle => handles.last;
+
+  @override
+  Future<PoolPlayerHandle> acquire() async {
+    final handle = _FakeHandle('player-${++_acquireCount}');
+    handles.add(handle);
+    return handle;
+  }
+
+  @override
+  Future<void> release(PoolPlayerHandle handle) async {}
+
+  @override
+  Future<void> disposeHandle(PoolPlayerHandle handle) async {}
+}
+
+final class _FakeInterceptor implements PlaybackSourceInterceptor {
+  _FakeInterceptor(this.id);
+
+  final int id;
+  final List<PlaybackSourceInterception> requests = <PlaybackSourceInterception>[];
+  int releaseCalls = 0;
+  int closeCalls = 0;
+
+  @override
+  Future<List<PlayerSource>> intercept(PlaybackSourceInterception request) async {
+    requests.add(request);
+    final primary = request.sources.first;
+    final rewritten = Uri.parse('http://127.0.0.1:${7000 + id}/${requests.length}.m3u8');
+    return <PlayerSource>[primary.copyWith(uri: rewritten, headers: SourceHeaders.empty)];
+  }
+
+  @override
+  Future<void> release() async {
+    releaseCalls++;
+  }
+
+  @override
+  Future<void> close() async {
+    closeCalls++;
+  }
+}
+
+const _hlsFacts = (format: LiveStreamFormat.hls, codec: null, unresolvedChildren: true);
+
+MultiviewStreamResolver _resolverFor() {
+  return (room, {required preferLowest}) async {
+    final first = 'https://cdn.douyu.example/${room.roomId}/master.m3u8';
+    final second = 'https://cdn.douyu.example/${room.roomId}/backup.m3u8';
+    return MultiviewStreamSource(
+      url: first,
+      headers: const <String, String>{'Referer': 'https://www.douyu.com/'},
+      lines: <String>[first, second],
+      streamFacts: <String, LiveStreamFacts>{first: _hlsFacts, second: _hlsFacts},
+    );
+  };
+}
+
+void main() {
+  late _FakePlayerHost host;
+  late wall.MultiviewController wallController;
+  late List<_FakeInterceptor> interceptors;
+  late MultiviewController controller;
+
+  setUp(() {
+    host = _FakePlayerHost();
+    wallController = wall.MultiviewController(players: host);
+    interceptors = <_FakeInterceptor>[];
+    controller = MultiviewController(
+      streamResolver: _resolverFor(),
+      wallController: wallController,
+      cellInterceptorFactory: () {
+        final created = _FakeInterceptor(interceptors.length + 1);
+        interceptors.add(created);
+        return created;
+      },
+      roomVolumeLoader: (_) => 1.0,
+      roomVolumeSaver: (_, _) async {},
+      wallVideoResolver: (_, _) => null,
+    );
+  });
+
+  tearDown(() {
+    controller.onClose();
+  });
+
+  test('多画面起播经本地中继改写地址并透传线路事实', () async {
+    await controller.assignRoom(0, LiveRoom(platform: 'douyu', roomId: '1001', title: 'A', status: true));
+
+    expect(interceptors, hasLength(1));
+    final interceptor = interceptors.single;
+    final request = interceptor.requests.single;
+    expect(request.sources.single.uri.toString(), 'https://cdn.douyu.example/1001/master.m3u8');
+    expect(request.streamFacts['https://cdn.douyu.example/1001/master.m3u8'], _hlsFacts);
+    expect(host.lastHandle.openedSource?.uri.toString(), 'http://127.0.0.1:7001/1.m3u8');
+    expect(host.lastHandle.openedSource?.headers?.values, isEmpty);
+    expect(controller.cells[0].lines, hasLength(2));
+  });
+
+  test('多画面切线路复用本格拦截器并重新生成本地地址', () async {
+    await controller.assignRoom(0, LiveRoom(platform: 'douyu', roomId: '1001', title: 'A', status: true));
+    await controller.setCellLine(0, 1);
+
+    expect(interceptors, hasLength(1));
+    final interceptor = interceptors.single;
+    expect(interceptor.requests, hasLength(2));
+    expect(interceptor.requests.last.sources.single.uri.toString(), 'https://cdn.douyu.example/1001/backup.m3u8');
+    expect(host.lastHandle.openedSource?.uri.toString(), 'http://127.0.0.1:7001/2.m3u8');
+  });
+
+  test('四路多画面各自持有独立中继与本地地址', () async {
+    for (var i = 0; i < 4; i++) {
+      await controller.assignRoom(
+        i,
+        LiveRoom(platform: 'douyu', roomId: '${1000 + i}', title: 'room-$i', status: true),
+      );
+    }
+
+    expect(interceptors, hasLength(4));
+    expect(interceptors.map((item) => item.requests.length), everyElement(1));
+    expect(host.handles, hasLength(4));
+    final opened = host.handles.map((handle) => handle.openedSource!.uri.toString()).toList();
+    expect(opened.toSet(), <String>{
+      'http://127.0.0.1:7001/1.m3u8',
+      'http://127.0.0.1:7002/1.m3u8',
+      'http://127.0.0.1:7003/1.m3u8',
+      'http://127.0.0.1:7004/1.m3u8',
+    });
+  });
+
+  test('移除格子时释放并关闭该格中继', () async {
+    await controller.assignRoom(0, LiveRoom(platform: 'douyu', roomId: '1001', title: 'A', status: true));
+    final interceptor = interceptors.single;
+
+    controller.removeCell(0);
+    await Future<void>.delayed(Duration.zero);
+
+    expect(interceptor.releaseCalls, 1);
+    expect(interceptor.closeCalls, 1);
+  });
+}

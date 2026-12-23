@@ -4,6 +4,7 @@ import 'package:media_core_media_kit/media_core_media_kit.dart';
 import 'package:livepool/core/player/core/playback_source.dart';
 import 'package:livepool/core/stream/hls_source_query_policy.dart';
 import 'package:livepool/domains/live/data/stream/flv_splice_relay.dart';
+import 'package:livepool/shared/platforms/live_site.dart' show LiveStreamFacts;
 
 enum MultiviewLayout {
   single,
@@ -33,17 +34,7 @@ enum MultiviewLayout {
   };
 }
 
-enum MultiviewCellStatus {
-  empty,
-
-  resolving,
-
-  playing,
-
-  offline,
-
-  error,
-}
+enum MultiviewCellStatus { empty, resolving, playing, offline, error }
 
 /// Whether a picker selection may replace this cell without first asking the
 /// user to stop an active decoder. Offline and failed cells retain room/error
@@ -69,11 +60,7 @@ class MultiviewRoomOffline implements Exception {
   String toString() => 'MultiviewRoomOffline(${room.identityKey}, ${room.effectiveLiveStatus.name})';
 }
 
-enum MultiviewCellErrorKind {
-  resolveFailure,
-
-  startFailure,
-}
+enum MultiviewCellErrorKind { resolveFailure, startFailure }
 
 typedef MultiviewQualityLoader = Future<MultiviewStreamSource> Function(LivePlayQuality quality);
 
@@ -99,6 +86,7 @@ class MultiviewStreamSource {
     this.lines = const <String>[],
     this.lineIndex = 0,
     this.sourceQueryPolicies = const <String, HlsSourceQueryPolicy>{},
+    this.streamFacts = const <String, LiveStreamFacts>{},
     this.leaseFor,
   }) : ownedSource = null;
 
@@ -114,6 +102,7 @@ class MultiviewStreamSource {
        lines = const [],
        lineIndex = 0,
        sourceQueryPolicies = const {},
+       streamFacts = const {},
        leaseFor = null;
 
   /// Room detail fetched while resolving this source; carries the danmaku
@@ -139,6 +128,11 @@ class MultiviewStreamSource {
   final int lineIndex;
 
   final Map<String, HlsSourceQueryPolicy> sourceQueryPolicies;
+
+  /// Per-line container/codec facts passed to the same source interceptor a
+  /// single-room playback uses, so multi-cell HLS goes through the loopback
+  /// relay instead of handing raw CDN manifests to each player.
+  final Map<String, LiveStreamFacts> streamFacts;
 
   /// Leases of expiring lines; the cell relay renews them without a reopen.
   final MultiviewLeaseLookup? leaseFor;
