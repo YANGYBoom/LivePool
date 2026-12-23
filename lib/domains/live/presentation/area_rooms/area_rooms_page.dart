@@ -229,6 +229,7 @@ class _FavoriteAreaFloatingButtonState extends State<FavoriteAreaFloatingButton>
                       fit: BoxFit.cover,
                       alignment: categoryArtworkAlignment(pictureUrl),
                       memCacheWidth: 64,
+                      memCacheHeight: 64,
                       // maxWidthDiskCache: 128,
                       fadeInDuration: Duration.zero,
                       fadeOutDuration: Duration.zero,

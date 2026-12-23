@@ -551,10 +551,12 @@ class _RoomSwitchCover extends StatelessWidget {
         else
           LayoutBuilder(
             builder: (context, constraints) {
-              final cacheWidth = (constraints.maxWidth * MediaQuery.devicePixelRatioOf(context))
-                  .round()
-                  .clamp(240, 720)
-                  .toInt();
+              final double devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
+              final double logicalHeight = constraints.maxHeight.isFinite
+                  ? constraints.maxHeight
+                  : constraints.maxWidth * 9 / 16;
+              final cacheWidth = (constraints.maxWidth * devicePixelRatio).round().clamp(240, 720).toInt();
+              final cacheHeight = (logicalHeight * devicePixelRatio).round().clamp(135, 405).toInt();
 
               return CachedNetworkImage(
                 imageUrl: url,
@@ -563,6 +565,7 @@ class _RoomSwitchCover extends StatelessWidget {
                 fit: BoxFit.cover,
                 filterQuality: FilterQuality.low,
                 memCacheWidth: cacheWidth,
+                memCacheHeight: cacheHeight,
                 fadeInDuration: Duration.zero,
                 fadeOutDuration: Duration.zero,
                 useOldImageOnUrlChange: true,

@@ -19,6 +19,9 @@ class FavoriteRoomListRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final coverUrl = normalizeNetworkImageUrl(room.cover);
+    final double devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
+    final int coverCacheWidth = (112 * devicePixelRatio).round().clamp(168, 336).toInt();
+    final int coverCacheHeight = (72 * devicePixelRatio).round().clamp(108, 216).toInt();
     final platform = platformDisplayName(room.platform ?? '');
     final area = room.area?.trim() ?? '';
     // 状态还没确认（刷新失败/超时）时不能说「未开播」：那是在拿「查不到」
@@ -61,6 +64,8 @@ class FavoriteRoomListRow extends StatelessWidget {
                               httpHeaders: networkImageHeaders(coverUrl),
                               cacheManager: AppImageCacheManager.instance,
                               fit: BoxFit.cover,
+                              memCacheWidth: coverCacheWidth,
+                              memCacheHeight: coverCacheHeight,
                               fadeInDuration: Duration.zero,
                               fadeOutDuration: Duration.zero,
                               placeholder: (context, _) => ColoredBox(color: colors.surfaceContainerHighest),

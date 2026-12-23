@@ -81,7 +81,11 @@ class RoomCard extends StatelessWidget {
     // 的行要多走一轮「布局 -> 再 build」，是甩动中最容易堆积的那部分开销。
     // 宽度不可知时退回屏宽一半，与原来的兜底一致。
     final double logicalWidth = availableWidth.isFinite ? availableWidth : MediaQuery.sizeOf(context).width / 2;
-    final int cacheWidth = (logicalWidth * MediaQuery.devicePixelRatioOf(context)).round().clamp(240, 720).toInt();
+    final double devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
+    final int cacheWidth = (logicalWidth * devicePixelRatio).round().clamp(240, 720).toInt();
+    // 封面容器固定为 16:9；同时给出高度上限，避免原图过高时按宽度等比解码出
+    // 远超卡片显示面积的位图，滚动多行卡片时把解码缓存撑大。
+    final int cacheHeight = (logicalWidth * 9 / 16 * devicePixelRatio).round().clamp(135, 405).toInt();
 
     // Keep a stable image element and an encoded disk entry. The previous
     // global epoch rebuilt every visible Image.network at once, discarded the
@@ -98,6 +102,7 @@ class RoomCard extends StatelessWidget {
         fit: BoxFit.cover,
         filterQuality: FilterQuality.low,
         memCacheWidth: cacheWidth,
+        memCacheHeight: cacheHeight,
         // maxWidthDiskCache: 720,
         fadeInDuration: Duration.zero,
         fadeOutDuration: Duration.zero,
