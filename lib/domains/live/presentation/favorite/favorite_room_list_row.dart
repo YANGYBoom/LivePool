@@ -19,18 +19,14 @@ class FavoriteRoomListRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final coverUrl = normalizeNetworkImageUrl(room.cover);
-    final double devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
-    final int coverCacheWidth = (112 * devicePixelRatio).round().clamp(168, 336).toInt();
-    final int coverCacheHeight = (72 * devicePixelRatio).round().clamp(108, 216).toInt();
+    final int coverCacheWidth = (112 * MediaQuery.devicePixelRatioOf(context)).round().clamp(168, 336).toInt();
     final platform = platformDisplayName(room.platform ?? '');
     final area = room.area?.trim() ?? '';
     // 状态还没确认（刷新失败/超时）时不能说「未开播」：那是在拿「查不到」
     // 冒充「平台明确说没播」，插件平台网络慢时尤其容易误导。
     final status = room.isLiveStatusPending
         ? i18n('favorite_status_unknown')
-        : (room.isLiveNow == true
-            ? i18n('live_now')
-            : (room.isRecord == true ? i18n('replay') : i18n('offline')));
+        : (room.isLiveNow == true ? i18n('live_now') : (room.isRecord == true ? i18n('replay') : i18n('offline')));
     final subtitle = <String>[platform, area, status].where((part) => part.isNotEmpty).join(' · ');
 
     return Semantics(
@@ -65,7 +61,6 @@ class FavoriteRoomListRow extends StatelessWidget {
                               cacheManager: AppImageCacheManager.instance,
                               fit: BoxFit.cover,
                               memCacheWidth: coverCacheWidth,
-                              memCacheHeight: coverCacheHeight,
                               fadeInDuration: Duration.zero,
                               fadeOutDuration: Duration.zero,
                               placeholder: (context, _) => ColoredBox(color: colors.surfaceContainerHighest),
@@ -123,11 +118,8 @@ class FavoriteRoomListRow extends StatelessWidget {
                       room.title?.trim().isNotEmpty == true ? room.title!.trim() : (room.nick ?? ''),
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        color: colors.onSurface,
-                        height: 1.3,
-                      ),
+                      style: Theme.of(context).textTheme.bodyLarge
+                          ?.copyWith(fontWeight: FontWeight.w700, color: colors.onSurface, height: 1.3),
                     ),
                     const SizedBox(height: 4),
                     Text(
@@ -147,10 +139,8 @@ class FavoriteRoomListRow extends StatelessWidget {
                             i18n('enter_live_room'),
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                              color: colors.primary,
-                              fontWeight: FontWeight.w700,
-                            ),
+                            style: Theme.of(context).textTheme.bodySmall
+                                ?.copyWith(color: colors.primary, fontWeight: FontWeight.w700),
                           ),
                         ),
                         Icon(Icons.chevron_right_rounded, size: 14, color: colors.primary),

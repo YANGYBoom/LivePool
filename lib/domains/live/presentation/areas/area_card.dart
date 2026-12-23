@@ -95,7 +95,6 @@ class _AreaCardState extends State<AreaCard> {
             alignment: categoryArtworkAlignment(imageUrl),
             filterQuality: FilterQuality.low,
             memCacheWidth: cacheWidth,
-            memCacheHeight: cacheWidth,
             // maxWidthDiskCache: 512,
             fadeInDuration: Duration.zero,
             fadeOutDuration: Duration.zero,

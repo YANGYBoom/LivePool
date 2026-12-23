@@ -81,11 +81,7 @@ class RoomCard extends StatelessWidget {
     // 的行要多走一轮「布局 -> 再 build」，是甩动中最容易堆积的那部分开销。
     // 宽度不可知时退回屏宽一半，与原来的兜底一致。
     final double logicalWidth = availableWidth.isFinite ? availableWidth : MediaQuery.sizeOf(context).width / 2;
-    final double devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
-    final int cacheWidth = (logicalWidth * devicePixelRatio).round().clamp(240, 720).toInt();
-    // 封面容器固定为 16:9；同时给出高度上限，避免原图过高时按宽度等比解码出
-    // 远超卡片显示面积的位图，滚动多行卡片时把解码缓存撑大。
-    final int cacheHeight = (logicalWidth * 9 / 16 * devicePixelRatio).round().clamp(135, 405).toInt();
+    final int cacheWidth = (logicalWidth * MediaQuery.devicePixelRatioOf(context)).round().clamp(240, 720).toInt();
 
     // Keep a stable image element and an encoded disk entry. The previous
     // global epoch rebuilt every visible Image.network at once, discarded the
@@ -102,7 +98,6 @@ class RoomCard extends StatelessWidget {
         fit: BoxFit.cover,
         filterQuality: FilterQuality.low,
         memCacheWidth: cacheWidth,
-        memCacheHeight: cacheHeight,
         // maxWidthDiskCache: 720,
         fadeInDuration: Duration.zero,
         fadeOutDuration: Duration.zero,
@@ -976,11 +971,7 @@ class RoomCard extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.fade,
         softWrap: false,
-        style: AppTextStyles.t11.copyWith(
-          fontSize: 10,
-          fontWeight: FontWeight.w600,
-          color: colors.onSurfaceVariant,
-        ),
+        style: AppTextStyles.t11.copyWith(fontSize: 10, fontWeight: FontWeight.w600, color: colors.onSurfaceVariant),
       ),
     );
   }
@@ -1202,10 +1193,7 @@ class RoomCard extends StatelessWidget {
                       // 紧凑布局没有封面，没有「右上角」可放。标题行末尾是这张
                       // 卡片上唯一还能表达状态的位置，且和封面布局的角标形成
                       // 一致的视觉语言：PK 永远贴在标题的末端。
-                      if (shouldShowPkBadge(room)) ...[
-                        const SizedBox(width: 6),
-                        PkBadge(dense: true),
-                      ],
+                      if (shouldShowPkBadge(room)) ...[const SizedBox(width: 6), PkBadge(dense: true)],
                     ],
                   ),
                   if (config.showAnchorName) ...[
@@ -1307,7 +1295,12 @@ class RoomCard extends StatelessWidget {
                             if (config.showPlatformBadge || forceCoverPlatformBadge)
                               Positioned(left: 8, top: 8, child: _buildCoverPlatformBadge(dense: dense)),
                             // PK 标签占右上角；有删除按钮时让到它左边。
-                            if (showPk) Positioned(right: pkRight, top: 8, child: PkBadge(dense: dense)),
+                            if (showPk)
+                              Positioned(
+                                right: pkRight,
+                                top: 8,
+                                child: PkBadge(dense: dense),
+                              ),
                             if (config.showReplayBadge && room.isRecord == true)
                               Positioned(
                                 key: const ValueKey('room-card-replay-badge'),

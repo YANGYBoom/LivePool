@@ -52,7 +52,7 @@ void main() {
     await Hive.close();
   });
 
-  testWidgets('房间卡片封面按 16:9 卡片显示尺寸限制解码宽高', (tester) async {
+  testWidgets('房间卡片封面按显示宽度解码并保持原图宽高比', (tester) async {
     tester.view.devicePixelRatio = 2.0;
     tester.view.physicalSize = const Size(800, 600);
     addTearDown(tester.view.reset);
@@ -74,7 +74,9 @@ void main() {
         child: GetMaterialApp(
           locale: const Locale('zh'),
           home: Scaffold(
-            body: Center(child: SizedBox(width: 320, height: 300, child: RoomCard(room: room))),
+            body: Center(
+              child: SizedBox(width: 320, height: 300, child: RoomCard(room: room)),
+            ),
           ),
         ),
       ),
@@ -85,10 +87,10 @@ void main() {
       find.descendant(of: find.byType(RoomCard), matching: find.byType(CachedNetworkImage)),
     );
     expect(image.memCacheWidth, 640);
-    expect(image.memCacheHeight, 360);
+    expect(image.memCacheHeight, isNull, reason: '同时限制宽高会触发 BoxFit.fill 拉伸原图');
   });
 
-  testWidgets('关注列表行缩略图按 112x72 固定尺寸限制解码宽高', (tester) async {
+  testWidgets('关注列表行缩略图按显示宽度解码并保持原图宽高比', (tester) async {
     tester.view.devicePixelRatio = 2.0;
     tester.view.physicalSize = const Size(800, 600);
     addTearDown(tester.view.reset);
@@ -110,7 +112,9 @@ void main() {
         child: GetMaterialApp(
           locale: const Locale('zh'),
           home: Scaffold(
-            body: Center(child: SizedBox(width: 360, height: 120, child: FavoriteRoomListRow(room: room))),
+            body: Center(
+              child: SizedBox(width: 360, height: 120, child: FavoriteRoomListRow(room: room)),
+            ),
           ),
         ),
       ),
@@ -121,6 +125,6 @@ void main() {
       find.descendant(of: find.byType(FavoriteRoomListRow), matching: find.byType(CachedNetworkImage)),
     );
     expect(image.memCacheWidth, 224);
-    expect(image.memCacheHeight, 144);
+    expect(image.memCacheHeight, isNull, reason: '同时限制宽高会触发 BoxFit.fill 拉伸原图');
   });
 }

@@ -432,7 +432,7 @@ class _RoomSwitchCard extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: theme.textTheme.labelSmall?.copyWith(
                   // Used to be Colors.orange.shade700, which was tuned for one grey-blue
-// theme and turned muddy on the darker presets.
+                  // theme and turned muddy on the darker presets.
                   color: history ? colors.onSurfaceVariant : colors.tertiary,
                   fontWeight: FontWeight.w600,
                 ),
@@ -551,12 +551,10 @@ class _RoomSwitchCover extends StatelessWidget {
         else
           LayoutBuilder(
             builder: (context, constraints) {
-              final double devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
-              final double logicalHeight = constraints.maxHeight.isFinite
-                  ? constraints.maxHeight
-                  : constraints.maxWidth * 9 / 16;
-              final cacheWidth = (constraints.maxWidth * devicePixelRatio).round().clamp(240, 720).toInt();
-              final cacheHeight = (logicalHeight * devicePixelRatio).round().clamp(135, 405).toInt();
+              final cacheWidth = (constraints.maxWidth * MediaQuery.devicePixelRatioOf(context))
+                  .round()
+                  .clamp(240, 720)
+                  .toInt();
 
               return CachedNetworkImage(
                 imageUrl: url,
@@ -565,7 +563,6 @@ class _RoomSwitchCover extends StatelessWidget {
                 fit: BoxFit.cover,
                 filterQuality: FilterQuality.low,
                 memCacheWidth: cacheWidth,
-                memCacheHeight: cacheHeight,
                 fadeInDuration: Duration.zero,
                 fadeOutDuration: Duration.zero,
                 useOldImageOnUrlChange: true,

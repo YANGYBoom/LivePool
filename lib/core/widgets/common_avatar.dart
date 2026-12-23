@@ -51,7 +51,6 @@ class CommonAvatar extends StatelessWidget {
             fit: BoxFit.cover,
             filterQuality: FilterQuality.low,
             memCacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round().clamp(48, 256).toInt(),
-            memCacheHeight: (size * MediaQuery.devicePixelRatioOf(context)).round().clamp(48, 256).toInt(),
             // maxWidthDiskCache: 256,
             fadeInDuration: Duration.zero,
             fadeOutDuration: Duration.zero,
