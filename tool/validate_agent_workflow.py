@@ -114,7 +114,6 @@ def main():
         root / 'BUILD_POLICY.md',
         root / 'MAINTENANCE_POLICY.md',
         root / 'README.md',
-        root / 'docs/02-每日优化计划.md',
         root / 'docs/03-鸿蒙打包与签名.md',
     ]
     model_policy_text = model_policy_owner.read_text(encoding='utf-8-sig')

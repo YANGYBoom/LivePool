@@ -1,3 +1,6 @@
+# 仅本地维护的每日优化计划，禁止上传 GitHub
+/docs/02-每日优化计划.md
+
 # Miscellaneous
 *.class
 *.log
