@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:remixicon/remixicon.dart';
 import 'package:livepool/core/index.dart';
 import 'package:livepool/core/platform/platform_utils.dart';
+import 'package:livepool/core/platform/local_notification_service.dart';
 import 'package:livepool/core/config/exit_settings_controller.dart';
 import 'package:livepool/core/config/window_size_controller.dart';
 import 'package:stop_watch_timer/stop_watch_timer.dart';
@@ -104,6 +105,23 @@ class GeneralSettingsPage extends GetView<SettingsService> {
               );
             }),
 
+            if (PlatformUtils.isOhos) ...[
+              context.buildSwitchTile(
+                title: i18n('live_start_notification'),
+                subtitle: i18n('live_start_notification_subtitle'),
+                value: SettingsService.to.app.enableLiveStartNotification,
+                icon: Remix.notification_3_line,
+                autoCommit: false,
+                onChanged: (value) => unawaited(_toggleLiveStartNotification(value)),
+              ),
+              context.buildTile(
+                title: i18n('live_start_notification_test'),
+                subtitle: i18n('live_start_notification_test_subtitle'),
+                icon: Remix.send_plane_2_line,
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => unawaited(_sendTestNotification()),
+              ),
+            ],
             if (Platform.isWindows) ...[
               Obx(() {
                 final startup = SettingsService.to.startup;
@@ -153,6 +171,36 @@ class GeneralSettingsPage extends GetView<SettingsService> {
           const SizedBox(height: 32),
         ],
       ),
+    );
+  }
+
+  Future<bool> _ensureNotificationPermission() async {
+    var permission = await LocalNotificationService.isNotificationEnabled();
+    if (!permission.enabled) {
+      permission = await LocalNotificationService.requestNotificationPermission();
+    }
+    if (!permission.enabled) {
+      ToastUtil.show(i18n('live_start_notification_permission_denied'), tone: ToastTone.error);
+      return false;
+    }
+    return true;
+  }
+
+  Future<void> _toggleLiveStartNotification(bool value) async {
+    if (value && !await _ensureNotificationPermission()) return;
+    SettingsService.to.app.enableLiveStartNotification.value = value;
+  }
+
+  Future<void> _sendTestNotification() async {
+    if (!await _ensureNotificationPermission()) return;
+    final result = await LocalNotificationService.show(
+      title: i18n('live_start_notification_test_title'),
+      text: i18n('live_start_notification_test_body'),
+      payload: const {'type': 'test'},
+    );
+    ToastUtil.show(
+      i18n(result.ok ? 'live_start_notification_test_sent' : 'live_start_notification_test_failed'),
+      tone: result.ok ? ToastTone.neutral : ToastTone.error,
     );
   }
 

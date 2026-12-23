@@ -3081,5 +3081,14 @@
   "upstream_project": "Upstream project",
   "upstream_project_desc": "This app is derived from liuchuancong/pure_live",
   "disclaimer": "Disclaimer",
-  "disclaimer_content": "LivePool is a third-party derivative of the open-source project liuchuancong/pure_live, released under GNU AGPL-3.0. It is not affiliated with, endorsed by, or partnered with the upstream author or any streaming platform.\n\nThis app is a purely local client that aggregates publicly available information through public APIs. It does not store, produce, or distribute any audio or video content; all content rights belong to the respective platforms and creators.\n\nThis app is provided \"as is\", without warranty of any kind. Users are responsible for complying with local laws and platform terms, and bear all consequences of using this app."
+  "disclaimer_content": "LivePool is a third-party derivative of the open-source project liuchuancong/pure_live, released under GNU AGPL-3.0. It is not affiliated with, endorsed by, or partnered with the upstream author or any streaming platform.\n\nThis app is a purely local client that aggregates publicly available information through public APIs. It does not store, produce, or distribute any audio or video content; all content rights belong to the respective platforms and creators.\n\nThis app is provided \"as is\", without warranty of any kind. Users are responsible for complying with local laws and platform terms, and bear all consequences of using this app.",
+  "live_start_notification": "Live start reminders",
+  "live_start_notification_subtitle": "Send a local notification when a followed streamer goes live",
+  "live_start_notification_test": "Test notification",
+  "live_start_notification_test_subtitle": "Send a test notification to verify notification permission and display",
+  "live_start_notification_test_title": "Live start reminder test",
+  "live_start_notification_test_body": "Notifications are working. You will be reminded here when followed streamers go live.",
+  "live_start_notification_test_sent": "Test notification sent",
+  "live_start_notification_test_failed": "Failed to send test notification. Check notification permission.",
+  "live_start_notification_permission_denied": "Notification permission is not granted. Allow notifications in system settings first."
 }

@@ -73,6 +73,9 @@ class AppSettingsController extends GetxController {
   final RxBool enableMultiView = hiveBool('enableMultiView', true);
   final RxBool enableNewWindowPlay = hiveBool('enableNewWindowPlay', true);
 
+  /// 开播提醒：关注页刷新发现新增开播时发送本地通知，默认关闭。
+  final RxBool enableLiveStartNotification = hiveBool('enableLiveStartNotification', false);
+
   /// 「设置 → 平台显示与授权 → Angel 插件」入口是否已解锁。
   ///
   /// 默认隐藏；在「我的」页身份卡的应用名称上连续点击 [angelPluginUnlockTapCount]

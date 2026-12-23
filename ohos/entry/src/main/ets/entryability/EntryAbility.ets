@@ -10,6 +10,7 @@ import { VideoFilePickerBridge } from '../common/VideoFilePickerBridge';
 import { FileImportBridge } from '../common/FileImportBridge';
 import { FileSystemBridge } from '../common/FileSystemBridge';
 import { DisplayModeBridge } from '../common/DisplayModeBridge';
+import { LocalNotificationBridge } from '../common/LocalNotificationBridge';
 
 export default class EntryAbility extends FlutterAbility {
   configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -33,5 +34,7 @@ export default class EntryAbility extends FlutterAbility {
     FileSystemBridge.getInstance().attach(flutterEngine, this.context)
     // 刷新率/省电策略：读取屏幕信息并向系统提交期望帧率范围。
     DisplayModeBridge.getInstance().attach(flutterEngine)
+    // 开播提醒：申请通知权限并发布本地通知。
+    LocalNotificationBridge.getInstance().attach(flutterEngine, this.context)
   }
 }

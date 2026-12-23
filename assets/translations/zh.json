@@ -3081,5 +3081,14 @@
   "upstream_project": "上游项目",
   "upstream_project_desc": "本应用基于 liuchuancong/pure_live 改编",
   "disclaimer": "免责声明",
-  "disclaimer_content": "本应用（LivePool）是开源项目 liuchuancong/pure_live 的第三方衍生版本，遵循 GNU AGPL-3.0 协议开源，与上游作者及任何直播平台均无隶属、合作或背书关系。\n\n本应用为纯本地客户端，仅通过公开接口聚合展示各直播平台的公开信息，不存储、不制作、不分发任何音视频内容，所有内容版权归原平台及创作者所有。\n\n本应用按“现状”提供，不作任何明示或默示的担保。用户应遵守所在地法律法规及各平台服务条款，因使用本应用产生的一切后果由用户自行承担。"
+  "disclaimer_content": "本应用（LivePool）是开源项目 liuchuancong/pure_live 的第三方衍生版本，遵循 GNU AGPL-3.0 协议开源，与上游作者及任何直播平台均无隶属、合作或背书关系。\n\n本应用为纯本地客户端，仅通过公开接口聚合展示各直播平台的公开信息，不存储、不制作、不分发任何音视频内容，所有内容版权归原平台及创作者所有。\n\n本应用按“现状”提供，不作任何明示或默示的担保。用户应遵守所在地法律法规及各平台服务条款，因使用本应用产生的一切后果由用户自行承担。",
+  "live_start_notification": "开播提醒",
+  "live_start_notification_subtitle": "关注的主播开播时发送本地通知",
+  "live_start_notification_test": "测试通知",
+  "live_start_notification_test_subtitle": "发送一条测试通知，确认系统通知权限与展示正常",
+  "live_start_notification_test_title": "开播提醒测试",
+  "live_start_notification_test_body": "通知功能正常，关注的主播开播时会在这里提醒你。",
+  "live_start_notification_test_sent": "测试通知已发送",
+  "live_start_notification_test_failed": "测试通知发送失败，请检查通知权限",
+  "live_start_notification_permission_denied": "未获得通知权限，请先在系统设置中允许通知"
 }
