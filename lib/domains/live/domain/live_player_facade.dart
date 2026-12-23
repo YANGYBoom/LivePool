@@ -19,6 +19,8 @@ import 'package:livepool/core/models/live_play_quality.dart';
 import 'package:livepool/shared/platforms/live_site.dart' show LiveStreamFacts;
 import 'package:livepool/domains/live/domain/playback_source_interceptor.dart';
 import 'package:livepool/domains/live/domain/playback_source_refresh.dart';
+import 'package:livepool/domains/live/domain/playback_recovery_policy.dart';
+import 'package:livepool/domains/live/domain/playback_recovery_coordinator.dart';
 import 'package:media_core_media_kit/media_core_media_kit.dart';
 import 'package:livepool/core/player/kernel/floating_playback.dart';
 import 'package:livepool/core/player/presentation/windows_pip_driver.dart';
@@ -30,17 +32,25 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform, TargetPlatf
 import 'package:livepool/domains/live/presentation/playback/widgets/danmaku/compact_danmaku_overlay.dart';
 // media_kit exports its own `VideoController`, so the room's controller needs a
 // prefix to be named at all here.
-import 'package:livepool/domains/live/presentation/playback/widgets/video_player/video_controller.dart'
-    as room_surface;
+import 'package:livepool/domains/live/presentation/playback/widgets/video_player/video_controller.dart' as room_surface;
 import 'package:media_core_better_player/media_core_better_player.dart' show kBetterPlayerBackendId;
 import 'package:media_core_ijk_player/media_core_ijk_player.dart' show kIjkPlayerBackendId;
 import 'package:media_core_avplayer/media_core_avplayer.dart' show AvPlayerChannel, kAvPlayerBackendId;
 import 'package:livepool/core/platform/platform_utils.dart' as pure_platform;
 
 final class LivePlayerFacade {
-  LivePlayerFacade({PlayerEngine defaultEngine = PlayerEngine.mediaKit, PlaybackSourceInterceptor? sourceInterceptor})
-    : preferredEngine = defaultEngine {
+  LivePlayerFacade({
+    PlayerEngine defaultEngine = PlayerEngine.mediaKit,
+    PlaybackSourceInterceptor? sourceInterceptor,
+    this.recoveryPolicy = const PlaybackRecoveryPolicy(),
+  }) : preferredEngine = defaultEngine {
     _sourceInterceptor = sourceInterceptor;
+    _recovery = PlaybackRecoveryCoordinator(
+      policy: recoveryPolicy,
+      executeTarget: _executeRecoveryTarget,
+      onStateChanged: _onRecoveryStateChanged,
+      onTerminal: _onRecoveryTerminal,
+    );
     // Both refresh questions — "the lines died, give me new ones" and "the
     // engine is changing, give me lines it can use" — have one answer: ask the
     // platform again. The engine id the second port passes adds nothing the
@@ -64,6 +74,14 @@ final class LivePlayerFacade {
   PlaybackSourceInterceptor? _sourceInterceptor;
 
   PlaybackSourceResolver? _sourceResolver;
+
+  final PlaybackRecoveryPolicy recoveryPolicy;
+  late final PlaybackRecoveryCoordinator _recovery;
+  final Rx<PlaybackRecoveryState> recoveryState = const PlaybackRecoveryState.idle().obs;
+  final _recoverySubject = StreamController<PlaybackRecoveryState>.broadcast();
+  PlaybackFailureInfo? _lastFailureReason;
+  PlaybackFailureInfo? get lastFailureReason => _lastFailureReason;
+  Stream<PlaybackRecoveryState> get onRecoveryChanged => _recoverySubject.stream;
 
   static PlayerKernel get kernel => PlayerKernelService.instance.kernel;
 
@@ -152,10 +170,44 @@ final class LivePlayerFacade {
       }
     });
     _errorSub = _controller.onError.listen((failure) {
-      // 终局失败：这次播放能试的线路和引擎都已经试完。置位后播放页才会挂上
-      // PlaybackFailureOverlay 的「重试」入口；此前这个标志从未被写入，失败
-      // 只剩一条几秒后就消失的 Toast 和一张封面，页面看起来像是"没反应"。
-      hasError.value = true;
+      // 终局 sweep 失败先交给弱网恢复策略：可重试时保持 hasError=false，
+      // 只有重试耗尽或不可重试时才发布一次终局错误，失败浮层与 Toast 都只看
+      // 这一条终局结果，避免自动恢复过程中闪失败页。
+      final info = recoveryPolicy.classify(failure, hasSourceResolver: _sourceResolver != null);
+      final current = commit;
+      if (current == null) {
+        _lastFailureReason = info;
+        hasError.value = true;
+        if (!_errorSubject.isClosed) {
+          _errorSubject.add(
+            PlayerException(code: info.code, message: info.message, cause: info.cause, stackTrace: info.stackTrace),
+          );
+        }
+        return;
+      }
+      _recovery.handleFailure(info, context: _recoveryContextFor(current));
+    });
+  }
+
+  PlaybackRecoveryRequestContext _recoveryContextFor(FacadeStreamCommit current) => PlaybackRecoveryRequestContext(
+    revision: current.revision,
+    urls: current.urls,
+    currentUrl: current.currentUrl,
+    currentLineIndex: current.currentLineIndex,
+    qualities: current.qualities,
+    currentQuality: current.currentQuality,
+    hasSourceResolver: _sourceResolver != null,
+  );
+
+  void _onRecoveryStateChanged(PlaybackRecoveryState state) {
+    recoveryState.value = state;
+    if (!_recoverySubject.isClosed) _recoverySubject.add(state);
+  }
+
+  void _onRecoveryTerminal(PlaybackFailureInfo failure, PlaybackRecoveryState state) {
+    _lastFailureReason = failure;
+    hasError.value = true;
+    if (!_errorSubject.isClosed) {
       _errorSubject.add(
         PlayerException(
           code: failure.code,
@@ -164,7 +216,126 @@ final class LivePlayerFacade {
           stackTrace: failure.stackTrace,
         ),
       );
-    });
+    }
+  }
+
+  Future<bool> _executeRecoveryTarget(
+    PlaybackRecoveryTarget target,
+    PlaybackRecoveryRequestContext context,
+    int generation,
+  ) async {
+    if (_disposed || !_recovery.isGenerationCurrent(generation)) return false;
+    final current = commit;
+    final room = _room;
+    if (current == null || room == null || current.revision != context.revision) return false;
+
+    bool stale() =>
+        _disposed ||
+        !_recovery.isGenerationCurrent(generation) ||
+        !identical(_room, room) ||
+        _commitRevision != context.revision;
+    final capturedRevision = current.revision;
+
+    if (target.requiresRefresh) {
+      final resolver = _sourceResolver;
+      if (resolver == null) return false;
+      final qIndex = current.qualities.isEmpty ? 0 : target.qualityIndex.clamp(0, current.qualities.length - 1);
+      final quality = current.qualities.isEmpty ? null : current.qualities[qIndex];
+      final result = await resolver(
+        PlaybackSourceRefreshRequest(
+          currentLineIndex: current.currentLineIndex,
+          advanceLine: target.advanceLine,
+          currentUrl: current.currentUrl.isEmpty ? null : current.currentUrl,
+          currentSource: current.ownedSource,
+          currentQuality: quality,
+        ),
+      );
+      if (stale()) return false;
+      if (result.ownedSource == null) {
+        final urls = result.urls;
+        if (urls.isEmpty) return false;
+        // 同一条已失败 URL 只允许在新签名返回新 query 时重开；同一字符串不重试。
+        if (urls.length == 1 &&
+            urls.first == current.currentUrl &&
+            target.kind != PlaybackRecoveryTargetKind.lowerQuality) {
+          return false;
+        }
+      }
+      if (!canAdoptSourceRefresh(
+        disposed: _disposed,
+        sameRoom: identical(_room, room),
+        revisionMoved: _commitRevision != capturedRevision,
+        result: result,
+      )) {
+        return false;
+      }
+      final refreshed = await refreshedPlaybackCommit(
+        result,
+        committed: current,
+        room: room,
+        intercept: (sources) => _intercept(
+          sources,
+          streamFacts: result.selection?.streamFacts ?? const {},
+          sourceQueryPolicies: result.selection?.sourceQueryPolicies ?? const {},
+        ),
+      );
+      if (stale()) return false;
+      if (refreshed.sources.isEmpty) return false;
+
+      _lastLines = refreshed.lines;
+      _publishCommit(
+        refreshed.currentUrl,
+        refreshed.urls,
+        refreshed.qualities,
+        refreshed.currentQuality,
+        streamFacts: refreshed.streamFacts,
+        source: refreshed.ownedSource,
+      );
+      return _startRecoveryPlay(refreshed.sources, room);
+    }
+
+    if (target.kind == PlaybackRecoveryTargetKind.backupLine && target.lineUrl != null) {
+      final url = target.lineUrl!;
+      if (current.urls.isEmpty || !current.urls.contains(url)) return false;
+      final lines = <String>[url, ...current.urls.where((item) => item != url)];
+      final sources = await _intercept(
+        livePlanSources(
+          lines,
+          headers: current.headers,
+          streamFacts: current.streamFacts,
+          title: liveSourceTitle(room),
+          artUri: liveSourceArtUri(room),
+        ),
+        streamFacts: current.streamFacts,
+        sourceQueryPolicies: current.sourceQueryPolicies,
+      );
+      if (stale()) return false;
+      if (sources.isEmpty) return false;
+      _lastLines = List<String>.unmodifiable(lines);
+      _publishCommit(
+        url,
+        current.urls,
+        current.qualities,
+        current.currentQuality,
+        streamFacts: current.streamFacts,
+        source: current.ownedSource,
+      );
+      return _startRecoveryPlay(sources, room);
+    }
+    return false;
+  }
+
+  Future<bool> _startRecoveryPlay(List<PlayerSource> sources, LiveRoom room) async {
+    if (_disposed || !identical(_room, room) || sources.isEmpty) return false;
+    await _controller.play(
+      LiveSourceRequest(
+        sources: sources,
+        title: room.title,
+        requireVideoGeometry: _requiresVideoGeometry(room, _audioOnlyMode.value),
+      ),
+      preferredBackend: backendIdOfEngine(preferredEngine),
+    );
+    return !_disposed && identical(_room, room);
   }
 
   Future<void> play(
@@ -181,7 +352,10 @@ final class LivePlayerFacade {
   }) async {
     if (_disposed) return;
     // 新的一次打开就是一次新的尝试：先把上一次的终局失败收起，让失败浮层
-    // 换回加载态，而不是在重试过程中还压着「重试」按钮。
+    // 换回加载态，而不是在重试过程中还压着「重试」按钮；自动恢复预算与
+    // 旧的等待计时器也必须一起作废。
+    _recovery.cancelForUserAction();
+    _lastFailureReason = null;
     hasError.value = false;
     _sourceResolver = sourceResolver;
     await _syncAudioOnlyForNewStream(audioOnly);
@@ -260,6 +434,8 @@ final class LivePlayerFacade {
     PlaybackSourceResolver? sourceResolver,
   }) async {
     if (_disposed) return;
+    _recovery.cancelForUserAction();
+    _lastFailureReason = null;
     hasError.value = false;
     _sourceResolver = sourceResolver;
     await _syncAudioOnlyForNewStream(audioOnly);
@@ -355,11 +531,21 @@ final class LivePlayerFacade {
     sourceResolver: sourceResolver,
   );
 
-  Future<void> switchLine(int index) => _controller.switchLine(index);
-  Future<void> retry() => _controller.retry();
+  Future<void> switchLine(int index) {
+    _recovery.cancelForUserAction();
+    return _controller.switchLine(index);
+  }
+
+  Future<void> retry() {
+    _recovery.cancelForUserAction();
+    _lastFailureReason = null;
+    return _controller.retry();
+  }
+
   Future<void> togglePlayPause() => _controller.togglePlayPause();
   Future<void> pause() {
     plTrace('[play] pause() requested room=${_room?.roomId}');
+    _recovery.cancelForUserAction();
     return _controller.pause();
   }
 
@@ -383,6 +569,7 @@ final class LivePlayerFacade {
   void setPresentationVisible(bool visible) => _controller.setPresentationVisible(visible);
 
   Future<void> switchEngine(PlayerEngine engine, {bool isManual = false, bool resumeCurrentSource = true}) async {
+    _recovery.cancelForUserAction();
     preferredEngine = engine;
     onEngineChanged?.call(engine);
     final current = commit;
@@ -462,8 +649,7 @@ final class LivePlayerFacade {
 
   /// 普通直播间必须拿到视频几何，否则「音频在走、画面没出」会被起播验证
   /// 当成成功。音频房本身没有画面，不能套这个判据。
-  bool _requiresVideoGeometry(LiveRoom? room, bool audioOnly) =>
-      !audioOnly && !isAudioOnlyPlatform(room?.platform);
+  bool _requiresVideoGeometry(LiveRoom? room, bool audioOnly) => !audioOnly && !isAudioOnlyPlatform(room?.platform);
 
   Widget getVideoWidget(BoxFit fit) {
     // The room UI mounts before the kernel finishes creating its engine, so
@@ -528,8 +714,9 @@ final class LivePlayerFacade {
   void _onStateChanged(PlayerCoreState state) {
     // 恢复出画面就等于上一次终局失败已经翻篇：不清掉这个标志，失败浮层会一直
     // 盖在正在播放的画面上（重试成功、或别的恢复路径救回来时都会遇到）。
-    if (state.playback == PlayerPlaybackState.playing && hasError.value) {
-      hasError.value = false;
+    if (state.playback == PlayerPlaybackState.playing) {
+      if (hasError.value) hasError.value = false;
+      _recovery.markPlaying();
     }
     final loading = state.playback == PlayerPlaybackState.buffering;
     if (loading != _lastLoading) {
@@ -878,6 +1065,7 @@ final class LivePlayerFacade {
   }
 
   Future<void> close() async {
+    _recovery.cancelForUserAction();
     await _sourceInterceptor?.release();
     await _controller.close();
   }
@@ -885,6 +1073,8 @@ final class LivePlayerFacade {
   Future<void> dispose() async {
     if (_disposed) return;
     _disposed = true;
+    _recovery.cancelForUserAction();
+    _recovery.dispose();
     await _sourceInterceptor?.close();
     await _stateSub?.cancel();
     await _playingSub?.cancel();
@@ -896,6 +1086,7 @@ final class LivePlayerFacade {
     await _errorSubject.close();
     await _commitSubject.close();
     await _loadingSubject.close();
+    await _recoverySubject.close();
   }
 }
 

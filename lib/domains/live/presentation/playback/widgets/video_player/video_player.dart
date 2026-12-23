@@ -32,9 +32,16 @@ class _VideoPlayerState extends State<VideoPlayer> {
     return Obx(() {
       final player = GlobalPlayerService.instance.player;
       final hasError = controller.hasPlaybackError;
+      final recovery = player.recoveryState.value;
+      final failureReason = hasError && player.lastFailureReason != null
+          ? playbackFailureReasonMessage(player.lastFailureReason!, attempts: recovery.attempt)
+          : null;
+      final recoveringMessage = !hasError && recovery.isRecovering ? playbackRecoveryProgressMessage(recovery) : null;
 
       return PlaybackFailureOverlay(
         hasError: hasError,
+        failureReason: failureReason,
+        recoveringMessage: recoveringMessage,
         onRetry: controller.refresh,
         child: player.getVideoWidgetCompat(
           SettingsService.to.player.videoFitIndex.v,
