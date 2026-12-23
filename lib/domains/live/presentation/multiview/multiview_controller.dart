@@ -165,8 +165,10 @@ class MultiviewController extends GetxController {
       qualityIndex: initial.qualityIndex,
       qualityLoader: loadQuality,
       lines: initial.lines,
+      lineIndex: initial.lineIndex,
       sourceQueryPolicies: initial.sourceQueryPolicies,
       streamFacts: initial.streamFacts,
+      leaseFor: initial.leaseFor,
     );
   }
 
@@ -244,6 +246,9 @@ class MultiviewController extends GetxController {
   final Map<int, LiveQualityDiscoveryScope> _discoveryScopes = {};
   final Set<Future<void>> _retiringDiscoveries = {};
   bool _closed = false;
+  Timer? _recoveryTimer;
+  final Map<int, DateTime> _stuckSince = {};
+  final Map<int, int> _autoRetryCount = {};
 
   void _retireDiscovery(LiveQualityDiscoveryScope scope) {
     late final Future<void> pending;
@@ -664,6 +669,10 @@ class MultiviewController extends GetxController {
 
   Future<void> disposeAll() async {
     if (_closed || isClosed) return;
+    _recoveryTimer?.cancel();
+    _recoveryTimer = null;
+    _stuckSince.clear();
+    _autoRetryCount.clear();
     for (var i = 0; i < cells.length; i++) {
       _cancelDiscovery(i);
       _sourceContexts.remove(i);
@@ -691,9 +700,50 @@ class MultiviewController extends GetxController {
   // ---------------------------------------------------------------------------
   // ---------------------------------------------------------------------------
 
+  void _ensureRecoveryTimer() {
+    if (_closed || isClosed) return;
+    _recoveryTimer ??= Timer.periodic(const Duration(seconds: 5), (_) => _retryStuckCells());
+  }
+
+  /// 断网恢复或本地中继失效后，格子可能长期停在加载/错误状态。
+  /// 每个格子每小时最多自动重新选台 3 次，正常出画后计数清零。
+  void _retryStuckCells() {
+    if (_closed || isClosed) return;
+    final now = DateTime.now();
+    for (var i = 0; i < cells.length; i++) {
+      final state = cells[i];
+      final room = state.room;
+      if (room == null) {
+        _stuckSince.remove(i);
+        _autoRetryCount.remove(i);
+        continue;
+      }
+      if (state.status == MultiviewCellStatus.playing ||
+          state.status == MultiviewCellStatus.offline ||
+          state.status == MultiviewCellStatus.empty) {
+        _stuckSince.remove(i);
+        _autoRetryCount.remove(i);
+        continue;
+      }
+      if (room.isExplicitlyOfflineNow) continue;
+      final since = _stuckSince.putIfAbsent(i, () => now);
+      if (now.difference(since) < const Duration(seconds: 25)) continue;
+      final attempts = _autoRetryCount[i] ?? 0;
+      if (attempts >= 3) continue;
+      _autoRetryCount[i] = attempts + 1;
+      _stuckSince[i] = now;
+      unawaited(assignRoom(i, room, fromFrameRecovery: true));
+    }
+  }
+
   Future<void> assignRoom(int cellIndex, LiveRoom liveroom, {bool fromFrameRecovery = false}) async {
     if (_closed || isClosed) return;
     RangeError.checkValidIndex(cellIndex, cells, 'cellIndex');
+    if (!fromFrameRecovery) {
+      _stuckSince[cellIndex] = DateTime.now();
+      _autoRetryCount.remove(cellIndex);
+    }
+    _ensureRecoveryTimer();
     final targetRoom = liveroom.normalizedIdentityCopy();
     if (targetRoom.normalizedPlatformId.isEmpty || !Sites.isSupported(targetRoom.normalizedPlatformId)) {
       throw ArgumentError.value(liveroom.platform, 'room.platform', 'Unsupported live platform');
@@ -841,6 +891,7 @@ class MultiviewController extends GetxController {
       metadata: metadata,
     );
     final effective = await _interceptCellSource(cellIndex, baseSource, source);
+    final relayed = effective.uri != baseSource.uri;
     return wall.MultiviewCellSource(
       source: mc.PlayerSource(
         id: baseSource.id,
@@ -853,7 +904,9 @@ class MultiviewController extends GetxController {
       ),
       roomId: room?.identityKey,
       qualityLabel: source.qualities.isEmpty ? null : source.qualities[source.qualityIndex].quality,
-      expiresAt: lease?.refreshAt,
+      // 本地中继地址绑定一次拦截事务：播放卡顿重开时必须重新解析并创建新的中继，
+      // 否则会复用已失效的 loopback 端口导致断网恢复后一直停在加载态。
+      expiresAt: lease?.refreshAt ?? (relayed ? DateTime.now().toUtc().add(const Duration(seconds: 5)) : null),
       renew: owned == null ? _renewWallSource(cellIndex) : null,
     );
   }
@@ -866,7 +919,7 @@ class MultiviewController extends GetxController {
       if (loader == null) return null;
       final quality = context.qualities.isEmpty ? null : context.qualities[context.qualityIndex];
       if (quality == null) return null;
-      final next = await loader(quality);
+      final next = await loader(quality).timeout(const Duration(seconds: 8));
       if (next.ownedSource != null) return null;
       _sourceContexts[cellIndex] = next;
       final fresh = await _wallSource(cellIndex, next);
@@ -1106,6 +1159,8 @@ class MultiviewController extends GetxController {
 
   @override
   void onClose() {
+    _recoveryTimer?.cancel();
+    _recoveryTimer = null;
     _closed = true;
     for (final worker in _rxWorkers) {
       worker.dispose();

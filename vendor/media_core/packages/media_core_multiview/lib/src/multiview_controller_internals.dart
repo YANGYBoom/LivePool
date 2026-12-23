@@ -45,7 +45,10 @@ extension _MultiviewControllerInternals on MultiviewController {
       await _renewSourceIfExpired(cell);
       final resolved = await _resolveForCell(cell);
       final handle = await _handleFor(cell.index);
-      await handle.open(resolved.source, autoPlay: true);
+      // A local relay or unreachable host can accept the open call and never
+      // answer; bound the start attempt so the cell reports failure instead of
+      // spinning in starting forever.
+      await handle.open(resolved.source, autoPlay: true).timeout(_config.cellStartTimeout);
       cell.status = MultiviewCellStatus.playing;
       cell.qualityLabel = resolved.qualityLabel;
       _log.info(
