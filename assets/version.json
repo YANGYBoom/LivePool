@@ -1,23 +1,23 @@
 {
-  "version": "1.1.0",
-  "build_number": 5,
-  "version_num": 1010000,
+  "version": "1.1.1",
+  "build_number": 6,
+  "version_num": 1010100,
   "android_abis": [
     "armeabi-v7a",
     "arm64-v8a",
     "x86_64"
   ],
-  "version_desc": "version: 1.1.0\n版本更新：\n- 直播选线与播放池稳定性优化，切台与恢复更流畅\n- 列表切集不再等待进度写入\n- 鸿蒙端隐藏不可用的 IPTV 入口",
+  "version_desc": "version: 1.1.1\n版本更新：\n- 弱网断流自动回退备用线路与低码率\n- 列表封面按显示宽度解码，降低内存占用\n- 播放网络超时与重试参数统一收口\n- 拆分弹幕、直播播放与浏览器模块，提升可维护性\n- 整理内嵌 GetX 本地改动清单，无新增用户功能",
   "prerelease": false,
-  "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.1.0",
+  "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.1.1-build.6",
   "platforms": {
     "android": {
-      "version": "1.1.0",
-      "build_number": 5,
-      "version_num": 1010000,
-      "version_desc": "version: 1.1.0\n版本更新：\n- 直播选线与播放池稳定性优化，切台与恢复更流畅\n- 列表切集不再等待进度写入\n- 鸿蒙端隐藏不可用的 IPTV 入口",
+      "version": "1.1.1",
+      "build_number": 6,
+      "version_num": 1010100,
+      "version_desc": "version: 1.1.1\n版本更新：\n- 弱网断流自动回退备用线路与低码率\n- 列表封面按显示宽度解码，降低内存占用\n- 播放网络超时与重试参数统一收口\n- 拆分弹幕、直播播放与浏览器模块，提升可维护性\n- 整理内嵌 GetX 本地改动清单，无新增用户功能",
       "prerelease": false,
-      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.1.0",
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.1.1-build.6",
       "android_abis": [
         "armeabi-v7a",
         "arm64-v8a",
@@ -25,37 +25,37 @@
       ]
     },
     "windows": {
-      "version": "1.1.0",
-      "build_number": 5,
-      "version_num": 1010000,
-      "version_desc": "version: 1.1.0\n版本更新：\n- 直播选线与播放池稳定性优化，切台与恢复更流畅\n- 列表切集不再等待进度写入\n- 鸿蒙端隐藏不可用的 IPTV 入口",
+      "version": "1.1.1",
+      "build_number": 6,
+      "version_num": 1010100,
+      "version_desc": "version: 1.1.1\n版本更新：\n- 弱网断流自动回退备用线路与低码率\n- 列表封面按显示宽度解码，降低内存占用\n- 播放网络超时与重试参数统一收口\n- 拆分弹幕、直播播放与浏览器模块，提升可维护性\n- 整理内嵌 GetX 本地改动清单，无新增用户功能",
       "prerelease": false,
-      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.1.0",
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.1.1-build.6",
       "windows_msix_available": false
     },
     "linux": {
-      "version": "1.1.0",
-      "build_number": 5,
-      "version_num": 1010000,
-      "version_desc": "version: 1.1.0\n版本更新：\n- 直播选线与播放池稳定性优化，切台与恢复更流畅\n- 列表切集不再等待进度写入\n- 鸿蒙端隐藏不可用的 IPTV 入口",
+      "version": "1.1.1",
+      "build_number": 6,
+      "version_num": 1010100,
+      "version_desc": "version: 1.1.1\n版本更新：\n- 弱网断流自动回退备用线路与低码率\n- 列表封面按显示宽度解码，降低内存占用\n- 播放网络超时与重试参数统一收口\n- 拆分弹幕、直播播放与浏览器模块，提升可维护性\n- 整理内嵌 GetX 本地改动清单，无新增用户功能",
       "prerelease": false,
-      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.1.0"
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.1.1-build.6"
     },
     "macos": {
-      "version": "1.1.0",
-      "build_number": 5,
-      "version_num": 1010000,
-      "version_desc": "version: 1.1.0\n版本更新：\n- 直播选线与播放池稳定性优化，切台与恢复更流畅\n- 列表切集不再等待进度写入\n- 鸿蒙端隐藏不可用的 IPTV 入口",
+      "version": "1.1.1",
+      "build_number": 6,
+      "version_num": 1010100,
+      "version_desc": "version: 1.1.1\n版本更新：\n- 弱网断流自动回退备用线路与低码率\n- 列表封面按显示宽度解码，降低内存占用\n- 播放网络超时与重试参数统一收口\n- 拆分弹幕、直播播放与浏览器模块，提升可维护性\n- 整理内嵌 GetX 本地改动清单，无新增用户功能",
       "prerelease": false,
-      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.1.0"
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.1.1-build.6"
     },
     "ios": {
-      "version": "1.1.0",
-      "build_number": 5,
-      "version_num": 1010000,
-      "version_desc": "version: 1.1.0\n版本更新：\n- 直播选线与播放池稳定性优化，切台与恢复更流畅\n- 列表切集不再等待进度写入\n- 鸿蒙端隐藏不可用的 IPTV 入口",
+      "version": "1.1.1",
+      "build_number": 6,
+      "version_num": 1010100,
+      "version_desc": "version: 1.1.1\n版本更新：\n- 弱网断流自动回退备用线路与低码率\n- 列表封面按显示宽度解码，降低内存占用\n- 播放网络超时与重试参数统一收口\n- 拆分弹幕、直播播放与浏览器模块，提升可维护性\n- 整理内嵌 GetX 本地改动清单，无新增用户功能",
       "prerelease": false,
-      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.1.0"
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.1.1-build.6"
     }
   }
 }

@@ -6,8 +6,8 @@
     // 匹配的调试/发布证书与 profile，旧的 ~/.ohos/config/*.p7b 无法复用。
     "bundleName": "com.livepool.live_pool",
     "vendor": "livepool",
-    "versionCode": 5,
-    "versionName": "1.1.0",
+    "versionCode": 6,
+    "versionName": "1.1.1",
     "icon": "$media:app_icon",
     "label": "$string:app_name"
   }

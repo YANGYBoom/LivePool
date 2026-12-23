@@ -2,6 +2,23 @@
 
 本文件只记录 HarmonyOS NEXT 分支的版本。上游各平台（Windows / Android / Linux / macOS）的版本说明见 [RELEASE_NOTES.md](RELEASE_NOTES.md)。
 
+## v1.1.1（2026-01-22）
+
+### 优化
+
+- **弱网自动回退**：起播或播放失败时按失败类型自动切换备用线路、下一条线路或降低一档清晰度，最多重试 2 轮并显示恢复进度与终局失败原因。
+- **封面解码更省内存**：列表封面、头像和换台预览仅按显示宽度限制解码，保持原始宽高比，避免同时限制宽高导致的拉伸。
+- **网络参数统一收口**：播放恢复、FLV 中继、manifest 探测、弹幕网络等超时与重试常量集中到 `PlaybackNetworkConfig`，便于统一调优。
+- **模块拆分易维护**：弹幕管理、直播播放控制器（弹幕/展示/录制混入）和浏览器页面（标签/导航/书签/下载子模块）完成职责拆分，公开行为保持不变。
+- **内嵌 GetX 治理**：补充 `docs/27-内嵌GetX本地Patch清单.md`，记录本地导航、状态管理、Rx、依赖注入与样式耦合改动，便于后续升级追溯。
+
+### 验证
+
+- 受影响文件 `lib/core/release/version_util.dart` 的 `flutter analyze` 0 issues；`validate_architecture.py --strict` 硬违规 0。
+- 此前各日常任务定向测试均已通过；本次版本同步未改业务逻辑。
+- release HAP 构建成功（57.57 MB，`com.livepool.live_pool`，`buildMode=release`，versionName `1.1.1` / versionCode `6`）。
+- 归档：`build/release_assets/LivePool-1.1.1.hap`，SHA-256：`403b6bfa7db109f346ca9c5c12cbe88f622a36d22e47175da49a07becb6e1d5c`。
+
 ## v1.1.0（2026-12-27）
 
 ### 优化
