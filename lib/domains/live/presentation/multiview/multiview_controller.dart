@@ -358,14 +358,33 @@ class MultiviewController extends GetxController {
   }
 
   Future<void> _reconcileSmallCellQualities() async {
-    if (layout.value != MultiviewLayout.focus) return;
+    final nine = layout.value == MultiviewLayout.nine;
+    if (!nine && layout.value != MultiviewLayout.focus) return;
     for (var i = 0; i < cells.length; i++) {
-      if (i == focusedCellIndex.value) continue;
+      if (!nine && i == focusedCellIndex.value) continue;
       final cell = cells[i];
       if (cell.status != MultiviewCellStatus.playing || cell.qualities.isEmpty) continue;
-      final targetIndex = smallCellsLowQuality.value ? cell.qualities.length - 1 : 0;
+      // 九宫格每格都很小且同时解码 9 路，统一降到最低清晰度控制内存与码率。
+      final targetIndex = nine || smallCellsLowQuality.value ? cell.qualities.length - 1 : 0;
       if (cell.qualityIndex == targetIndex) continue;
       await setCellQuality(i, targetIndex);
+    }
+  }
+
+  Future<void> _restoreNineCellQualities() async {
+    for (var i = 0; i < cells.length; i++) {
+      final cell = cells[i];
+      if (cell.status != MultiviewCellStatus.playing || cell.qualities.isEmpty || cell.qualityIndex == 0) continue;
+      try {
+        await setCellQuality(i, 0);
+      } catch (error, stackTrace) {
+        developer.log(
+          'MultiviewController: restore quality failed for cell $i',
+          name: 'MultiviewController',
+          error: error,
+          stackTrace: stackTrace,
+        );
+      }
     }
   }
 
@@ -586,8 +605,14 @@ class MultiviewController extends GetxController {
       playingFlags.add(false);
     }
 
+    final wasNine = layout.value == MultiviewLayout.nine;
     await _visibleRelayout(controller, newLayout);
     layout.value = newLayout;
+    if (newLayout == MultiviewLayout.nine) {
+      unawaited(_reconcileSmallCellQualities());
+    } else if (wasNine) {
+      unawaited(_restoreNineCellQualities());
+    }
 
     if (newLayout == MultiviewLayout.focus) {
       focusedCellIndex.value = _audioFocusIndex.value;
@@ -772,7 +797,8 @@ class MultiviewController extends GetxController {
     }
 
     final preferLowest =
-        smallCellsLowQuality.value && layout.value == MultiviewLayout.focus && cellIndex != focusedCellIndex.value;
+        layout.value == MultiviewLayout.nine ||
+        (smallCellsLowQuality.value && layout.value == MultiviewLayout.focus && cellIndex != focusedCellIndex.value);
 
     final MultiviewStreamSource source;
     final scope = LiveQualityDiscoveryScope();
