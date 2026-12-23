@@ -1,5 +1,6 @@
 import 'package:livepool/core/index.dart';
 import 'package:livepool/core/models/live_play_quality.dart';
+import 'package:media_core/media_core.dart' show PlayerHandle;
 import 'package:media_core_media_kit/media_core_media_kit.dart';
 import 'package:livepool/core/player/core/playback_source.dart';
 import 'package:livepool/core/stream/hls_source_query_policy.dart';
@@ -151,6 +152,7 @@ class MultiviewCellState {
     this.errorKind,
     this.errorDetail,
     this.videoController,
+    this.playerHandle,
     this.qualities = const <LivePlayQuality>[],
     this.qualityIndex = 0,
     this.qualityLoader,
@@ -172,6 +174,9 @@ class MultiviewCellState {
   final String? errorDetail;
 
   final VideoController? videoController;
+
+  /// 非 media_kit 后端（如鸿蒙 AVPlayer）的视频句柄；用于通过 MediaPlayerView 渲染。
+  final PlayerHandle? playerHandle;
 
   final List<LivePlayQuality> qualities;
 
@@ -201,6 +206,8 @@ class MultiviewCellState {
     bool clearError = false,
     VideoController? videoController,
     bool clearVideoController = false,
+    PlayerHandle? playerHandle,
+    bool clearPlayerHandle = false,
     List<LivePlayQuality>? qualities,
     int? qualityIndex,
     MultiviewQualityLoader? qualityLoader,
@@ -220,6 +227,7 @@ class MultiviewCellState {
       errorKind: clearError ? null : (errorKind ?? this.errorKind),
       errorDetail: clearError ? null : (errorDetail ?? this.errorDetail),
       videoController: clearVideoController ? null : (videoController ?? this.videoController),
+      playerHandle: clearPlayerHandle ? null : (playerHandle ?? this.playerHandle),
       qualities: clearQuality ? const <LivePlayQuality>[] : (qualities ?? this.qualities),
       qualityIndex: clearQuality ? 0 : (qualityIndex ?? this.qualityIndex),
       qualityLoader: clearQuality ? null : (qualityLoader ?? this.qualityLoader),

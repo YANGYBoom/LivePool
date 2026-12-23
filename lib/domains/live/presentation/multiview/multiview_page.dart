@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:remixicon/remixicon.dart';
 import 'package:livepool/core/index.dart';
 import 'package:flame_barrage/flame_barrage.dart';
-import 'package:media_core/media_core.dart' show PlayerId;
+import 'package:media_core/media_core.dart' show MediaPlayerView, PlayerId;
 import 'package:media_core_media_kit/media_core_media_kit.dart';
 import 'package:livepool/core/player/presentation/fullscreen_window.dart';
 import 'package:livepool/core/player/presentation/player_back_scope.dart';
@@ -923,7 +923,9 @@ class _MultiviewCellView extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final videoController = state.videoController;
-    final showVideo = state.status == MultiviewCellStatus.playing && videoController != null;
+    final playerHandle = state.playerHandle;
+    final hasVideoSurface = PlatformUtils.isOhos ? playerHandle != null : videoController != null;
+    final showVideo = state.status == MultiviewCellStatus.playing && hasVideoSurface;
     final isDark = theme.brightness == Brightness.dark;
 
     return AnimatedContainer(
@@ -950,28 +952,36 @@ class _MultiviewCellView extends StatelessWidget {
 
   Widget _buildContent(ThemeData theme, BuildContext context) {
     final videoController = state.videoController;
-    if (state.status == MultiviewCellStatus.playing && videoController != null) {
-      final video = Video(
-        controller: videoController,
-        controls: NoVideoControls,
-        pauseUponEnteringBackgroundMode: false,
-        resumeUponEnteringForegroundMode: false,
-      );
-      final videoSurface = PlatformUtils.isWindows
-          ? VideoOutputViewportSizer(
-              outputIdentity: videoController,
-              sourceWidth: videoController.player.stream.width,
-              sourceHeight: videoController.player.stream.height,
-              fit: BoxFit.contain,
-              onResize: (width, height, force) => onRenderResize(width, height),
-              child: video,
-            )
-          : video;
+    final playerHandle = state.playerHandle;
+    if (state.status == MultiviewCellStatus.playing) {
+      final Widget videoSurface;
+      if (PlatformUtils.isOhos) {
+        if (playerHandle == null) return const SizedBox.shrink();
+        videoSurface = MediaPlayerView(handle: playerHandle, fit: BoxFit.contain, captureBoundary: false);
+      } else {
+        if (videoController == null) return const SizedBox.shrink();
+        final video = Video(
+          controller: videoController,
+          controls: NoVideoControls,
+          pauseUponEnteringBackgroundMode: false,
+          resumeUponEnteringForegroundMode: false,
+        );
+        videoSurface = PlatformUtils.isWindows
+            ? VideoOutputViewportSizer(
+                outputIdentity: videoController,
+                sourceWidth: videoController.player.stream.width,
+                sourceHeight: videoController.player.stream.height,
+                fit: BoxFit.contain,
+                onResize: (width, height, force) => onRenderResize(width, height),
+                child: video,
+              )
+            : video;
+      }
       return Stack(
         fit: StackFit.expand,
         children: [
           videoSurface,
-          if (showDanmaku)
+          if (showDanmaku && videoController != null)
             Positioned.fill(
               child: IgnorePointer(
                 child: _MultiviewDanmakuLayer(controller: videoController, barrageController: barrageController),

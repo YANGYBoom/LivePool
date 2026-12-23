@@ -485,7 +485,12 @@ class MultiviewController extends GetxController {
         case MultiviewCellStatus.playing:
           _updateCell(
             index,
-            cells[index].copyWith(status: status, clearError: true, videoController: _wallVideo(index)),
+            cells[index].copyWith(
+              status: status,
+              clearError: true,
+              videoController: _wallVideo(index),
+              playerHandle: _wallHandle(index),
+            ),
           );
         case MultiviewCellStatus.resolving:
           if (cells[index].status == MultiviewCellStatus.empty) continue;
@@ -523,6 +528,19 @@ class MultiviewController extends GetxController {
     wall.MultiviewCellStatus.recovering => MultiviewCellStatus.resolving,
     wall.MultiviewCellStatus.failed => MultiviewCellStatus.error,
   };
+
+  /// Returns the kernel handle for the wall cell, used by backends whose video
+  /// surface is rendered through MediaPlayerView (HarmonyOS AVPlayer).
+  mc.PlayerHandle? _wallHandle(int index) {
+    final controller = _wall;
+    if (controller == null || index >= controller.cells.length) return null;
+    final playerId = controller.cells[index].playerId;
+    if (playerId == null) return null;
+    if (wallVideoResolver != null) return null;
+    final handle = PlayerKernelService.instance.kernel.get(mc.PlayerId(playerId));
+    if (handle == null || handle.disposed) return null;
+    return handle;
+  }
 
   VideoController? _wallVideo(int index) {
     final controller = _wall;
