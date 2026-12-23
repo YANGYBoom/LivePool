@@ -18,6 +18,7 @@ export class LocalNotificationBridge {
   private static instance: LocalNotificationBridge | null = null;
   private channel: MethodChannel | null = null;
   private context: common.UIAbilityContext | null = null;
+  private pendingLaunchPayload: string = '';
 
   static getInstance(): LocalNotificationBridge {
     if (LocalNotificationBridge.instance === null) {
@@ -53,7 +54,48 @@ export class LocalNotificationBridge {
       result.success(await this.showNotificationPayload(call));
       return;
     }
+    if (call.method === 'takePendingNotificationPayload') {
+      result.success(this.takePendingPayload());
+      return;
+    }
     result.notImplemented();
+  }
+
+  /** 冷启动时 Want 里的通知 payload 先暂存，等 Dart 主动取走，避免首帧前丢事件。 */
+  handleLaunchWant(want: Want): void {
+    const payload = this.payloadFromWant(want);
+    if (payload.length > 0) {
+      this.pendingLaunchPayload = payload;
+      hilog.info(DOMAIN, TAG, 'stored launch notification payload');
+    }
+  }
+
+  /** 热启动点击通知：直接通过同一通道推送给 Dart。 */
+  handleNewWant(want: Want): void {
+    const payload = this.payloadFromWant(want);
+    if (payload.length === 0) {
+      return;
+    }
+    if (this.channel !== null) {
+      this.channel.invokeMethod('notificationTapped', payload);
+      hilog.info(DOMAIN, TAG, 'forwarded warm notification tap');
+    } else {
+      this.pendingLaunchPayload = payload;
+    }
+  }
+
+  private payloadFromWant(want: Want): string {
+    if (want === null || want === undefined || want.parameters === undefined) {
+      return '';
+    }
+    const raw = want.parameters[PAYLOAD_KEY];
+    return raw === null || raw === undefined ? '' : String(raw);
+  }
+
+  private takePendingPayload(): string {
+    const payload = this.pendingLaunchPayload;
+    this.pendingLaunchPayload = '';
+    return payload;
   }
 
   private async safeEnabled(): Promise<boolean> {

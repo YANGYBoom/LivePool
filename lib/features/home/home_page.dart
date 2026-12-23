@@ -12,6 +12,7 @@ import 'package:livepool/features/home/tablet_view.dart';
 import 'package:livepool/features/browser/browser_page.dart';
 import 'package:livepool/features/settings/settings_page.dart';
 import 'package:livepool/core/platform/initial_room_handoff.dart';
+import 'package:livepool/core/platform/local_notification_service.dart';
 import 'package:livepool/core/player/models/player_engine.dart';
 import 'package:livepool/domains/live/presentation/popular/popular_page.dart';
 import 'package:livepool/domains/live/presentation/favorite/favorite_page.dart';
@@ -40,6 +41,7 @@ class _HomePageState extends State<HomePage> with AutomaticKeepAliveClientMixin,
   final FavoriteController favoriteController = Get.find<FavoriteController>();
   late final VoidCallback _favoriteTabListener;
   Worker? _savedMenuWorker;
+  StreamSubscription<LocalNotificationTap>? _notificationTapSubscription;
   DateTime? _backgroundedAt;
 
   int _selectedIndex = 0;
@@ -60,6 +62,10 @@ class _HomePageState extends State<HomePage> with AutomaticKeepAliveClientMixin,
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _syncInitialIndex();
+    unawaited(LocalNotificationService.initialize());
+    _notificationTapSubscription = LocalNotificationService.taps.listen((tap) {
+      unawaited(_openNotificationTap(tap));
+    });
 
     WidgetsBinding.instance.addPostFrameCallback((timeStamp) async {
       if (Platform.isAndroid) {
@@ -72,16 +78,18 @@ class _HomePageState extends State<HomePage> with AutomaticKeepAliveClientMixin,
         SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
       }
 
+      await LocalNotificationService.initialize();
+      final launchTap = LocalNotificationService.takeLaunchTap();
+      if (launchTap != null && mounted) {
+        await _openNotificationTap(launchTap);
+        return;
+      }
       final initialRoom = InitialRoomHandoff.take();
       if (initialRoom != null && mounted) {
         // MyApp prepares the global manager asynchronously while leaving the
         // native decoder cold. Reusing that same initialization Future keeps a
         // command-line room from racing a second manager into existence.
-        if (!GlobalPlayerService.instance.initialized) {
-          await GlobalPlayerService.instance.initialize(defaultEngine: PlayerEngine.mediaKit);
-        }
-        if (!mounted) return;
-        await AppNavigator.toLiveRoomDetail(liveRoom: initialRoom);
+        await _openLiveRoom(initialRoom);
       }
     });
 
@@ -300,9 +308,25 @@ class _HomePageState extends State<HomePage> with AutomaticKeepAliveClientMixin,
   @override
   bool get wantKeepAlive => true;
 
+  Future<void> _openNotificationTap(LocalNotificationTap tap) async {
+    final room = tap.toLiveRoom();
+    if (room == null) return;
+    await _openLiveRoom(room);
+  }
+
+  Future<void> _openLiveRoom(LiveRoom room) async {
+    if (!mounted) return;
+    if (!GlobalPlayerService.instance.initialized) {
+      await GlobalPlayerService.instance.initialize(defaultEngine: PlayerEngine.mediaKit);
+    }
+    if (!mounted) return;
+    await AppNavigator.toLiveRoomDetail(liveRoom: room);
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _notificationTapSubscription?.cancel();
     favoriteController.tabBottomIndex.removeListener(_favoriteTabListener);
     _savedMenuWorker?.dispose();
     _resumeRefreshTimer?.cancel();

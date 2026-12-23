@@ -65,4 +65,38 @@ void main() {
     expect(sent.ok, isFalse);
     expect(sent.error, 'unsupported platform');
   });
+
+  test('reads cold-start notification payload and forwards warm taps', () async {
+    final payload = jsonEncode({
+      'type': 'room',
+      'platform': 'douyu',
+      'roomId': '9999',
+      'nick': '若若',
+      'title': '测试直播',
+    });
+    messenger.setMockMethodCallHandler(LocalNotificationService.channel, (call) async {
+      if (call.method == 'takePendingNotificationPayload') return payload;
+      return null;
+    });
+
+    await LocalNotificationService.initialize();
+    final launchTap = LocalNotificationService.takeLaunchTap();
+
+    expect(launchTap, isNotNull);
+    expect(launchTap!.hasRoom, isTrue);
+    expect(launchTap.toLiveRoom()?.identityKey, 'douyu:9999');
+    expect(LocalNotificationService.takeLaunchTap(), isNull);
+
+    final warmTap = LocalNotificationService.taps.first;
+    await messenger.handlePlatformMessage(
+      LocalNotificationService.channel.name,
+      const StandardMethodCodec().encodeMethodCall(
+        MethodCall('notificationTapped', payload),
+      ),
+      (_) {},
+    );
+    final received = await warmTap;
+    expect(received.roomId, '9999');
+    expect(received.nick, '若若');
+  });
 }

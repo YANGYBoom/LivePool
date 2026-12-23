@@ -3090,5 +3090,8 @@
   "live_start_notification_test_body": "Notifications are working. You will be reminded here when followed streamers go live.",
   "live_start_notification_test_sent": "Test notification sent",
   "live_start_notification_test_failed": "Failed to send test notification. Check notification permission.",
-  "live_start_notification_permission_denied": "Notification permission is not granted. Allow notifications in system settings first."
+  "live_start_notification_permission_denied": "Notification permission is not granted. Allow notifications in system settings first.",
+  "live_start_notification_started_title": "{name} is live",
+  "live_start_notification_started_body": "{name} is live now",
+  "live_start_notification_test_body_room": "Notifications are working. Tap to open {name}'s live room."
 }

@@ -6,6 +6,8 @@ import 'package:remixicon/remixicon.dart';
 import 'package:livepool/core/index.dart';
 import 'package:livepool/core/platform/platform_utils.dart';
 import 'package:livepool/core/platform/local_notification_service.dart';
+import 'package:livepool/domains/live/data/favorite_room_controller.dart';
+import 'package:livepool/domains/live/presentation/favorite/favorite_live_start_notifier.dart';
 import 'package:livepool/core/config/exit_settings_controller.dart';
 import 'package:livepool/core/config/window_size_controller.dart';
 import 'package:stop_watch_timer/stop_watch_timer.dart';
@@ -193,10 +195,20 @@ class GeneralSettingsPage extends GetView<SettingsService> {
 
   Future<void> _sendTestNotification() async {
     if (!await _ensureNotificationPermission()) return;
+    final favorites = FavoriteRoomController.to.favoriteRooms.v
+        .where((room) => (room.platform ?? '').trim().isNotEmpty && (room.roomId ?? '').trim().isNotEmpty)
+        .toList(growable: false);
+    final online = favorites.where((room) => room.isLiveNow).toList(growable: false);
+    final sample = online.isNotEmpty ? online.first : (favorites.isNotEmpty ? favorites.first : null);
     final result = await LocalNotificationService.show(
       title: i18n('live_start_notification_test_title'),
-      text: i18n('live_start_notification_test_body'),
-      payload: const {'type': 'test'},
+      text: sample == null
+          ? i18n('live_start_notification_test_body')
+          : i18n(
+              'live_start_notification_test_body_room',
+              args: {'name': favoriteLiveStartDisplayName(sample)},
+            ),
+      payload: sample == null ? const {'type': 'test'} : favoriteLiveStartPayload(sample),
     );
     ToastUtil.show(
       i18n(result.ok ? 'live_start_notification_test_sent' : 'live_start_notification_test_failed'),

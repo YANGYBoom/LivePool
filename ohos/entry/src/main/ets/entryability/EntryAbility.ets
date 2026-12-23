@@ -1,5 +1,6 @@
 
 import { FlutterAbility, FlutterEngine } from '@ohos/flutter_ohos';
+import { AbilityConstant, Want } from '@kit.AbilityKit';
 import { GeneratedPluginRegistrant } from '../plugins/GeneratedPluginRegistrant';
 import { GlassNavBridge } from '../common/GlassNavBridge';
 import { UrlOpenBridge } from '../common/UrlOpenBridge';
@@ -13,6 +14,16 @@ import { DisplayModeBridge } from '../common/DisplayModeBridge';
 import { LocalNotificationBridge } from '../common/LocalNotificationBridge';
 
 export default class EntryAbility extends FlutterAbility {
+  onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    LocalNotificationBridge.getInstance().handleLaunchWant(want);
+    super.onCreate(want, launchParam);
+  }
+
+  onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    LocalNotificationBridge.getInstance().handleNewWant(want);
+    super.onNewWant(want, launchParam);
+  }
+
   configureFlutterEngine(flutterEngine: FlutterEngine) {
     super.configureFlutterEngine(flutterEngine)
     GeneratedPluginRegistrant.registerWith(flutterEngine)

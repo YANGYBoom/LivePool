@@ -9,8 +9,10 @@ import 'package:livepool/domains/live/presentation/tags/live_tag.dart';
 import 'package:livepool/shared/platforms/live_site.dart';
 import 'package:livepool/domains/live/presentation/tags/tag_management_controller.dart';
 import 'package:livepool/domains/live/presentation/favorite/favorite_startup_policy.dart';
+import 'package:livepool/domains/live/presentation/favorite/favorite_live_start_notifier.dart';
 import 'package:livepool/core/config/refresh_config_controller.dart';
 import 'package:livepool/core/storage/hive_pref_util.dart';
+import 'package:livepool/core/platform/platform_utils.dart';
 import 'package:livepool/domains/live/data/platforms/sites.dart';
 import 'package:livepool/domains/live/domain/global_player_service.dart';
 import 'package:livepool/domains/live/data/favorite_room_controller.dart';
@@ -1000,8 +1002,17 @@ class FavoriteController extends LocalReactivePageController<LiveRoom>
         );
         if (refreshEpoch != _refreshEpoch || isClosed) return;
 
+        final startedRooms = <LiveRoom>[];
         try {
           await FavoriteRoomController.to.mutateRoomsDurably((latest) {
+            final previousByKey = <String, LiveRoom>{
+              for (final room in latest) favoriteRoomIdentity(room): room,
+            };
+            for (final updated in updates.values) {
+              if (isFavoriteLiveStartTransition(previousByKey[favoriteRoomIdentity(updated)], updated)) {
+                startedRooms.add(updated);
+              }
+            }
             final merged = invalidateUnverified
                 ? mergeAuthoritativeFavoriteRefresh(latest, rooms.map(favoriteRoomIdentity), updates)
                 : mergeFavoriteRoomUpdates(latest, updates);
@@ -1035,6 +1046,7 @@ class FavoriteController extends LocalReactivePageController<LiveRoom>
           _progressPreviewUpdates.clear();
         }
         applyLocalFilter();
+        unawaited(_notifyLiveStarts(startedRooms));
         if (emitFinish) EventBus.instance.emit('refresh_favorite_finish', true);
       } finally {
         if (showLoading && refreshEpoch == _refreshEpoch && !isClosed) {
@@ -1055,6 +1067,13 @@ class FavoriteController extends LocalReactivePageController<LiveRoom>
       ),
     );
     return operation;
+  }
+
+  Future<void> _notifyLiveStarts(List<LiveRoom> rooms) async {
+    if (rooms.isEmpty || isClosed) return;
+    if (!PlatformUtils.isOhos) return;
+    if (!SettingsService.to.app.enableLiveStartNotification.value) return;
+    await notifyFavoriteLiveStarts(rooms);
   }
 
   Future<Map<String, LiveRoom>> _refreshRoomDetails(
