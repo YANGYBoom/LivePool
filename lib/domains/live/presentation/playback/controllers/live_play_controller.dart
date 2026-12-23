@@ -3,7 +3,6 @@ import 'dart:async';
 import 'dart:developer' as developer;
 
 import 'package:livepool/core/index.dart';
-import 'package:livepool/core/perf/trace_log.dart';
 import 'package:livepool/core/utils/event_bus.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import 'package:livepool/shared/platforms/emoji_manager.dart';
@@ -20,7 +19,6 @@ import 'package:livepool/domains/live/presentation/playback/states/player_state.
 import 'package:livepool/core/stream/hls_source_query_policy.dart';
 import 'package:livepool/domains/live/presentation/playback/states/room_state.dart';
 import 'package:livepool/domains/live/presentation/playback/states/live_play_state.dart';
-import 'package:livepool/domains/recorder/presentation/pages/recorder/recorder_controller.dart';
 import 'package:livepool/domains/live/presentation/playback/controllers/timer_controller.dart';
 import 'package:livepool/domains/live/presentation/playback/services/room_external_opener.dart';
 import 'package:livepool/domains/live/presentation/playback/controllers/player_controller.dart';
@@ -29,10 +27,10 @@ import 'package:livepool/domains/live/presentation/playback/controllers/danmaku_
 import 'package:livepool/domains/live/presentation/playback/controllers/danmaku_session_host.dart';
 import 'package:livepool/domains/live/presentation/playback/widgets/danmaku/danmaku_list_view.dart';
 import 'package:livepool/domains/live/presentation/playback/widgets/video_player/video_controller.dart';
-import 'package:livepool/domains/live/presentation/playback/widgets/video_player/web_split_controller.dart';
 import 'package:livepool/domains/live/presentation/playback/controllers/danmaku_presentation_recovery.dart';
-import 'package:livepool/domains/live/presentation/playback/widgets/local_interaction/local_interaction_controller.dart';
-import 'package:livepool/domains/live/presentation/playback/widgets/local_interaction/local_message_delivery_queue.dart';
+import 'package:livepool/domains/live/presentation/playback/controllers/live_play_danmaku_mixin.dart';
+import 'package:livepool/domains/live/presentation/playback/controllers/live_play_presentation_mixin.dart';
+import 'package:livepool/domains/live/presentation/playback/controllers/live_play_recorder_mixin.dart';
 import 'package:livepool/domains/live/data/platforms/sites.dart';
 import 'package:livepool/plugins/angel/site/plugin_live_site.dart';
 import 'package:livepool/domains/live/domain/global_player_service.dart';
@@ -67,7 +65,12 @@ String unknownRoomStatusMessage(LiveRoom? room) =>
     room != null && room.isRestricted ? roomStateMessage(room) : i18n('get_room_info_failed_retry');
 
 class LivePlayController extends GetxController
-    with GetSingleTickerProviderStateMixin, WidgetsBindingObserver
+    with
+        GetSingleTickerProviderStateMixin,
+        WidgetsBindingObserver,
+        LivePlayDanmakuMixin,
+        LivePlayPresentationMixin,
+        LivePlayRecorderMixin
     implements DanmakuSessionHost, PlayerSessionHost {
   LivePlayController({required this.room, required this.site}) : _iptvPlayerStarter = null;
 
@@ -79,82 +82,60 @@ class LivePlayController extends GetxController
   final IptvPlayerStarter? _iptvPlayerStarter;
 
   late final TimerController timerController;
+  @override
   late final DanmakuController danmakuController;
   late final PlayerController playerController;
 
-  final RecorderController recorderController = Get.find<RecorderController>();
-  final LocalInteractionController localInteractionController = Get.find<LocalInteractionController>();
-
   @override
   final Rx<LivePlayState> state = const LivePlayState().obs;
-  final RxList<LiveMessage> danmakuMessages = <LiveMessage>[].obs;
-  final _danmakuRemovals = StreamController<bool Function(LiveMessage)>.broadcast(sync: true);
-  Stream<bool Function(LiveMessage)> get danmakuRemovals => _danmakuRemovals.stream;
-  final RxInt danmakuPresentationRevision = 0.obs;
-  final Rxn<LiveMessage> localGiftEffect = Rxn<LiveMessage>();
-  final RxList<LiveSuperChatMessage> superChats = <LiveSuperChatMessage>[].obs;
+  @override
   late Site currentSite;
   late TabController tabController;
 
   final List<String> tabs = [i18n('danmaku_list'), i18n('super_chat'), i18n('danmaku_settings'), i18n('block_list')];
 
-  /// 网页播放的 PK 分屏状态。
-  ///
-  /// 之前这份状态只活在 [WebPlaybackView] 内部、入口也只是内嵌网页底部一条
-  /// 会被遮住的浮条，用户在 PK 房里找不到切换按钮。把它提到播放页级别，控制行
-  /// 就能读到同一份状态、画出一个不会被网页或系统底栏盖住的入口。
-  final WebSplitController webSplit = WebSplitController();
-
   /// 本房间是否只能用内嵌网页播放（小心心等自建 RTC 播放器的平台）。
   ///
   /// 页面结构由它决定：网页播放也要「视频区 + 信息块 + 控制行 + 弹幕列表」，
   /// 不能整屏铺网页。
+  @override
   bool get hasWebPlayback => state.value.room.webPlaybackUrl.isNotEmpty;
 
-  bool _floatingResourcesReleased = false;
   bool _ownerClosed = false;
   bool _externalOpenInFlight = false;
   bool _childControllersReleased = false;
   bool _reactiveStateClosed = false;
-  bool _suppressAppFloatingOnNextPop = false;
   int _roomLoadEpoch = 0;
   int _iptvPlaybackEpoch = 0;
   bool _asmrSessionActive = false;
-  Timer? _localGiftEffectTimer;
-  Timer? _danmakuFlushTimer;
   Worker? _pipStateWorker;
   Worker? _screenKeepOnWorker;
   late final DanmakuPresentationRecovery _danmakuPresentationRecovery;
   bool _wasInSystemPip = false;
   bool _wasBackgrounded = false;
-  bool _handlingSystemBackPresentation = false;
-  final List<LiveMessage> _pendingDanmakuMessages = <LiveMessage>[];
-  late final LocalMessageDeliveryQueue _localMessageDeliveryQueue;
   late final String _controllerTag;
   RoomSessionSnapshot? _reentrySession;
 
-  /// Defensive conversion for the reentry snapshot's policies: the snapshot
-  /// stores them as `Map<String, Object?>`, and a blind cast throws
-  /// `_ConstMap is not Map<String, HlsSourceQueryPolicy>` on the hot path.
-
-  static const int _maxDanmakuHistory = 500;
-  static const int _maxPendingDanmakuBatch = 200;
-  // The on-video barrage receives messages directly from DanmakuController.
-  // This buffer only feeds the virtualized history list, whose own visual
-  // cadence is 80 ms. A 64 ms batch halves full 500-item RxList copies in busy
-  // rooms without slowing the moving barrage or local messages (which flush
-  // immediately).
-  static const Duration _danmakuBatchWindow = Duration(milliseconds: 64);
+  /// Delay before a local interaction reaches the danmaku feed. Kept on the
+  /// controller for callers that mirror the room's local-echo timing.
   static const Duration localChatDeliveryDelay = Duration(seconds: 2);
 
-  Timer? _superChatExpiryTimer;
+  @override
+  bool get isPlaybackOwnerClosed => _ownerClosed;
+
+  @override
+  void releasePlaybackChildControllers() => _releaseChildControllers();
+
+  @override
+  void closePlaybackReactiveState() => _closeReactiveState();
+
   @override
   void onInit() {
     super.onInit();
-    SystemBackBridge.addPresentationHandler(_handleSystemBackPresentation);
+    SystemBackBridge.addPresentationHandler(handleSystemBackPresentation);
     _controllerTag = '${identityHashCode(this)}';
     currentSite = Sites.of(site);
-    _localMessageDeliveryQueue = LocalMessageDeliveryQueue(onDeliver: _deliverLocalMessage);
+    initDanmakuFeed();
 
     final manager = GlobalPlayerService.instance.player;
     _reentrySession = manager.consumeRoomSessionReentry(room);
@@ -243,7 +224,7 @@ class LivePlayController extends GetxController
     // complete true -> false transition. Publish the restore from this
     // persistent controller and flush any batch that was waiting when the
     // Activity changed presentation.
-    _flushDanmakuMessages();
+    flushDanmakuMessages();
     danmakuPresentationRevision.value++;
     _danmakuPresentationRecovery.request();
   }
@@ -368,152 +349,10 @@ class LivePlayController extends GetxController
     }
   }
 
-  Future<void> getSuperChatMessage(LiveRoom liveroom, {required int loadEpoch}) async {
-    if (!_isRoomLoadCurrent(loadEpoch, liveroom)) return;
-    final liveSite = currentSite.liveSite;
-    try {
-      final sc = await liveSite.getSuperChatMessage(liveroom: liveroom);
-      if (isClosed || _ownerClosed || !_isRoomLoadCurrent(loadEpoch, liveroom)) return;
-      addBatchSuperChat(sc);
-    } catch (e) {
-      if (!isClosed && !_ownerClosed && _isRoomLoadCurrent(loadEpoch, liveroom)) {
-        addSystemMessage(i18n('live_sc_read_failed'));
-      }
-    }
-  }
-
-  @override
-  void addAddSuperChat(LiveMessage msg) {
-    addSingleSuperChat(msg.data as LiveSuperChatMessage);
-  }
-
-  void _removeExpiredSuperChats() {
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final filtered = superChats.where((x) => x.endTime.millisecondsSinceEpoch > now).toList(growable: false);
-    if (filtered.length != superChats.length) {
-      superChats.assignAll(filtered);
-    }
-    _scheduleSuperChatExpiry();
-  }
-
-  void _scheduleSuperChatExpiry() {
-    _superChatExpiryTimer?.cancel();
-    _superChatExpiryTimer = null;
-    if (isClosed || _ownerClosed) return;
-    final delay = nextSuperChatExpiryDelay(superChats, DateTime.now());
-    if (delay == null) return;
-    _superChatExpiryTimer = Timer(delay, _removeExpiredSuperChats);
-  }
-
-  @visibleForTesting
-  static Duration? nextSuperChatExpiryDelay(Iterable<LiveSuperChatMessage> messages, DateTime now) {
-    final iterator = messages.iterator;
-    if (!iterator.moveNext()) return null;
-    var nextExpiry = iterator.current.endTime;
-    while (iterator.moveNext()) {
-      final candidate = iterator.current.endTime;
-      if (candidate.isBefore(nextExpiry)) nextExpiry = candidate;
-    }
-    final remaining = nextExpiry.difference(now);
-    return remaining.isNegative || remaining == Duration.zero ? const Duration(milliseconds: 1) : remaining;
-  }
-
-  void addSingleSuperChat(LiveSuperChatMessage item) {
-    final next = <LiveSuperChatMessage>{...superChats, item}.toList(growable: false);
-    superChats.assignAll(next);
-    _scheduleSuperChatExpiry();
-  }
-
-  void addBatchSuperChat(List<LiveSuperChatMessage> sc) {
-    if (sc.isEmpty) return;
-    final next = <LiveSuperChatMessage>{...superChats, ...sc}.toList(growable: false);
-    superChats.assignAll(next);
-    _scheduleSuperChatExpiry();
-  }
-
-  void clearSuperChats() {
-    _superChatExpiryTimer?.cancel();
-    _superChatExpiryTimer = null;
-    if (superChats.isNotEmpty) superChats.clear();
-  }
-
   /// A metadata retry on the same room is not a new paid-message session.
   /// Keep already delivered messages until they expire or the room changes.
   @visibleForTesting
   void beginRoomMetadataLoad() => updateRoom(isLoading: true, loadError: null);
-
-  /// Restores the normal room presentation for one system-back attempt.
-  ///
-  /// The route-local PopScope owns whether the route can pop. Keeping teardown
-  /// out of this pre-pop path prevents a failed gesture from leaving the room
-  /// visible after its player listeners have already been removed.
-  Future<void> exitPresentationForSystemBack() async {
-    plTrace(
-      '[presentation] exit requested handling=$_handlingSystemBackPresentation '
-      'closed=$isClosed/$_ownerClosed mode=${state.value.ui.screenMode}',
-    );
-    if (_handlingSystemBackPresentation || isClosed || _ownerClosed) return;
-    _handlingSystemBackPresentation = true;
-
-    final player = GlobalPlayerService.instance.player;
-    final mode = state.value.ui.screenMode;
-    final wasFullscreen = player.isSystemFullscreen.value || requiresSystemFullscreenExit(mode);
-    final wasWebFullscreen = player.isWebFullscreen.value;
-    try {
-      setNormalScreen();
-      player.isWindowFullscreen.value = false;
-      player.isWebFullscreen.value = false;
-
-      if (wasFullscreen) {
-        final videoController = state.value.player.videoController;
-        if (videoController != null) {
-          await videoController.exitFullScreen();
-        } else {
-          player.isSystemFullscreen.value = false;
-        }
-      } else {
-        player.isSystemFullscreen.value = false;
-      }
-      if (wasWebFullscreen) await MobileManager.exitWebFullscreen();
-    } finally {
-      player.isSystemFullscreen.value = false;
-      player.isWindowFullscreen.value = false;
-      player.isWebFullscreen.value = false;
-      _handlingSystemBackPresentation = false;
-    }
-  }
-
-  /// 系统返回键的展示态优先处理：直播页处于全屏 / 网页全屏 / 小窗 / 竖屏全屏时
-  /// 先退出展示态，而不是离开直播间。由 [SystemBackBridge] 在返回键分发时调用。
-  Future<bool> _handleSystemBackPresentation() async {
-    final routeName = Get.currentRoute.split('?').first;
-    if (routeName != RoutePath.kLivePlay || isClosed || _ownerClosed) return false;
-    final player = GlobalPlayerService.instance.player;
-    final bool presentationActive =
-        player.isInPip.value ||
-        player.isSystemFullscreen.value ||
-        player.isWindowFullscreen.value ||
-        player.isWebFullscreen.value ||
-        state.value.ui.screenMode != VideoMode.normal;
-    plTrace(
-      '[back] fullscreen=${player.isSystemFullscreen.value} window=${player.isWindowFullscreen.value} '
-      'web=${player.isWebFullscreen.value} mode=${state.value.ui.screenMode} pip=${player.isInPip.value}',
-    );
-    if (!presentationActive) return false;
-    await exitPresentationForSystemBack();
-    return true;
-  }
-
-  Future<void> enterPipPresentation() async {
-    final player = GlobalPlayerService.instance.player;
-    if (player.isSystemFullscreen.value ||
-        player.isWindowFullscreen.value ||
-        player.isWebFullscreen.value ||
-        state.value.ui.screenMode != VideoMode.normal) {
-      await exitPresentationForSystemBack();
-    }
-    await player.enablePip();
-  }
 
   @override
   void updateRoom({
@@ -579,6 +418,7 @@ class LivePlayController extends GetxController
     );
   }
 
+  @override
   void updateUI({VideoMode? screenMode, int? refreshKey, bool? isMenuOpen, int? closeTimes, bool? closeTimeFlag}) {
     state.value = state.value.copyWith(
       ui: state.value.ui.copyWith(
@@ -591,124 +431,11 @@ class LivePlayController extends GetxController
     );
   }
 
-  void updateDanmaku({List<LiveMessage>? messages}) {
-    if (messages != null) {
-      danmakuMessages.assignAll(messages);
-    }
-  }
-
-  @override
-  void addDanmakuMessage(LiveMessage msg, {bool immediate = false}) {
-    if (isClosed) return;
-    if (_pendingDanmakuMessages.length >= _maxPendingDanmakuBatch) {
-      _pendingDanmakuMessages.removeAt(0);
-    }
-    _pendingDanmakuMessages.add(msg);
-    if (immediate) {
-      _danmakuFlushTimer?.cancel();
-      _danmakuFlushTimer = null;
-      _flushDanmakuMessages();
-      return;
-    }
-    _danmakuFlushTimer ??= Timer(_danmakuBatchWindow, _flushDanmakuMessages);
-  }
-
-  void _flushDanmakuMessages() {
-    _danmakuFlushTimer?.cancel();
-    _danmakuFlushTimer = null;
-    if (_pendingDanmakuMessages.isEmpty || isClosed) return;
-    final next = <LiveMessage>[...danmakuMessages, ..._pendingDanmakuMessages];
-    _pendingDanmakuMessages.clear();
-    if (next.length > _maxDanmakuHistory) {
-      next.removeRange(0, next.length - _maxDanmakuHistory);
-    }
-    danmakuMessages.assignAll(next);
-  }
-
-  void removeDanmakuWhere(bool Function(LiveMessage message) predicate) {
-    if (!_danmakuRemovals.isClosed) _danmakuRemovals.add(predicate);
-    _pendingDanmakuMessages.removeWhere(predicate);
-    final next = danmakuMessages.where((message) => !predicate(message)).toList(growable: false);
-    if (next.length != danmakuMessages.length) danmakuMessages.assignAll(next);
-  }
-
-  @override
-  void removeRetractedMessages(LiveRetraction target) {
-    if (isClosed) return;
-    removeDanmakuWhere(
-      (message) => target.matches(userId: message.userId, userName: message.userName, messageId: message.messageId),
-    );
-    if (target.all) {
-      clearRenderedDanmaku();
-    } else {
-      state.value.player.videoController?.retractDanmaku(
-        (message) => target.matches(userId: message.userId, userName: message.userName, messageId: message.messageId),
-      );
-    }
-  }
-
   Future<void> _onRoomPlaybackTimerEnded() async {
     updateUI(closeTimeFlag: false);
     await GlobalPlayerService.instance.player.pause();
     await LiveAudioService.stop();
     ToastUtil.show(i18n('room_playback_timer_finished'));
-  }
-
-  @override
-  void updateRuntimeAudience(dynamic value) {
-    if (isClosed) return;
-    final update = value is LiveAudienceUpdate ? value : null;
-    final rawValue = (update?.value ?? value)?.toString().trim() ?? '';
-    if (!RegExp(r'[0-9]').hasMatch(rawValue)) return;
-    final count = LiveRoom.parseAudienceNumber(rawValue);
-    final detail = state.value.room.detail;
-    if (detail == null) return;
-    if (count < 0) return;
-    final text = count.toString();
-    final inferredKind = detail.platform == Sites.bilibiliSite
-        ? LiveAudienceMetricKind.popularity
-        : LiveAudienceMetricKind.onlineViewers;
-    final kind = update?.kind ?? inferredKind;
-    final candidate = switch (kind) {
-      LiveAudienceMetricKind.popularity => detail.copyWith(
-        watching: text,
-        popularity: text,
-        audienceMetricType: AudienceMetricType.popularity,
-      ),
-      LiveAudienceMetricKind.onlineViewers => detail.copyWith(onlineViewers: text),
-      LiveAudienceMetricKind.totalViewers => detail.copyWith(totalViewers: text),
-    };
-    updateRoom(liveroom: candidate.withAudienceFallbackFrom(detail));
-  }
-
-  void emitLocalMessage(LiveMessage msg, {required bool showAsDanmaku, Duration delay = Duration.zero}) {
-    if (!localInteractionController.enabled.v) return;
-    final targetRoom = state.value.room.detail;
-    if (targetRoom == null) return;
-    _localMessageDeliveryQueue.schedule(
-      LocalMessageDelivery(
-        message: msg,
-        showAsDanmaku: showAsDanmaku,
-        roomId: targetRoom.roomId,
-        platform: targetRoom.platform,
-      ),
-      delay: delay,
-    );
-  }
-
-  void _deliverLocalMessage(LocalMessageDelivery delivery) {
-    final currentRoom = state.value.room.detail;
-    if (isClosed || _ownerClosed || currentRoom == null || !delivery.matchesRoom(liveroom: currentRoom)) {
-      return;
-    }
-    final msg = delivery.message;
-    addDanmakuMessage(msg, immediate: true);
-    if (delivery.showAsDanmaku) state.value.player.videoController?.sendDanmaku(msg);
-    if (msg.type == LiveMessageType.gift && localInteractionController.enableGiftEffects.v) {
-      localGiftEffect.v = msg;
-      _localGiftEffectTimer?.cancel();
-      _localGiftEffectTimer = Timer(const Duration(seconds: 3), () => localGiftEffect.v = null);
-    }
   }
 
   /// Applies the headphone action to this room only. Restoring video also
@@ -737,36 +464,6 @@ class LivePlayController extends GetxController
       );
     }
     await playerController.changeCurrentRoomAudioOnly(value);
-  }
-
-  @override
-  void addSystemMessage(String text) {
-    final msg = LiveMessage(
-      type: LiveMessageType.chat,
-      userName: i18n('system_message'),
-      message: text,
-      color: LiveMessageColor.white,
-    );
-    addDanmakuMessage(msg);
-  }
-
-  void clearDanmakuMessages() {
-    _danmakuFlushTimer?.cancel();
-    _danmakuFlushTimer = null;
-    _pendingDanmakuMessages.clear();
-    danmakuMessages.clear();
-    clearRenderedDanmaku();
-  }
-
-  @override
-  void updateDanmakuRoomId(String? roomId) {
-    if (state.value.danmaku.currentDanmakuRoomId == roomId) return;
-    state.value = state.value.copyWith(danmaku: state.value.danmaku.copyWith(currentDanmakuRoomId: roomId));
-  }
-
-  @override
-  void clearRenderedDanmaku() {
-    state.value.player.videoController?.clearDanmaku();
   }
 
   void updateTimerFlag(bool flag) {
@@ -829,7 +526,7 @@ class LivePlayController extends GetxController
 
       var liveRoom = fetchedRoom.withAudienceFallbackFrom(requestedRoom);
       liveRoom = liveRoom.fillFromDetail(requestedRoom);
-      if (!_isRoomLoadCurrent(loadEpoch, liveRoom)) return liveRoom;
+      if (!isRoomLoadCurrent(loadEpoch, liveRoom)) return liveRoom;
       updateRoom(liveroom: liveRoom);
 
       if (currentSite.id == Sites.iptvSite) {
@@ -857,7 +554,7 @@ class LivePlayController extends GetxController
       return liveRoom;
     } catch (e) {
       nativeTrace('[room] load FAILED ${e.runtimeType}: $e');
-      if (!_isRoomLoadCurrent(loadEpoch, requestedRoom)) return LiveRoom();
+      if (!isRoomLoadCurrent(loadEpoch, requestedRoom)) return LiveRoom();
       developer.log('Room load failed: $e', name: 'LivePlayController');
       updateRoom(isLoading: false, loadError: e.toString());
       ToastUtil.show(i18n('get_room_info_failed_retry'));
@@ -865,7 +562,8 @@ class LivePlayController extends GetxController
     }
   }
 
-  bool _isRoomLoadCurrent(int epoch, LiveRoom liveroom) {
+  @override
+  bool isRoomLoadCurrent(int epoch, LiveRoom liveroom) {
     final roomId = liveroom.roomId ?? '';
     final platform = liveroom.platform ?? '';
     final current = state.value.room.detail;
@@ -993,7 +691,7 @@ class LivePlayController extends GetxController
   Future<IptvPlaybackSwitchResult> _initIptvPlayer(LiveRoom liveRoom, {required int loadEpoch}) async {
     final link = liveRoom.link?.trim() ?? '';
     if (link.isEmpty || liveRoom.normalizedRoomId.isEmpty) {
-      if (_isRoomLoadCurrent(loadEpoch, liveRoom)) {
+      if (isRoomLoadCurrent(loadEpoch, liveRoom)) {
         updateRoom(success: false, isLoading: false, loadError: i18n('invalid_play_url'));
         ToastUtil.show(i18n('invalid_play_url'));
       }
@@ -1003,7 +701,7 @@ class LivePlayController extends GetxController
     updatePlayer(qualites: [LivePlayQuality(quality: '原画')], currentQuality: 0, currentLineIndex: 0);
 
     final started = await _switchToUrl(link, expectedRoom: liveRoom);
-    if (!_isRoomLoadCurrent(loadEpoch, liveRoom)) {
+    if (!isRoomLoadCurrent(loadEpoch, liveRoom)) {
       return IptvPlaybackSwitchResult.superseded;
     }
 
@@ -1030,7 +728,7 @@ class LivePlayController extends GetxController
     invalidateRoomLoad();
     _iptvPlaybackEpoch++;
     playerController.invalidateLoad();
-    _localMessageDeliveryQueue.cancelAll();
+    cancelPendingLocalMessages();
     final sameRoom =
         state.value.room.detail?.roomId == newRoom.roomId && state.value.room.detail?.platform == newRoom.platform;
 
@@ -1186,122 +884,6 @@ class LivePlayController extends GetxController
         currentRoom?.catchUpUrl == expectedRoom.catchUpUrl;
   }
 
-  void setNormalScreen() => updateUI(screenMode: VideoMode.normal);
-  void setWidescreen() => updateUI(screenMode: VideoMode.widescreen);
-  void setFullScreen() => updateUI(screenMode: VideoMode.fullscreen);
-  void setPortraitFullScreen() => updateUI(screenMode: VideoMode.portraitFullscreen);
-
-  // ---------------------------------------------------------------------------
-  // 网页全屏（网页播放房间的「页面内满屏」）
-  //
-  // 只在 `webPlaybackUrl` 非空的房间可用。它不碰播放器、不换朝向、不重载内嵌
-  // 网页，只做一件事：把播放页自己的外壳让出来，让视频区撑满整屏。
-  //
-  // 为什么不做成 `VideoMode.widescreen`：widescreen 现在是桌面窗口全屏的载体，
-  // 它同时驱动 `isWindowFullscreen`（顶栏标题、鼠标悬停、桌面标题栏配色都读
-  // 这个标志）。把网页房间塞进同一条状态会让网页房间在桌面上出现两套互相
-  // 矛盾的「窗口已全屏」信号。所以网页全屏是一个独立标志，`VideoMode` 保持
-  // 不动 —— 布局层直接读 `isWebFullscreen` 决定外壳要不要画。
-  // ---------------------------------------------------------------------------
-
-  bool get canWebFullscreen => hasWebPlayback;
-
-  /// 进入网页全屏：隐藏外壳 + 收起系统栏。重复调用无副作用。
-  Future<void> enterWebFullscreen() async {
-    if (!canWebFullscreen || GlobalPlayerService.instance.player.isWebFullscreen.value) return;
-    // 从其它展示态（系统全屏 / 窗口全屏）切过来时先退干净：网页全屏不接管
-    // 窗口，两个标志同时为真会让返回键和外壳判据互相打架。
-    await exitPresentationForSystemBack();
-    GlobalPlayerService.instance.player.isWebFullscreen.value = true;
-    await MobileManager.enterWebFullscreen();
-  }
-
-  /// 退出网页全屏，恢复「视频区 + 信息块 + 控制行 + 弹幕」的常态。
-  Future<void> exitWebFullscreen() async {
-    if (!GlobalPlayerService.instance.player.isWebFullscreen.value) return;
-    GlobalPlayerService.instance.player.isWebFullscreen.value = false;
-    await MobileManager.exitWebFullscreen();
-  }
-
-  Future<void> toggleWebFullscreen() =>
-      GlobalPlayerService.instance.player.isWebFullscreen.value ? exitWebFullscreen() : enterWebFullscreen();
-
-  /// Hides media_kit's native surface before opening the recorder route.
-  ///
-  /// Keeping the live route mounted preserves playback and room state.  The
-  /// video layer policy decides whether the native texture is retained
-  /// (Android) or detached (Windows). Restoration belongs to the route
-  /// observer, which waits for the recorder route's reverse
-  /// transition to finish before attaching a Windows texture again.
-  Future<void> openRecordCenter() async {
-    await Get.toNamed(RoutePath.kRecordPage);
-  }
-
-  bool takeSuppressAppFloatingOnNextPop() {
-    final suppress = _suppressAppFloatingOnNextPop;
-    _suppressAppFloatingOnNextPop = false;
-    return suppress;
-  }
-
-  /// Whether this room hands the video (and therefore the danmaku session) to
-  /// the in-app small window. Mirrors the facade, which owns the floating
-  /// window's lifetime: while it is prepared or showing, the route's pop must
-  /// not tear the danmaku session down.
-  @override
-  bool get keepsDanmakuForFloating =>
-      _floatingHandoffPrepared || GlobalPlayerService.instance.player.shouldKeepDanmakuForAppFloating;
-
-  /// Sticky record of "this room is being handed to the small window".
-  ///
-  /// The facade's answer is the live truth, but it is read while the route is
-  /// being torn down and GetX deletes this room's controllers in the same turn;
-  /// a keep decision that flips to false for one instant stops the danmaku
-  /// session for good. Prepared once, cleared when the window is closed for
-  /// real, so the answer cannot be missed by ordering.
-  bool _floatingHandoffPrepared = false;
-
-  void prepareAppFloating({Future<void>? routeUnmounted}) {
-    _floatingResourcesReleased = false;
-    _floatingHandoffPrepared = true;
-    final manager = GlobalPlayerService.instance.player;
-    final current = state.value;
-    final detail = current.room.detail;
-    manager.prepareAppFloating(
-      onClose: () async {
-        // A popped route may remain mounted for its reverse transition. Its
-        // Obx widgets must unsubscribe before this controller closes Rx state.
-        if (routeUnmounted != null) await routeUnmounted;
-        await disposeAppFloatingResources();
-      },
-      session: detail == null
-          ? null
-          : RoomSessionSnapshot(
-              room: detail,
-              qualities: List<LivePlayQuality>.unmodifiable(current.player.qualites),
-              currentQuality: current.player.currentQuality,
-              playUrls: List<String>.unmodifiable(current.player.playUrls),
-              sourceQueryPolicies: Map<String, HlsSourceQueryPolicy>.unmodifiable(current.player.sourceQueryPolicies),
-              streamFacts: Map<String, LiveStreamFacts>.unmodifiable(current.player.streamFacts),
-              ownedSource: current.player.ownedSource,
-              currentLineIndex: current.player.currentLineIndex,
-              headers: Map<String, String>.unmodifiable(current.player.videoController?.headers ?? const {}),
-              isAudioOnly: manager.desiredAudioOnlyMode,
-              isLiving: current.room.isLiving,
-              dataSource: current.player.playUrlSafe,
-              hasUseDefaultResolution: current.player.hasUseDefaultResolution,
-            ),
-    );
-  }
-
-  Future<void> disposeAppFloatingResources() async {
-    if (_floatingResourcesReleased) return;
-    _floatingResourcesReleased = true;
-    _floatingHandoffPrepared = false;
-
-    final videoController = state.value.player.videoController;
-    await _disposeAppFloatingResourcesAsync(videoController);
-  }
-
   Future<void> _disposeNormalRouteResources() async {
     try {
       // A normal route pop is not a floating-player handoff. Explicitly stop
@@ -1316,15 +898,6 @@ class LivePlayController extends GetxController
         _releaseChildControllers();
         _closeReactiveState();
       }
-    }
-  }
-
-  Future<void> _disposeAppFloatingResourcesAsync(VideoController? videoController) async {
-    await danmakuController.stopDanmaku();
-    videoController?.dispose();
-    if (_ownerClosed) {
-      _releaseChildControllers();
-      _closeReactiveState();
     }
   }
 
@@ -1344,7 +917,7 @@ class LivePlayController extends GetxController
 
   @override
   void onClose() {
-    SystemBackBridge.removePresentationHandler(_handleSystemBackPresentation);
+    SystemBackBridge.removePresentationHandler(handleSystemBackPresentation);
     _ownerClosed = true;
     _roomLoadEpoch++;
     _iptvPlaybackEpoch++;
@@ -1352,15 +925,10 @@ class LivePlayController extends GetxController
     _pipStateWorker?.dispose();
     _screenKeepOnWorker?.dispose();
     _danmakuPresentationRecovery.dispose();
-    clearSuperChats();
     playerController.invalidateLoad();
-    _localGiftEffectTimer?.cancel();
-    _localMessageDeliveryQueue.dispose();
-    _danmakuFlushTimer?.cancel();
-    _pendingDanmakuMessages.clear();
+    disposeDanmakuFeed();
     tabController.dispose();
-    webSplit.dispose();
-    unawaited(_danmakuRemovals.close());
+    disposePresentationState();
 
     final keepForAppFloating = GlobalPlayerService.instance.player.shouldKeepDanmakuForAppFloating;
     if (!keepForAppFloating) {

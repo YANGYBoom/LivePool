@@ -55,7 +55,7 @@ BASELINE: frozenset[str] = frozenset({
     'domains/live -> domains/iptv/data/local/db_service.dart   [domains/live/presentation/playback/widgets/video_player/video_controller.dart]',
     'domains/live -> domains/iptv/data/platforms/iptv_site.dart   [domains/live/data/platforms/sites.dart]',
     'domains/live -> domains/recorder/data/services/ffmpeg_hls_input_relay.dart   [domains/live/data/stream/playback_source_transport.dart]',
-    'domains/live -> domains/recorder/presentation/pages/recorder/recorder_controller.dart   [domains/live/presentation/playback/controllers/live_play_controller.dart]',
+    'domains/live -> domains/recorder/presentation/pages/recorder/recorder_controller.dart   [domains/live/presentation/playback/controllers/live_play_recorder_mixin.dart]',
     'domains/live -> domains/recorder/presentation/widgets/record_action_button.dart   [domains/live/presentation/playback/widgets/layout/live_play_header.dart]',
     'domains/recorder -> domains/live/data/platforms/sites.dart   [domains/recorder/data/services/stream_resolver_service.dart]',
     'domains/recorder -> domains/live/data/platforms/sites.dart   [domains/recorder/presentation/pages/recorder/recorder_controller.dart]',
