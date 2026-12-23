@@ -215,6 +215,25 @@ class Sites {
   /// 当前运行环境是否提供 IPTV 平台。
   static bool get supportsIptv => isSiteAvailableOnPlatform(iptvSite, isOhos: PlatformUtils.isOhos);
 
+  /// 首次安装时默认启用的热门平台（按平台栏展示顺序）。
+  ///
+  /// 其余平台不预置到平台栏，用户可在平台栏的搜索/选择面板「更多平台」中按需启用；
+  /// 老用户已保存的 [hotAreasList] 不受影响。
+  static const List<String> defaultHotSiteIds = <String>[
+    bilibiliSite,
+    huyaSite,
+    douyuSite,
+    douyinSite,
+    kuaishouSite,
+    xiaohongshuSite,
+  ];
+
+  /// 当前系统形态下首次安装默认启用的平台列表。
+  static List<String> get defaultEnabledSiteIds => <String>[
+    for (final String id in defaultHotSiteIds)
+      if (isSiteAvailableOnPlatform(id, isOhos: PlatformUtils.isOhos)) id,
+  ];
+
   /// 内置站点，或已安装的 Angel Live 插件站点。
   static bool isSupported(String id) {
     final String normalized = id.trim().toLowerCase();

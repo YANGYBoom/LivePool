@@ -51,7 +51,7 @@ class FavoriteRoomController extends GetxController {
   /// 指向已不存在的房间的孤儿键。顺序即用户点选顺序，横排按它排。
   final RxList<String> importantRoomKeys = hiveStringList('importantRoomKeys', <String>[]);
 
-  final RxList<String> hotAreasList = hiveStringList('hotAreasList', Sites.supportSites.map((e) => e.id).toList());
+  final RxList<String> hotAreasList = hiveStringList('hotAreasList', Sites.defaultEnabledSiteIds);
 
   /// 在「平台显示」里明确关掉的平台 id。只记录插件平台：内置平台不在启动扫描里，
   /// 关掉后本来就不会自己回来；插件平台每次启动都会被 addRuntimeSites 重新补进
@@ -227,20 +227,31 @@ class FavoriteRoomController extends GetxController {
     assert(currentSiteCatalogMigration == 2 + _catalogAdditions.length);
     final previous = siteCatalogMigration.v;
     if (previous >= currentSiteCatalogMigration) return;
+    // 全新安装：既没有目录迁移记录，也没有用户保存过的平台列表。
+    // 只启用热门平台，其余平台留给平台栏的「更多平台」按需添加。
+    // 老用户（已保存 hotAreasList）继续按原逻辑补齐新增平台，配置不丢。
+    final bool freshInstall = previous == 0 && !HivePrefUtil.containsKey('hotAreasList');
     final updated = List<String>.from(hotAreasList);
     final seen = updated.toSet();
-    if (previous < 2) {
+    if (previous < 2 && !freshInstall) {
       for (final site in Sites.supportSites) {
         if (seen.add(site.id)) updated.add(site.id);
+      }
+    }
+    if (freshInstall) {
+      for (final siteId in Sites.defaultEnabledSiteIds) {
+        if (seen.add(siteId)) updated.add(siteId);
       }
     }
     // Each post-v2 migration only adds its own site. One final Rx update and
     // version write avoid a disk-write storm when an older installation jumps
     // across many catalog versions, while preserving hidden older sites.
-    for (var index = 0; index < _catalogAdditions.length; index++) {
-      if (Sites.isRetired(_catalogAdditions[index])) continue;
-      if (previous < index + 3 && seen.add(_catalogAdditions[index])) {
-        updated.add(_catalogAdditions[index]);
+    if (!freshInstall) {
+      for (var index = 0; index < _catalogAdditions.length; index++) {
+        if (Sites.isRetired(_catalogAdditions[index])) continue;
+        if (previous < index + 3 && seen.add(_catalogAdditions[index])) {
+          updated.add(_catalogAdditions[index]);
+        }
       }
     }
     if (!_sameStrings(hotAreasList, updated)) hotAreasList.assignAll(updated);
