@@ -421,10 +421,19 @@ final class _AvPlayerTexture extends StatelessWidget {
               builder: (context, constraints) {
                 final texture = Texture(textureId: textureId);
                 if (sizeValue == null || sizeValue.isEmpty) {
-                  // No frame geometry yet: keep the surface attached (the
-                  // engine reports its size on the first frame) but show the
-                  // player background instead of a stretched single pixel.
-                  return const ColoredBox(color: Color(0xFF000000), child: SizedBox.expand());
+                  // Some FLV streams (e.g. Douyu direct FLV) can stay in
+                  // `prepared/playing` without reporting a video size on the
+                  // emulator. Keep the texture painted with a 16:9 fallback so
+                  // decoded frames still reach the screen; a later size event
+                  // replaces the fallback with the exact geometry.
+                  return ClipRect(
+                    child: Center(
+                      child: AspectRatio(
+                        aspectRatio: 16 / 9,
+                        child: texture,
+                      ),
+                    ),
+                  );
                 }
                 final box = constraints.biggest;
                 if (box.isEmpty) {
