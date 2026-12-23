@@ -141,6 +141,21 @@ void main() {
     controller.onClose();
   });
 
+  test('手机端默认开放 3×3 九宫格并同步底层网格容量', () async {
+    expect(MultiviewLayout.nine.capacity, 9);
+    expect(MultiviewLayout.nine.rows, 3);
+    expect(MultiviewLayout.nine.columns, 3);
+    expect(controller.maxCellCount, MultiviewController.maxCells);
+    await controller.setAudioFocus(0);
+
+    await controller.setLayout(MultiviewLayout.nine);
+
+    expect(controller.layout.value, MultiviewLayout.nine);
+    expect(controller.cells, hasLength(9));
+    expect(wallController.config.layout, wall.MultiviewLayout.nine);
+    expect(wallController.cells, hasLength(9));
+  });
+
   test('多画面起播经本地中继改写地址并透传线路事实', () async {
     await controller.assignRoom(0, LiveRoom(platform: 'douyu', roomId: '1001', title: 'A', status: true));
 

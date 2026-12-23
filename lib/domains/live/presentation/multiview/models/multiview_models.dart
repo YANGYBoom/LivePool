@@ -13,24 +13,29 @@ enum MultiviewLayout {
 
   quad,
 
+  nine,
+
   focus;
 
   int get capacity => switch (this) {
     MultiviewLayout.single => 1,
     MultiviewLayout.dual => 2,
     MultiviewLayout.quad || MultiviewLayout.focus => 4,
+    MultiviewLayout.nine => 9,
   };
 
   int get columns => switch (this) {
     MultiviewLayout.single => 1,
     MultiviewLayout.dual => 2,
     MultiviewLayout.quad || MultiviewLayout.focus => 2,
+    MultiviewLayout.nine => 3,
   };
 
   int get rows => switch (this) {
     MultiviewLayout.single => 1,
     MultiviewLayout.dual => 1,
     MultiviewLayout.quad || MultiviewLayout.focus => 2,
+    MultiviewLayout.nine => 3,
   };
 }
 

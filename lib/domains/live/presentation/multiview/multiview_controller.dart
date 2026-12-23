@@ -7,7 +7,6 @@ import 'package:flame_barrage/flame_barrage.dart';
 import 'package:livepool/core/models/live_play_quality.dart';
 import 'package:livepool/shared/platforms/live_site.dart';
 import 'package:livepool/shared/platforms/live_danmaku.dart';
-import 'package:livepool/core/platform/platform_utils.dart';
 import 'package:livepool/domains/live/data/stream/flv_splice_relay.dart';
 import 'package:media_core/media_core.dart' as mc;
 import 'package:media_core_media_kit/media_core_media_kit.dart';
@@ -58,7 +57,7 @@ class MultiviewController extends GetxController {
        _danmakuEngineFactory = danmakuEngineFactory ?? _defaultDanmakuEngineFactory,
        _roomVolumeLoader = roomVolumeLoader ?? _defaultRoomVolumeLoader,
        _roomVolumeSaver = roomVolumeSaver ?? _defaultRoomVolumeSaver,
-       maxCellCount = maxCellCount ?? (PlatformUtils.isDesktop ? maxCells : MultiviewLayout.focus.capacity) {
+       maxCellCount = maxCellCount ?? maxCells {
     if (this.maxCellCount < MultiviewLayout.focus.capacity || this.maxCellCount > maxCells) {
       throw ArgumentError.value(this.maxCellCount, 'maxCellCount', 'must be between 4 and $maxCells');
     }
@@ -304,6 +303,7 @@ class MultiviewController extends GetxController {
     MultiviewLayout.single => wall.MultiviewLayout.single,
     MultiviewLayout.dual => wall.MultiviewLayout.dual,
     MultiviewLayout.quad => wall.MultiviewLayout.quad,
+    MultiviewLayout.nine => wall.MultiviewLayout.nine,
     MultiviewLayout.focus => wall.MultiviewLayout.nine,
   };
 
@@ -563,7 +563,7 @@ class MultiviewController extends GetxController {
       playingFlags.add(false);
     }
 
-    _visibleRelayout(controller, newLayout);
+    await _visibleRelayout(controller, newLayout);
     layout.value = newLayout;
 
     if (newLayout == MultiviewLayout.focus) {

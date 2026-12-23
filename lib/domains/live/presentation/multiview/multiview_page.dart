@@ -422,6 +422,7 @@ class _MultiviewPageState extends State<MultiviewPage> {
             ButtonSegment(value: MultiviewLayout.single, icon: Icon(Remix.aspect_ratio_line), label: Text('1×1')),
             ButtonSegment(value: MultiviewLayout.dual, icon: Icon(Remix.layout_column_line), label: Text('1×2')),
             ButtonSegment(value: MultiviewLayout.quad, icon: Icon(Remix.layout_grid_line), label: Text('2×2')),
+            ButtonSegment(value: MultiviewLayout.nine, icon: Icon(Remix.apps_line), label: Text('3×3')),
             ButtonSegment(value: MultiviewLayout.focus, icon: Icon(Remix.focus_3_line), label: Text('1+3')),
           ],
         );
