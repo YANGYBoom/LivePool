@@ -16,12 +16,14 @@ class HotAreasController extends GetxController {
   static const String visibleSectionExpandedKey = 'platformVisibleSectionExpanded';
   static const String hiddenSectionExpandedKey = 'platformHiddenSectionExpanded';
   Worker? _angelOptionWorker;
+  Worker? _runtimeSitesWorker;
 
   @override
   void onInit() {
     visibleSectionExpanded.value = HivePrefUtil.getBool(visibleSectionExpandedKey) ?? true;
     hiddenSectionExpanded.value = HivePrefUtil.getBool(hiddenSectionExpandedKey) ?? true;
     _loadSites();
+    _runtimeSitesWorker = ever(FavoriteRoomController.to.runtimeSitesRevision, (_) => _loadSites());
     if (Get.isRegistered<AppSettingsController>()) {
       // 解锁/隐藏 Angel 插件入口后，平台显示页要立刻出现或收起插件平台。
       _angelOptionWorker = ever(Get.find<AppSettingsController>().angelPluginOptionVisible, (_) => _loadSites());
@@ -63,6 +65,8 @@ class HotAreasController extends GetxController {
   void onClose() {
     _angelOptionWorker?.dispose();
     _angelOptionWorker = null;
+    _runtimeSitesWorker?.dispose();
+    _runtimeSitesWorker = null;
     super.onClose();
   }
 
@@ -72,31 +76,20 @@ class HotAreasController extends GetxController {
     return FavoriteRoomController.to.visibleHotAreasList.contains(id);
   }
 
-  /// 用户显式关掉的平台 id（小写）。
+  /// 平台开关状态只有一个来源：[FavoriteRoomController.visibleHotAreasList]。
   ///
-  /// 判「已隐藏」不能拿 `hotAreasList` 反着推：`sites` 装的是全部 34 个平台，
-  /// 而 `hotAreasList` 只是首页标签顺序，两者天然不等。曾经用
-  /// `!isSiteVisible` 写这个判定，结果把「没进过首页标签栏的平台」全算成
-  /// 已隐藏，页面顶部凭空多出一整屏关闭状态的条目。显式关闭记录
-  /// [FavoriteRoomController.hiddenPlatformIds] 才是唯一可信来源。
-  Set<String> get _hiddenPlatformIdSet =>
-      FavoriteRoomController.to.hiddenPlatformIds.v.map((String id) => id.trim().toLowerCase()).toSet();
+  /// 开关为关平台（不管是用户手动关掉，还是从未打开过、不在 hotAreasList
+  /// 里）都必须归入「已隐藏的平台」，否则页面会出现“开关是关的却留在
+  /// 平台显示列表里”的冲突状态。hiddenPlatformIds 仍保留用于阻止插件平台
+  /// 被自动补装时重新打开，但不再用来决定条目归属哪个分区。
+  bool isPlatformHidden(String id) => !isSiteVisible(id);
 
-  bool isPlatformHidden(String id) => _hiddenPlatformIdSet.contains(id.trim().toLowerCase());
+  /// 已打开的平台，按首页标签顺序/可见列表顺序排。
+  List<Site> get visibleSites => sites.where((Site site) => isSiteVisible(site.id)).toList(growable: false);
 
-  /// 未显式隐藏的平台，按 [sites] 顺序；前段即首页标签顺序。
-  ///
-  /// 这里仍可能有开关为关闭的条目（从未进过 `hotAreasList` 的平台），
-  /// 但它们是「没打开过」而不是「被关掉」，继续留在下面这块列表里，
-  /// 用户可以就地打开。
-  List<Site> get visibleSites => sites.where((Site site) => !isPlatformHidden(site.id)).toList(growable: false);
-
-  /// 已隐藏的平台。
-  ///
-  /// 原来页面只渲染 [sites] 一个列表，关掉的平台被排到末尾 —— 34 个平台的
-  /// 列表里它们要滚到底才看得见，用户关掉之后基本找不到「重新打开」的位置。
-  /// 拆成两个分区后，可见平台在前、已隐藏的平台单独成块放在页面下方。
-  List<Site> get hiddenSites => sites.where((Site site) => isPlatformHidden(site.id)).toList(growable: false);
+  /// 所有开关为关的平台（含从未启用过的平台），统一放在页面下方，
+  /// 打开开关后回到上面的平台显示列表。
+  List<Site> get hiddenSites => sites.where((Site site) => !isSiteVisible(site.id)).toList(growable: false);
 
   void onChanged(String id, bool value) {
     final FavoriteRoomController favorites = FavoriteRoomController.to;

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:livepool/shared/platforms/live_site.dart';
 
 // 模块内部相对导入。
@@ -120,6 +121,9 @@ class AngelPluginCatalog {
 
   final Map<String, AngelPluginSiteHandle> _handles = <String, AngelPluginSiteHandle>{};
 
+  /// 注册表版本号：安装、卸载、启用状态变化时递增，页面据此自动刷新。
+  final ValueNotifier<int> revision = ValueNotifier<int>(0);
+
   List<AngelPluginSiteHandle> get handles => List<AngelPluginSiteHandle>.unmodifiable(_handles.values);
 
   AngelPluginSiteHandle? handleFor(String id) => _handles[id.trim().toLowerCase()];
@@ -135,6 +139,7 @@ class AngelPluginCatalog {
       return false;
     }
     handle.enabled = enabled;
+    revision.value++;
     return true;
   }
 
@@ -143,9 +148,13 @@ class AngelPluginCatalog {
     for (final AngelPluginSiteHandle handle in handles) {
       _handles[handle.siteId.toLowerCase()] = handle;
     }
+    revision.value++;
   }
 
-  void clear() => _handles.clear();
+  void clear() {
+    _handles.clear();
+    revision.value++;
+  }
 
   /// 只在测试和离线工具里用，避免跨用例残留。
   LiveSite? liveSiteFor(String id) => handleFor(id)?.liveSite;

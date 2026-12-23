@@ -1011,9 +1011,7 @@ class RoomCard extends StatelessWidget {
         } else if (config.showAudience && room.isLiveNow) {
           children.add(_buildAudienceMetric(dense: true));
         } else if (config.showReplayBadge && room.isRecord == true) {
-          children.add(
-            CountChip(icon: Icons.videocam_rounded, count: i18n('replay'), dense: true, color: Get.theme.primaryColor),
-          );
+          children.add(const ReplayBadge(dense: true));
         }
       } else if (statusPending) {
         children.add(
@@ -1260,6 +1258,10 @@ class RoomCard extends StatelessWidget {
                 : Colors.transparent,
             child: InkWell(
               borderRadius: BorderRadius.circular(radius),
+              // 封面卡片的文字区是透明的：悬停/聚焦遮罩会从文字区透出来，
+              // 看起来像一块多余底色（桌面/模拟器鼠标停在卡片上时尤其明显）。
+              hoverColor: Colors.transparent,
+              focusColor: Colors.transparent,
               onTap: () => onTap(context),
               onLongPress: () => onLongPress(context),
               onSecondaryTap: () => onLongPress(context),
@@ -1306,12 +1308,7 @@ class RoomCard extends StatelessWidget {
                                 key: const ValueKey('room-card-replay-badge'),
                                 right: pkRight,
                                 top: 8,
-                                child: CountChip(
-                                  icon: Icons.videocam_rounded,
-                                  count: i18n("replay"),
-                                  dense: dense,
-                                  color: Get.theme.primaryColor,
-                                ),
+                                child: ReplayBadge(dense: dense),
                               ),
                             Positioned(
                               left: 8,

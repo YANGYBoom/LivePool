@@ -5,6 +5,7 @@ import 'package:livepool/core/platform/app_path_manager.dart';
 import 'package:livepool/core/platform/import_file_picker.dart';
 import 'package:livepool/domains/live/data/favorite_room_controller.dart';
 import 'package:livepool/domains/live/presentation/widgets/platform_tab.dart';
+import 'package:livepool/plugins/angel/install/bundled_plugins.dart';
 import 'package:livepool/plugins/angel/install/plugin_credentials.dart';
 import 'package:livepool/plugins/angel/install/plugin_settings.dart';
 import 'package:livepool/plugins/angel/model/plugin_manifest.dart';
@@ -15,6 +16,9 @@ import 'package:livepool/plugins/angel/presentation/angel_login_page.dart';
 import 'package:livepool/plugins/angel/presentation/angel_qr_login_page.dart';
 import 'package:livepool/plugins/angel/presentation/angel_source_page.dart';
 import 'package:livepool/plugins/angel/site/plugin_site_catalog.dart';
+
+/// 内置插件优先展示的顺序：小心心直播在最上面，来秀直播紧随其下（删掉后不再显示）。
+const List<String> _pinnedAngelPluginIds = <String>['xiaoxinxin', 'laixiu'];
 
 /// Angel Live 插件的安装与管理页。
 ///
@@ -39,8 +43,45 @@ class _AngelPluginPageState extends State<AngelPluginPage> {
   @override
   void initState() {
     super.initState();
+    AngelPluginCatalog.instance.revision.addListener(_onCatalogChanged);
     // 打开页面只读注册表，不重扫：重扫会重建全部会话，正在播放的插件平台会断。
     _reload(rescan: false);
+  }
+
+  @override
+  void dispose() {
+    AngelPluginCatalog.instance.revision.removeListener(_onCatalogChanged);
+    super.dispose();
+  }
+
+  /// 在其它页面（在线插件源的内置插件包、删除/安装）改了插件列表后自动同步，
+  /// 不需要返回本页再手动点右上角刷新。
+  void _onCatalogChanged() {
+    if (!mounted) {
+      return;
+    }
+    _syncFromCatalog();
+  }
+
+  Future<void> _syncFromCatalog() async {
+    final Directory root = await AppPathManager().angelPluginsDir;
+    if (!mounted) {
+      return;
+    }
+    final PluginStore store = PluginStore(root);
+    final List<AngelPluginSiteHandle> handles = AngelPluginCatalog.instance.handles;
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _pluginRoot = root.path;
+      _handles = handles;
+      _versions = <String, List<String>>{
+        for (final AngelPluginSiteHandle handle in handles)
+          handle.plugin.pluginId: store.installedVersions(handle.plugin.pluginId),
+      };
+      _error = null;
+    });
   }
 
   Future<void> _reload({bool rescan = true}) async {
@@ -146,6 +187,25 @@ class _AngelPluginPageState extends State<AngelPluginPage> {
     }
   }
 
+  /// 内置插件排在最前面（小心心 → 来秀），其余插件保持原有顺序。
+  List<AngelPluginSiteHandle> get _orderedHandles {
+    final List<AngelPluginSiteHandle> ordered = <AngelPluginSiteHandle>[];
+    for (final String pluginId in _pinnedAngelPluginIds) {
+      for (final AngelPluginSiteHandle handle in _handles) {
+        if (handle.plugin.pluginId == pluginId) {
+          ordered.add(handle);
+          break;
+        }
+      }
+    }
+    for (final AngelPluginSiteHandle handle in _handles) {
+      if (!_pinnedAngelPluginIds.contains(handle.plugin.pluginId)) {
+        ordered.add(handle);
+      }
+    }
+    return ordered;
+  }
+
   Future<void> _remove(AngelPluginSiteHandle handle) async {
     final bool? confirmed = await showDialog<bool>(
       context: context,
@@ -163,6 +223,8 @@ class _AngelPluginPageState extends State<AngelPluginPage> {
     }
     try {
       await AngelPluginRuntime.instance.uninstall(handle.plugin.pluginId);
+      // 记下内置版本已装过，避免下次启动又被 BundledAngelPlugins 自动补回来。
+      await BundledAngelPlugins.rememberUninstalled(handle.plugin.pluginId);
       if (!mounted) {
         return;
       }
@@ -184,21 +246,6 @@ class _AngelPluginPageState extends State<AngelPluginPage> {
     }
     SnackBarUtil.success(i18n('angel_plugin_version_switched'));
     await _reload(rescan: false);
-  }
-
-  Future<void> _toggle(AngelPluginSiteHandle handle, bool enabled) async {
-    await AngelPluginSettings.setEnabled(handle.plugin.pluginId, enabled);
-    AngelPluginCatalog.instance.setEnabled(handle.siteId, enabled);
-    if (mounted) {
-      setState(() {});
-    }
-    final FavoriteRoomController favorites = FavoriteRoomController.to;
-    if (enabled) {
-      // 重新启用后通知关注页补验该插件平台下的存量关注房间。
-      favorites.addRuntimeSites(<String>[handle.siteId]);
-    }
-    // 平台页只监听 hotAreasList；换一份等值列表把它叫醒，不增删用户的排序。
-    favorites.hotAreasList.assignAll(List<String>.from(favorites.hotAreasList));
   }
 
   Future<void> _login(AngelPluginSiteHandle handle, int mode) async {
@@ -275,13 +322,12 @@ class _AngelPluginPageState extends State<AngelPluginPage> {
               )
             else
               context.buildModernCard(<Widget>[
-                for (final AngelPluginSiteHandle handle in _handles)
+                for (final AngelPluginSiteHandle handle in _orderedHandles)
                   _PluginTile(
                     handle: handle,
                     versions: _versions[handle.plugin.pluginId] ?? const <String>[],
                     onRemove: () => _remove(handle),
                     onLogin: (int mode) => _login(handle, mode),
-                    onToggle: (bool value) => _toggle(handle, value),
                     onVersionSelected: (String? version) => _selectVersion(handle, version),
                   ),
               ]),
@@ -297,19 +343,6 @@ class _AngelPluginPageState extends State<AngelPluginPage> {
                   ),
               ]),
             ],
-            if (_pluginRoot.isNotEmpty) ...<Widget>[
-              const SizedBox(height: 20),
-              context.buildGroupTitle(i18n('angel_plugins_directory')),
-              context.buildModernCard(<Widget>[
-                Padding(
-                  padding: const EdgeInsets.all(12),
-                  child: SelectableText(
-                    _pluginRoot,
-                    style: AppTextStyles.t13.copyWith(color: Theme.of(context).hintColor),
-                  ),
-                ),
-              ]),
-            ],
           ],
         ],
       ),
@@ -323,15 +356,14 @@ class _PluginTile extends StatelessWidget {
     required this.versions,
     required this.onRemove,
     required this.onLogin,
-    required this.onToggle,
     required this.onVersionSelected,
   });
 
   final AngelPluginSiteHandle handle;
   final List<String> versions;
+
   final VoidCallback onRemove;
   final ValueChanged<int> onLogin;
-  final ValueChanged<bool> onToggle;
   final ValueChanged<String?> onVersionSelected;
 
   @override
@@ -348,81 +380,93 @@ class _PluginTile extends StatelessWidget {
       if (handle.plugin.missingPreloadScripts.isNotEmpty)
         '${i18n('angel_plugin_missing_preloads')}: ${handle.plugin.missingPreloadScripts.join('、')}',
     ];
-    final Widget tile = ListTile(
-      leading: ClipRRect(
-        borderRadius: BorderRadius.circular(6),
-        child: SizedBox(width: 40, height: 40, child: leading),
-      ),
-      title: Text(handle.displayName),
-      subtitle: Text(
-        'v${handle.plugin.version} · ${handle.siteId}'
-        '${handle.plugin.manifest.auth?.required == true ? ' · ${i18n('angel_plugin_login_required')}' : ''}'
-        '${pinned ? ' · ${i18n('angel_plugin_version_pinned')}' : ''}'
-        '${handle.enabled ? '' : ' · ${i18n('angel_plugin_disabled')}'}'
-        '${canLogin && loggedIn ? ' · ${i18n('angel_plugin_logged_in')}' : ''}'
-        '${notes.isEmpty ? '' : '\n${notes.join('\n')}'}',
-        maxLines: 3,
-      ),
-      isThreeLine: notes.isNotEmpty,
-      // 外层 PopupMenuButton 接管手势；这里留一个空回调只为保持列表项外观。
-      onTap: canPickVersion ? () {} : null,
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: <Widget>[
-          Switch(value: handle.enabled, onChanged: onToggle),
-          if (canLogin && hasQr && hasWeb)
-            PopupMenuButton<int>(
-              key: ValueKey('angel-plugin-login-${handle.plugin.pluginId}'),
-              tooltip: i18n('angel_plugin_login'),
-              shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-              color: colors.surfaceContainerLow,
-              position: PopupMenuPosition.under,
-              offset: const Offset(0, 8),
-              constraints: anchoredMenuConstraints(context),
-              onSelected: onLogin,
-              itemBuilder: (_) => <PopupMenuEntry<int>>[
-                PopupMenuItem<int>(
-                  value: 1,
-                  child: MenuListTile(
-                    leading: const Icon(Icons.qr_code_rounded, size: 20),
-                    text: i18nOr('angel_plugin_qr_login', '扫码登录'),
-                  ),
-                ),
-                PopupMenuItem<int>(
-                  value: 2,
-                  child: MenuListTile(
-                    leading: const Icon(Icons.language_rounded, size: 20),
-                    text: i18nOr('angel_plugin_web_login', '网页登录'),
-                  ),
-                ),
-              ],
-              icon: const Icon(Icons.login_rounded),
-            )
-          else if (canLogin)
-            IconButton(
-              tooltip: i18n('angel_plugin_login'),
-              onPressed: () => onLogin(hasQr ? 1 : 2),
-              icon: const Icon(Icons.login_rounded),
-            ),
-          IconButton(
-            tooltip: i18n('delete'),
-            onPressed: onRemove,
-            icon: Icon(Icons.delete_outline_rounded, color: colors.error),
+    return Builder(
+      builder: (BuildContext tileContext) {
+        return ListTile(
+          leading: ClipRRect(
+            borderRadius: BorderRadius.circular(6),
+            child: SizedBox(width: 40, height: 40, child: leading),
           ),
-        ],
-      ),
+          title: Text(handle.displayName),
+          subtitle: Text(
+            'v${handle.plugin.version} · ${handle.siteId}'
+            '${handle.plugin.manifest.auth?.required == true ? ' · ${i18n('angel_plugin_login_required')}' : ''}'
+            '${pinned ? ' · ${i18n('angel_plugin_version_pinned')}' : ''}'
+            '${canLogin && loggedIn ? ' · ${i18n('angel_plugin_logged_in')}' : ''}'
+            '${notes.isEmpty ? '' : '\n${notes.join('\n')}'}',
+            maxLines: 3,
+          ),
+          isThreeLine: notes.isNotEmpty,
+          // 点条目空白处弹出多版本菜单；开关、登录、删除按钮各自接收点击，不再被菜单遮住。
+          onTap: canPickVersion ? () => _showVersionMenu(tileContext) : null,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              if (canLogin && hasQr && hasWeb)
+                PopupMenuButton<int>(
+                  key: ValueKey('angel-plugin-login-${handle.plugin.pluginId}'),
+                  tooltip: i18n('angel_plugin_login'),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                  color: colors.surfaceContainerLow,
+                  position: PopupMenuPosition.under,
+                  offset: const Offset(0, 8),
+                  constraints: anchoredMenuConstraints(context),
+                  onSelected: onLogin,
+                  itemBuilder: (_) => <PopupMenuEntry<int>>[
+                    PopupMenuItem<int>(
+                      value: 1,
+                      child: MenuListTile(
+                        leading: const Icon(Icons.qr_code_rounded, size: 20),
+                        text: i18nOr('angel_plugin_qr_login', '扫码登录'),
+                      ),
+                    ),
+                    PopupMenuItem<int>(
+                      value: 2,
+                      child: MenuListTile(
+                        leading: const Icon(Icons.language_rounded, size: 20),
+                        text: i18nOr('angel_plugin_web_login', '网页登录'),
+                      ),
+                    ),
+                  ],
+                  icon: const Icon(Icons.login_rounded),
+                )
+              else if (canLogin)
+                IconButton(
+                  tooltip: i18n('angel_plugin_login'),
+                  onPressed: () => onLogin(hasQr ? 1 : 2),
+                  icon: const Icon(Icons.login_rounded),
+                ),
+              IconButton(
+                tooltip: i18n('delete'),
+                onPressed: onRemove,
+                icon: Icon(Icons.delete_outline_rounded, color: colors.error),
+              ),
+            ],
+          ),
+        );
+      },
     );
-    if (!canPickVersion) return tile;
-    return PopupMenuButton<String>(
-      key: ValueKey('angel-plugin-version-${handle.plugin.pluginId}'),
-      tooltip: i18n('angel_plugin_version'),
+  }
+
+  /// 多版本插件点条目空白处弹出：列出已装版本，点选切换（不用 PopupMenuButton
+  /// 包整行，否则 IgnorePointer 会把同行的开关、登录、删除按钮一起吞掉）。
+  Future<void> _showVersionMenu(BuildContext context) async {
+    final RenderBox? overlay = Overlay.of(context).context.findRenderObject() as RenderBox?;
+    final RenderBox? box = context.findRenderObject() as RenderBox?;
+    if (overlay == null || box == null) {
+      return;
+    }
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    final String? selected = await showMenu<String>(
+      context: context,
+      position: RelativeRect.fromRect(
+        box.localToGlobal(Offset.zero, ancestor: overlay) & box.size,
+        Offset.zero & overlay.size,
+      ),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
       color: colors.surfaceContainerLow,
-      position: PopupMenuPosition.under,
-      offset: const Offset(8, 0),
       constraints: anchoredMenuConstraints(context),
-      onSelected: (version) => onVersionSelected(version.isEmpty ? null : version),
-      itemBuilder: (_) => <PopupMenuEntry<String>>[
+      items: <PopupMenuEntry<String>>[
         for (final String version in versions)
           PopupMenuItem<String>(
             value: version == versions.first ? '' : version,
@@ -439,9 +483,11 @@ class _PluginTile extends StatelessWidget {
             ),
           ),
       ],
-      // ListTile 自己的 onTap 只用于保外观；必须屏蔽，菜单才收得到点击。
-      child: IgnorePointer(child: tile),
     );
+    if (selected == null) {
+      return;
+    }
+    onVersionSelected(selected.isEmpty ? null : selected);
   }
 }
 

@@ -97,6 +97,8 @@ WebView 自行推进 Promise 微任务；插件脚本仍在入口调用前按 ma
   `session.seedTransactionCookies`，扫码确认后的 `Set-Cookie` 落成 `angelCookie_<pluginId>`。
   实测 bilibili：`createLoginChallenge` 返回真实二维码内容，轮询 `waiting`，取消正常。
 - M5（已完成，除插件源）：ZIP 安装 / 删除、插件图标、管理页、登录入口。
+- 平台显隐统一由「平台显示」页管理，Angel 插件页不再提供停用开关（旧数据
+  `angelPluginEnabled_<id>` 仍保留在备份里，但不再使插件从平台集合消失）。
 - M6（基本完成）：启用/停用（`angelPluginEnabled_<id>`，停用只影响平台列表，登录态
   保留）、直链 ZIP 安装、语义化版本排序、显式版本槽与回滚（最多留两份，
   `angelPluginVersion_<id>` 锁定旧版；管理页点插件选版本）、**在线插件源**
@@ -112,9 +114,20 @@ WebView 自行推进 Promise 微任务；插件脚本仍在入口调用前按 ma
 
 - 源 JSON 统一为 `plugins[].zipURL / zipURLs` 结构：`zipURL` / `zipURLs` 是安装包
   直链，`sha256` 用于下载后校验。
-- `AngelRemoteSource.load` 支持镜像回退：GitHub 原始地址失败时自动追加
-  `ghfast.top` / `gh-proxy.com` 前缀或改走 jsDelivr；推荐源里 GitHub Pages 的分发地址
-  另带 jsDelivr 备用。
+- `AngelRemoteSource.load` 支持镜像回退：GitHub 原始地址按 jsDelivr →
+  `gh-proxy.com` / `edgeone.gh-proxy.org` / `hk.gh-proxy.org` 的顺序重试（`ghfast.top`
+  已失效）；推荐源里 GitHub Pages 的分发地址另带 jsDelivr 备用。
+- 源里 `zipURLs` 中以 `ghfast.top/` 开头的残留地址会自动去掉前缀；ZIP 下载同样走
+  `AngelRemoteSource.downloadCandidates` 展开镜像，逐个候选尝试下载与校验。
+- 推荐源已去掉 Stripchat（shi113）、小平台合集 · stripchat 与 twitcher，Stripchat 使用
+  内置 `stripchat-1.1.6.zip`；它不随启动自动安装（`BundledAngelPlugins.manualInstallPluginIds`），
+  只在「内置插件包」里默认未勾选，由用户手动勾选后再装。
+- 来秀（laixiu）上游 1.2.0 使用的登录版接口已关闭（返回「该账号被登出，需要重新登录」），
+  不再放进推荐源；改为随 App 内置修复版 `assets/angellive_plugins/laixiu-1.2.1.zip`
+  （列表走 `getBannerAndLiveHot/v2` guest 接口、取流走 `getPlayUrlGuest`、每请求重新签名，免登录）。
+- 小心心直播（`xiaoxinxin`）与来秀直播（`laixiu`）仍是内置插件，但允许删除：插件
+  管理页可正常删除；插件源页的「内置插件包」用勾选框表示是否已安装，取消勾选即卸载
+  （会写 `angelBundled_*` 标记，重启后不自动补装），再勾选则从内置 ZIP 重新安装。
 - 管理页「在线插件源」接受：安装源 JSON（`…/plugins.json`）、站点根地址、
   完整 `angellive://install-source?source=<完整 URL>` 深链。读取成功的地址会存进
   `angelPluginSources`（最多 20 条，新的在前），下次打开直接点选，也可以逐条删除。

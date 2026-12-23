@@ -9,6 +9,21 @@ import 'package:livepool/core/storage/hive_pref_util.dart';
 import 'plugin_installer.dart';
 import 'plugin_store.dart';
 
+/// 一个随 App 内置的插件包信息（用于在插件源页列出内置包）。
+class BundledAngelPackage {
+  const BundledAngelPackage({
+    required this.asset,
+    required this.pluginId,
+    required this.version,
+    required this.displayName,
+  });
+
+  final String asset;
+  final String pluginId;
+  final String version;
+  final String displayName;
+}
+
 /// 随 App 一起打包的 Angel Live 插件（`assets/angellive_plugins/*.zip`）。
 ///
 /// 插件包在仓库里和源码一起维护，启动时自动装进 `ANGEL_PLUGINS` 目录，用户
@@ -19,16 +34,72 @@ import 'plugin_store.dart';
 abstract final class BundledAngelPlugins {
   static const String assetDirectory = 'assets/angellive_plugins';
 
+  /// 内置包列表的展示顺序：小心心在前、来秀在后，其余按名称排。
+  static const List<String> sortFirstPluginIds = <String>['xiaoxinxin', 'laixiu'];
+
+  /// 启动时不自动安装的内置包：只在插件源页「内置插件包」里列出（未勾选），
+  /// 由用户自己手动勾选后才安装。
+  static const Set<String> manualInstallPluginIds = <String>{'stripchat'};
+
   static Future<void> seed(Directory root) async {
     final Map<String, Uint8List> packages = <String, Uint8List>{};
     for (final String asset in await _zipAssets()) {
       try {
-        packages[asset] = (await rootBundle.load(asset)).buffer.asUint8List();
+        final Uint8List bytes = (await rootBundle.load(asset)).buffer.asUint8List();
+        final ({String pluginId, String version})? info = _readIdentity(bytes);
+        if (info == null || manualInstallPluginIds.contains(info.pluginId)) {
+          continue;
+        }
+        packages[asset] = bytes;
       } on Object {
         // 单个资源读不出来不影响其它内置包。
       }
     }
     await installPackages(root, packages);
+  }
+
+  /// 列出 `assets/angellive_plugins/*.zip` 里的全部内置包。
+  static Future<List<BundledAngelPackage>> listPackages() async {
+    final List<String> assets = (await _zipAssets()).toList()..sort();
+    final List<BundledAngelPackage> packages = <BundledAngelPackage>[];
+    for (final String asset in assets) {
+      try {
+        final Uint8List bytes = (await rootBundle.load(asset)).buffer.asUint8List();
+        final ({String pluginId, String version, String displayName})? info = _readManifestInfo(bytes);
+        if (info == null) {
+          continue;
+        }
+        packages.add(BundledAngelPackage(
+          asset: asset,
+          pluginId: info.pluginId,
+          version: info.version,
+          displayName: info.displayName,
+        ));
+      } on Object {
+        // 单个资源读不出来不影响其它内置包展示。
+      }
+    }
+    // 固定展示的插件按管理页同样的顺序（小心心 → 来秀）排前面，其余按名称排。
+    packages.sort((BundledAngelPackage a, BundledAngelPackage b) {
+      final int ai = sortFirstPluginIds.indexOf(a.pluginId);
+      final int bi = sortFirstPluginIds.indexOf(b.pluginId);
+      final int aRank = ai < 0 ? sortFirstPluginIds.length : ai;
+      final int bRank = bi < 0 ? sortFirstPluginIds.length : bi;
+      if (aRank != bRank) {
+        return aRank.compareTo(bRank);
+      }
+      return a.displayName.compareTo(b.displayName);
+    });
+    return packages;
+  }
+
+  /// 用户删掉内置插件后调用：把这些内置包标成「已经装过」，下次启动不再自动补装。
+  static Future<void> rememberUninstalled(String pluginId) async {
+    for (final BundledAngelPackage package in await listPackages()) {
+      if (package.pluginId == pluginId) {
+        await _mark('angelBundled_${package.pluginId}_${package.version}');
+      }
+    }
   }
 
   /// 安装一批内置包，key 只用于错误提示。抽出来是为了能在测试里直接喂字节。
@@ -100,6 +171,12 @@ abstract final class BundledAngelPlugins {
 
   /// 从 ZIP 里读 `pluginId` / `version`，避免为每个包再维护一份索引文件。
   static ({String pluginId, String version})? _readIdentity(Uint8List bytes) {
+    final ({String pluginId, String version, String displayName})? info = _readManifestInfo(bytes);
+    return info == null ? null : (pluginId: info.pluginId, version: info.version);
+  }
+
+  /// 从 ZIP 里读 manifest 的 `pluginId` / `version` / `displayName`。
+  static ({String pluginId, String version, String displayName})? _readManifestInfo(Uint8List bytes) {
     try {
       final Archive archive = ZipDecoder().decodeBytes(bytes);
       String manifestPath = '';
@@ -134,7 +211,11 @@ abstract final class BundledAngelPlugins {
       if (id.isEmpty || ver.isEmpty) {
         return null;
       }
-      return (pluginId: id, version: ver);
+      final Object? rawDisplayName = decoded['displayName'];
+      final String displayName = rawDisplayName is String && rawDisplayName.trim().isNotEmpty
+          ? rawDisplayName.trim()
+          : id;
+      return (pluginId: id, version: ver, displayName: displayName);
     } on Object {
       return null;
     }

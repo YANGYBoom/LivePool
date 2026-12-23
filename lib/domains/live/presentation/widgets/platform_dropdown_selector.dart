@@ -173,7 +173,8 @@ class _PlatformDropdownSelectorState extends State<PlatformDropdownSelector> {
               key: const ValueKey('platform-picker'),
               tooltip: i18nOr('platform_picker_search_tooltip', '搜索或选择平台'),
               onPressed: _openPicker,
-              icon: const Icon(Icons.search_rounded, size: 22),
+              // 恢复之前的筛选/调节图标，避免和页面右上角的搜索图标重复。
+              icon: const Icon(Icons.tune_rounded, size: 20),
             ),
             const SizedBox(width: 4),
           ],
@@ -267,7 +268,8 @@ class _PlatformPickerSheetState extends State<_PlatformPickerSheet> {
               child: TextField(
                 key: const ValueKey('platform-search-field'),
                 controller: _searchController,
-                autofocus: true,
+                // 不要自动拉起键盘：先让用户看清平台列表，只有主动点输入框才聚焦弹键盘。
+                autofocus: false,
                 textInputAction: TextInputAction.search,
                 onChanged: (String value) => setState(() => _query = value),
                 decoration: InputDecoration(

@@ -106,6 +106,7 @@ class FavoriteController extends LocalReactivePageController<LiveRoom>
   StreamSubscription<dynamic>? subscription;
   StreamSubscription<dynamic>? roomChangedSubscription;
   StreamSubscription<dynamic>? _runtimeSitesSubscription;
+  StreamSubscription<dynamic>? _runtimeSitesRemovedSubscription;
 
   StreamSubscription<dynamic>? _configSubscription;
   Timer? _autoRefreshTimer;
@@ -119,6 +120,9 @@ class FavoriteController extends LocalReactivePageController<LiveRoom>
   final Lock _refreshLock = Lock();
   DateTime? _lastFullRefreshAt;
   final isVerifyingFavorites = false.obs;
+  /// 首页「正在直播」横排的刷新版本号：每收到一间房的校验结果就递增，
+  /// 让横排不用等整批（最慢 10s 超时）结束才重建。
+  final favoriteRefreshRevision = 0.obs;
   Future<void>? _startupRefresh;
   Future<void>? _activeRoomRefresh;
   bool _pageVisibleRefreshInFlight = false;
@@ -168,6 +172,21 @@ class FavoriteController extends LocalReactivePageController<LiveRoom>
   /// have saved rooms. The aggregate tab remains available for an empty list
   /// and for cross-platform browsing.
   List<Site> get availableFavoriteSites => favoriteSitesForRooms(FavoriteRoomController.to.favoriteRooms.v);
+
+  /// 首页「正在直播」横排的数据源。
+  ///
+  /// 启动校验期间用预览快照（全部 unknown 的底子）叠加已返回房间的进度，
+  /// 普通刷新时把进度叠在当前关注列表上；横排只收 isLiveNow，因此已确认
+  /// 开播的房间会立刻出现，慢房间（最长 10s 超时）不再拖住整个横排。
+  List<LiveRoom> get favoriteRoomsForHomeRail {
+    favoriteRefreshRevision.value;
+    final List<LiveRoom> base =
+        _verificationPreview?.rooms ?? FavoriteRoomController.to.favoriteRooms.v;
+    if (_progressPreviewUpdates.isEmpty) {
+      return base;
+    }
+    return applyFavoriteRefreshProgress(base, _progressPreviewUpdates);
+  }
 
   List<Site> favoriteSitesForRooms(Iterable<LiveRoom> rooms) {
     // 运行期安装/启用插件后也要重算平台栏；读一次版本号让外层 Obx 订阅它。
@@ -362,6 +381,7 @@ class FavoriteController extends LocalReactivePageController<LiveRoom>
     subscription?.cancel();
     roomChangedSubscription?.cancel();
     _runtimeSitesSubscription?.cancel();
+    _runtimeSitesRemovedSubscription?.cancel();
     _configSubscription?.cancel();
     _autoRefreshTimer?.cancel();
     _debounceTimer?.cancel();
@@ -399,6 +419,30 @@ class FavoriteController extends LocalReactivePageController<LiveRoom>
       ];
       onRuntimeSitesRegistered(ids);
     });
+    _runtimeSitesRemovedSubscription = EventBus.instance.listen('angel_runtime_sites_removed', (data) {
+      final List<String> ids = <String>[
+        if (data is Iterable)
+          for (final Object? item in data) '$item'
+        else if (data != null)
+          '$data',
+      ];
+      onRuntimeSitesRemoved(ids);
+    });
+  }
+
+  /// 插件卸载后，选中平台或关注列表仍可能引用已移除的 `angel_*` 平台；
+  /// 立即校正平台标签并重算列表，返回首页/关注页时就是最新信息。
+  void onRuntimeSitesRemoved(Iterable<String> platformIds) {
+    if (isClosed) return;
+    final Set<String> ids = platformIds
+        .map((String id) => id.trim().toLowerCase())
+        .where((String id) => id.isNotEmpty)
+        .toSet();
+    if (ids.isEmpty) return;
+    _verifiedRoomKeys.removeWhere((String key) {
+      return ids.any((String id) => key.startsWith('$id|') || key.contains('|$id|') || key.endsWith('|$id'));
+    });
+    _handleShownPlatformsChanged();
   }
 
   /// 插件平台在运行期安装/升级/重新启用后，把这些平台下存量的关注房间
@@ -959,6 +1003,7 @@ class FavoriteController extends LocalReactivePageController<LiveRoom>
       // be rebuilt, nor may it read settings already released during exit.
       if (!isClosed) {
         isVerifyingFavorites.value = false;
+        favoriteRefreshRevision.value++;
         applyLocalFilter();
         for (final Site site in availableFavoriteSites) {
           _verifyPlatformIfNeeded(site.id, ignoreStartup: true);
@@ -1044,6 +1089,7 @@ class FavoriteController extends LocalReactivePageController<LiveRoom>
           _progressPublishTimer?.cancel();
           _progressPublishTimer = null;
           _progressPreviewUpdates.clear();
+          favoriteRefreshRevision.value++;
         }
         applyLocalFilter();
         unawaited(_notifyLiveStarts(startedRooms));
@@ -1157,6 +1203,7 @@ class FavoriteController extends LocalReactivePageController<LiveRoom>
     _progressPublishTimer = Timer(Duration.zero, () {
       _progressPublishTimer = null;
       if (isClosed) return;
+      favoriteRefreshRevision.value++;
       applyLocalFilter(resyncSource: false);
     });
   }

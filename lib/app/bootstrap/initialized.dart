@@ -178,7 +178,7 @@ class AppInitializer {
       final List<String> siteIds = AngelPluginCatalog.instance.handles
           .map((AngelPluginSiteHandle handle) => handle.siteId)
           .toList(growable: false);
-      if (siteIds.isNotEmpty) FavoriteRoomController.to.addRuntimeSites(siteIds);
+      FavoriteRoomController.to.syncRuntimeSites(siteIds);
     } on Object catch (error, stackTrace) {
       log('Angel 插件加载失败: $error', stackTrace: stackTrace);
     }

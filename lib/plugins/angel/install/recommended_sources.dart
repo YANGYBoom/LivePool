@@ -3,8 +3,12 @@
 /// 官方源 `https://plugins.carsonn.works` 已下线（2026-12 起 SSL 握手失败），
 /// 这里收录社区仍在维护、实测可访问的替代源。原始地址统一写
 /// `raw.githubusercontent.com`，`AngelRemoteSource.load` 会自动尝试
-/// `ghfast.top` / `gh-proxy.com` / jsDelivr 镜像；个别自带分发域名（如
-/// GitHub Pages）的源在 [AngelRecommendedSource.mirrors] 里单独给镜像。
+/// jsDelivr → gh-proxy 系列镜像（`ghfast.top` 已失效，不再使用）；个别自带
+/// 分发域名（如 GitHub Pages）的源在 [AngelRecommendedSource.mirrors] 里给镜像。
+///
+/// 2026-12-23 实测：以下 10 条在直连被挡时都能经 jsDelivr / gh-proxy 读到数据。
+/// Stripchat / 来秀改用内置插件包（assets/angellive_plugins），twitcher 不再推荐，
+/// 都不在推荐源中。
 class AngelRecommendedSource {
   const AngelRecommendedSource({required this.label, required this.url, this.mirrors = const <String>[]});
 
@@ -19,6 +23,20 @@ class AngelRecommendedSource {
 }
 
 abstract final class AngelRecommendedSources {
+  /// 按地址（含镜像地址）找推荐源，供「已配置的插件源」显示名称与图标。
+  static AngelRecommendedSource? matchUrl(String url) {
+    final String normalized = url.trim();
+    if (normalized.isEmpty) {
+      return null;
+    }
+    for (final AngelRecommendedSource source in all) {
+      if (source.url == normalized || source.mirrors.contains(normalized)) {
+        return source;
+      }
+    }
+    return null;
+  }
+
   static const List<AngelRecommendedSource> all = <AngelRecommendedSource>[
     AngelRecommendedSource(
       label: 'B站 · 虎牙 · 斗鱼 · 抖音（lger5933）',
@@ -47,10 +65,6 @@ abstract final class AngelRecommendedSources {
       mirrors: <String>['https://cdn.jsdelivr.net/gh/WillRao/AngelLive-17live-plugin@main/docs/index.json'],
     ),
     AngelRecommendedSource(
-      label: 'Stripchat（shi113）',
-      url: 'https://raw.githubusercontent.com/shi113/AngelLive-Stripchat/main/plugins.json',
-    ),
-    AngelRecommendedSource(
       label: 'SinParty（asicv）',
       url: 'https://raw.githubusercontent.com/asicv/angellive-sinparty-plugin/main/index.json',
     ),
@@ -61,18 +75,6 @@ abstract final class AngelRecommendedSources {
     AngelRecommendedSource(
       label: '小平台合集 · liveall',
       url: 'https://raw.githubusercontent.com/fengxue12579/angellive-plugins/main/liveall-source-308.json',
-    ),
-    AngelRecommendedSource(
-      label: '小平台合集 · laixiu',
-      url: 'https://raw.githubusercontent.com/fengxue12579/angellive-plugins/main/laixiu-source.json',
-    ),
-    AngelRecommendedSource(
-      label: '小平台合集 · stripchat',
-      url: 'https://raw.githubusercontent.com/fengxue12579/angellive-plugins/main/stripchat-source.json',
-    ),
-    AngelRecommendedSource(
-      label: '小平台合集 · twitcher',
-      url: 'https://raw.githubusercontent.com/fengxue12579/angellive-plugins/main/twitcher-source.json',
     ),
     AngelRecommendedSource(
       label: '小平台合集 · xiaoxinxin',

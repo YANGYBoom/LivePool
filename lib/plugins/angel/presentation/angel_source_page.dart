@@ -1,8 +1,11 @@
+import 'package:flutter/services.dart' show ByteData, rootBundle;
 import 'package:livepool/core/index.dart';
 import 'package:livepool/core/network/http_client.dart';
 import 'package:livepool/domains/live/data/favorite_room_controller.dart';
+import 'package:livepool/plugins/angel/install/bundled_plugins.dart';
 import 'package:livepool/plugins/angel/install/plugin_sources.dart';
 import 'package:livepool/plugins/angel/install/recommended_sources.dart';
+import 'package:livepool/plugins/angel/model/loaded_plugin.dart';
 import 'package:livepool/plugins/angel/model/remote_source.dart';
 import 'package:livepool/plugins/angel/runtime/angel_plugin_runtime.dart';
 import 'package:livepool/plugins/angel/site/plugin_brand_icon.dart';
@@ -21,24 +24,80 @@ class _AngelSourcePageState extends State<AngelSourcePage> {
   final TextEditingController _controller = TextEditingController();
   AngelRemoteSource? _source;
   List<String> _savedSources = <String>[];
+  List<BundledAngelPackage> _bundledPackages = const <BundledAngelPackage>[];
   String? _error;
   bool _loading = false;
   String? _installingId;
+  String? _togglingBundledId;
 
   @override
   void initState() {
     super.initState();
+    AngelPluginCatalog.instance.revision.addListener(_onCatalogChanged);
     _savedSources = AngelPluginSourceStore.list();
-    if (_savedSources.isNotEmpty) {
-      _controller.text = _savedSources.first;
-      WidgetsBinding.instance.addPostFrameCallback((_) => _load());
-    } else if (AngelRecommendedSources.all.isNotEmpty) {
-      _controller.text = AngelRecommendedSources.all.first.url;
+    _loadBundledPackages();
+  }
+
+  void _onCatalogChanged() {
+    if (mounted) {
+      setState(() {});
+    }
+  }
+
+  Future<void> _loadBundledPackages() async {
+    final List<BundledAngelPackage> packages = await BundledAngelPlugins.listPackages();
+    if (!mounted) {
+      return;
+    }
+    setState(() => _bundledPackages = packages);
+  }
+
+  bool _isBundledInstalled(String pluginId) {
+    return AngelPluginCatalog.instance.handles.any(
+      (AngelPluginSiteHandle handle) => handle.plugin.pluginId == pluginId,
+    );
+  }
+
+  /// 内置插件包勾选/取消：勾上安装内置 ZIP，取消卸载；
+  /// 卸载后记住标记，重启也不会被启动时的内置种子自动装回来。
+  Future<void> _toggleBundled(BundledAngelPackage package) async {
+    if (_togglingBundledId != null) {
+      return;
+    }
+    final bool installed = _isBundledInstalled(package.pluginId);
+    setState(() => _togglingBundledId = package.pluginId);
+    try {
+      if (installed) {
+        await AngelPluginRuntime.instance.uninstall(package.pluginId);
+        await BundledAngelPlugins.rememberUninstalled(package.pluginId);
+        if (mounted) {
+          SnackBarUtil.success(i18n('angel_plugin_removed'));
+        }
+      } else {
+        final ByteData data = await rootBundle.load(package.asset);
+        final LoadedPlugin installedPlugin = await AngelPluginRuntime.instance.installZipBytes(
+          data.buffer.asUint8List(),
+          fileName: package.asset,
+        );
+        FavoriteRoomController.to.addRuntimeSites(<String>[installedPlugin.siteId]);
+        if (mounted) {
+          SnackBarUtil.success('${installedPlugin.manifest.displayTitle} ${installedPlugin.version}');
+        }
+      }
+    } on Object catch (error) {
+      if (mounted) {
+        SnackBarUtil.error('$error');
+      }
+    } finally {
+      if (mounted) {
+        setState(() => _togglingBundledId = null);
+      }
     }
   }
 
   @override
   void dispose() {
+    AngelPluginCatalog.instance.revision.removeListener(_onCatalogChanged);
     _controller.dispose();
     super.dispose();
   }
@@ -51,29 +110,36 @@ class _AngelSourcePageState extends State<AngelSourcePage> {
         physics: const LivePoolScrollPhysics(),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         children: <Widget>[
+          context.buildGroupTitle(i18n('angel_plugin_source')),
+          _buildSourceInputCard(context),
           if (_savedSources.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 20),
             context.buildGroupTitle(i18n('angel_plugin_source_saved')),
             context.buildModernCard(<Widget>[
               for (final String url in _savedSources)
+                _buildSavedSourceTile(context, url),
+            ]),
+          ],
+          if (_bundledPackages.isNotEmpty) ...<Widget>[
+            const SizedBox(height: 20),
+            context.buildGroupTitle(i18n('angel_plugin_bundled')),
+            context.buildModernCard(<Widget>[
+              for (final BundledAngelPackage package in _bundledPackages)
                 ListTile(
-                  leading: const Icon(Icons.bookmark_outline_rounded),
-                  title: Text(AngelPluginSourceStore.labelFor(url)),
-                  subtitle: Text(url, maxLines: 1),
-                  trailing: IconButton(
-                    tooltip: i18n('delete'),
-                    icon: const Icon(Icons.delete_outline_rounded),
-                    onPressed: () => _removeSource(url),
-                  ),
-                  onTap: _loading
-                      ? null
-                      : () {
-                          _controller.text = url;
-                          _load();
-                        },
+                  leading: _brandIcon(angelPluginBrandIconForText('${package.displayName} ${package.pluginId}')),
+                  title: Text(package.displayName),
+                  subtitle: Text('v${package.version} · ${package.pluginId}'),
+                  trailing: _togglingBundledId == package.pluginId
+                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                      : Checkbox(
+                          value: _isBundledInstalled(package.pluginId),
+                          onChanged: (_) => _toggleBundled(package),
+                        ),
+                  onTap: _togglingBundledId == null ? () => _toggleBundled(package) : null,
                 ),
             ]),
-            const SizedBox(height: 20),
           ],
+          const SizedBox(height: 20),
           context.buildGroupTitle(i18n('angel_plugin_source_recommended')),
           context.buildModernCard(<Widget>[
             for (final AngelRecommendedSource source in AngelRecommendedSources.all)
@@ -84,38 +150,6 @@ class _AngelSourcePageState extends State<AngelSourcePage> {
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: _loading ? null : () => _selectRecommended(source),
               ),
-          ]),
-          const SizedBox(height: 20),
-          context.buildGroupTitle(i18n('angel_plugin_source')),
-          context.buildModernCard(<Widget>[
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-              child: TextField(
-                controller: _controller,
-                keyboardType: TextInputType.url,
-                decoration: InputDecoration(hintText: i18n('angel_plugin_source_hint'), border: InputBorder.none),
-                onSubmitted: (_) => _load(),
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-              child: Row(
-                children: <Widget>[
-                  Expanded(
-                    child: Text(
-                      i18n('angel_plugin_source_note'),
-                      style: AppTextStyles.t12.copyWith(color: Theme.of(context).hintColor),
-                    ),
-                  ),
-                  TextButton(
-                    onPressed: _loading ? null : _load,
-                    child: _loading
-                        ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
-                        : Text(i18n('angel_plugin_source_load')),
-                  ),
-                ],
-              ),
-            ),
           ]),
           if (_error != null)
             Padding(
@@ -129,6 +163,132 @@ class _AngelSourcePageState extends State<AngelSourcePage> {
               for (final AngelRemotePlugin plugin in _source!.plugins) _buildPluginTile(plugin),
             ]),
           ],
+        ],
+      ),
+    );
+  }
+
+  /// 「已配置的插件源」条目：显示与推荐源一致的图标和名称，避免只看到
+  /// 一长串 URL 认不出自己添加的是哪一个。
+  Widget _buildSavedSourceTile(BuildContext context, String url) {
+    final Map<String, String>? meta = AngelPluginSourceStore.metaFor(url);
+    final AngelRecommendedSource? recommended = AngelRecommendedSources.matchUrl(url);
+    final String title =
+        recommended?.label ??
+        meta?['name'] ??
+        AngelPluginSourceStore.labelFor(url);
+    final String iconHint = '${meta?['icon'] ?? ''} $title $url';
+    final String? brandAsset = angelPluginBrandIconForText(iconHint);
+    final Widget leading = brandAsset != null
+        ? _brandIcon(brandAsset, size: 36)
+        : const Icon(Icons.bookmark_outline_rounded);
+    return ListTile(
+      leading: leading,
+      title: Text(title, maxLines: 2),
+      subtitle: Text(url, maxLines: 1, overflow: TextOverflow.ellipsis),
+      trailing: IconButton(
+        tooltip: i18n('delete'),
+        icon: const Icon(Icons.delete_outline_rounded),
+        onPressed: () => _removeSource(url),
+      ),
+      onTap: _loading
+          ? null
+          : () {
+              _controller.text = url;
+              _load();
+            },
+    );
+  }
+
+  /// 在线插件源输入区：做成有边框、有底色、带图标和明确按钮的卡片，
+  /// 让用户一眼看出这里可以直接填写插件源地址。
+  Widget _buildSourceInputCard(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    final bool hasText = _controller.text.trim().isNotEmpty;
+    final OutlineInputBorder baseBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: BorderSide(color: colors.primary.withValues(alpha: 0.55), width: 1.2),
+    );
+    return Container(
+      padding: const EdgeInsets.fromLTRB(14, 14, 14, 12),
+      decoration: BoxDecoration(
+        color: colors.primaryContainer.withValues(alpha: 0.4),
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colors.primary.withValues(alpha: 0.6), width: 1.3),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: <Widget>[
+          Row(
+            children: <Widget>[
+              Icon(Icons.link_rounded, size: 18, color: colors.primary),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  i18n('angel_plugin_source_input_title'),
+                  style: AppTextStyles.t13SemiBold.copyWith(color: colors.primary),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          TextField(
+            controller: _controller,
+            keyboardType: TextInputType.url,
+            textInputAction: TextInputAction.go,
+            autocorrect: false,
+            enableSuggestions: false,
+            style: AppTextStyles.t14,
+            onChanged: (_) => setState(() {}),
+            onSubmitted: (_) => _load(),
+            decoration: InputDecoration(
+              hintText: i18n('angel_plugin_source_hint'),
+              hintStyle: AppTextStyles.t13.copyWith(color: colors.onSurfaceVariant.withValues(alpha: 0.75)),
+              filled: true,
+              fillColor: colors.surface,
+              prefixIcon: Icon(Icons.edit_rounded, size: 20, color: colors.primary),
+              suffixIcon: hasText
+                  ? IconButton(
+                      tooltip: i18n('angel_plugin_source_clear'),
+                      icon: const Icon(Icons.close_rounded, size: 20),
+                      onPressed: _loading
+                          ? null
+                          : () {
+                              _controller.clear();
+                              setState(() => _error = null);
+                            },
+                    )
+                  : null,
+              contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 14),
+              enabledBorder: baseBorder,
+              border: baseBorder,
+              focusedBorder: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12),
+                borderSide: BorderSide(color: colors.primary, width: 2),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          SizedBox(
+            height: 44,
+            child: FilledButton.icon(
+              onPressed: _loading ? null : _load,
+              icon: _loading
+                  ? SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: colors.onSurfaceVariant),
+                    )
+                  : const Icon(Icons.travel_explore_rounded, size: 20),
+              label: Text(_loading ? i18n('angel_plugin_source_loading') : i18n('angel_plugin_source_load')),
+              style: FilledButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            i18n('angel_plugin_source_note'),
+            style: AppTextStyles.t12.copyWith(color: Theme.of(context).hintColor),
+          ),
         ],
       ),
     );
@@ -209,7 +369,16 @@ class _AngelSourcePageState extends State<AngelSourcePage> {
         dio: HttpClient.instance.dio,
         extraMirrors: mirrors,
       );
-      await AngelPluginSourceStore.add(input);
+      final AngelRecommendedSource? recommended = AngelRecommendedSources.matchUrl(input);
+      final String sourceName = recommended?.label ?? source.name.trim();
+      final String displayName = sourceName.isNotEmpty ? sourceName : AngelPluginSourceStore.labelFor(input);
+      final String iconHint = <String>[
+        displayName,
+        source.name,
+        for (final AngelRemotePlugin plugin in source.plugins) '${plugin.pluginId} ${plugin.displayName}',
+        input,
+      ].where((String item) => item.trim().isNotEmpty).join(' ');
+      await AngelPluginSourceStore.add(input, name: displayName, iconHint: iconHint);
       final List<String> saved = AngelPluginSourceStore.list();
       if (!mounted) {
         return;

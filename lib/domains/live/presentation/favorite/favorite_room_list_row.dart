@@ -21,6 +21,7 @@ class FavoriteRoomListRow extends StatelessWidget {
     final coverUrl = normalizeNetworkImageUrl(room.cover);
     final int coverCacheWidth = (112 * MediaQuery.devicePixelRatioOf(context)).round().clamp(168, 336).toInt();
     final platform = platformDisplayName(room.platform ?? '');
+    final nick = room.nick?.trim() ?? '';
     final area = room.area?.trim() ?? '';
     // 状态还没确认（刷新失败/超时）时不能说「未开播」：那是在拿「查不到」
     // 冒充「平台明确说没播」，插件平台网络慢时尤其容易误导。
@@ -28,54 +29,56 @@ class FavoriteRoomListRow extends StatelessWidget {
         ? i18n('favorite_status_unknown')
         : (room.isLiveNow == true ? i18n('live_now') : (room.isRecord == true ? i18n('replay') : i18n('offline')));
     final subtitle = <String>[platform, area, status].where((part) => part.isNotEmpty).join(' · ');
+    final title = room.title?.trim().isNotEmpty == true ? room.title!.trim() : nick;
 
     return Semantics(
       button: true,
-      label: '${room.title ?? ''}, $subtitle',
+      label: <String>[title, if (nick.isNotEmpty && nick != title) nick, subtitle].where((part) => part.isNotEmpty).join(', '),
       child: InkWell(
         key: ValueKey('favorite-room-row-${room.platform}-${room.roomId}'),
         borderRadius: BorderRadius.circular(14),
         onTap: () => unawaited(AppNavigator.toLiveRoomDetail(liveRoom: room)),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Stack(
-                key: const ValueKey('favorite-row-cover'),
-                alignment: Alignment.topLeft,
-                children: [
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
-                    child: SizedBox(
-                      width: 112,
-                      height: 72,
-                      child: coverUrl.isEmpty
-                          ? ColoredBox(
-                              color: colors.surfaceContainerHighest,
-                              child: Icon(Icons.live_tv_rounded, size: 22, color: colors.onSurfaceVariant),
-                            )
-                          : CachedNetworkImage(
-                              imageUrl: coverUrl,
-                              httpHeaders: networkImageHeaders(coverUrl),
-                              cacheManager: AppImageCacheManager.instance,
-                              fit: BoxFit.cover,
-                              memCacheWidth: coverCacheWidth,
-                              fadeInDuration: Duration.zero,
-                              fadeOutDuration: Duration.zero,
-                              placeholder: (context, _) => ColoredBox(color: colors.surfaceContainerHighest),
-                              errorWidget: (context, _, _) => ColoredBox(
-                                color: colors.surfaceContainerHighest,
-                                child: Icon(Icons.broken_image_outlined, size: 20, color: colors.onSurfaceVariant),
-                              ),
-                            ),
-                    ),
-                  ),
-                  // 关注页封面左上角平台角标，与网格卡片保持一致。
-                  Positioned(
-                    left: 5,
-                    top: 5,
-                    child: ConstrainedBox(
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                SizedBox(
+                  width: 112,
+                  child: Stack(
+                    key: const ValueKey('favorite-row-cover'),
+                    alignment: Alignment.topLeft,
+                    children: [
+                      Positioned.fill(
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: coverUrl.isEmpty
+                              ? ColoredBox(
+                                  color: colors.surfaceContainerHighest,
+                                  child: Icon(Icons.live_tv_rounded, size: 22, color: colors.onSurfaceVariant),
+                                )
+                              : CachedNetworkImage(
+                                  imageUrl: coverUrl,
+                                  httpHeaders: networkImageHeaders(coverUrl),
+                                  cacheManager: AppImageCacheManager.instance,
+                                  fit: BoxFit.cover,
+                                  memCacheWidth: coverCacheWidth,
+                                  fadeInDuration: Duration.zero,
+                                  fadeOutDuration: Duration.zero,
+                                  placeholder: (context, _) => ColoredBox(color: colors.surfaceContainerHighest),
+                                  errorWidget: (context, _, _) => ColoredBox(
+                                    color: colors.surfaceContainerHighest,
+                                    child: Icon(Icons.broken_image_outlined, size: 20, color: colors.onSurfaceVariant),
+                                  ),
+                                ),
+                        ),
+                      ),
+                      // 关注页封面左上角平台角标，与网格卡片保持一致。
+                      Positioned(
+                        left: 5,
+                        top: 5,
+                        child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 100),
                       child: Container(
                         key: const ValueKey('favorite-row-platform-badge'),
@@ -104,18 +107,19 @@ class FavoriteRoomListRow extends StatelessWidget {
                           ],
                         ),
                       ),
-                    ),
+                        ),
+                      ),
+                    ],
                   ),
-                ],
-              ),
-              const SizedBox(width: 12),
-              Expanded(
+                ),
+                const SizedBox(width: 12),
+                Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Text(
-                      room.title?.trim().isNotEmpty == true ? room.title!.trim() : (room.nick ?? ''),
+                      title,
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodyLarge
@@ -128,6 +132,23 @@ class FavoriteRoomListRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
                     ),
+                    if (nick.isNotEmpty && nick != title) ...[
+                      const SizedBox(height: 4),
+                      Row(
+                        children: [
+                          Icon(Icons.person_outline_rounded, size: 14, color: colors.onSurfaceVariant),
+                          const SizedBox(width: 3),
+                          Expanded(
+                            child: Text(
+                              nick,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(color: colors.onSurfaceVariant),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                     const SizedBox(height: 6),
                     Row(
                       mainAxisSize: MainAxisSize.min,
@@ -151,7 +172,9 @@ class FavoriteRoomListRow extends StatelessWidget {
               ),
               // 重点关注开关：列表视图下网格卡片的星标入口不可见，这里补一个，
               // 否则切到列表视图就没法把主播放进顶部横排。
-              Obx(() {
+              Align(
+                alignment: Alignment.topCenter,
+                child: Obx(() {
                 final favorites = FavoriteRoomController.to;
                 final bool important = favorites.isImportant(room);
                 return IconButton(
@@ -172,9 +195,11 @@ class FavoriteRoomListRow extends StatelessWidget {
                     }
                     ToastUtil.show(i18n(result ? 'favorite_important_added' : 'favorite_important_removed'));
                   },
-                );
-              }),
-            ],
+                  );
+                }),
+                ),
+              ],
+            ),
           ),
         ),
       ),

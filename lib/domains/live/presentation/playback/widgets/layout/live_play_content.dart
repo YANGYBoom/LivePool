@@ -470,12 +470,29 @@ class LivePlayNormalLayout extends StatelessWidget {
   }
 }
 
-class LivePlayContent extends StatelessWidget {
+class LivePlayContent extends StatefulWidget {
   const LivePlayContent({super.key, required this.controller, required this.isInPip, required this.mode});
 
   final LivePlayController controller;
   final bool isInPip;
   final VideoMode mode;
+
+  @override
+  State<LivePlayContent> createState() => _LivePlayContentState();
+}
+
+class _LivePlayContentState extends State<LivePlayContent> {
+  /// 普通页与全屏页共用同一个视频子树。
+  ///
+  /// 切换全屏时外层布局会整体换掉；没有 GlobalKey 的话 LivePlayVideo /
+  /// VideoPlayer 会被卸载重建，原生播放 Surface 重新挂载，表现就是画面重新
+  /// 缓冲一次。挂上同一个 GlobalKey 让 Flutter 把已有 Element 搬到新布局里，
+  /// 播放器和解码画面都不中断。
+  final GlobalKey _videoKey = GlobalKey(debugLabel: 'live-play-video');
+
+  LivePlayController get controller => widget.controller;
+  bool get isInPip => widget.isInPip;
+  VideoMode get mode => widget.mode;
 
   @override
   Widget build(BuildContext context) {
@@ -519,7 +536,11 @@ class LivePlayContent extends StatelessWidget {
         presentation = Container(
           key: const ValueKey('fullscreen-standard-video'),
           color: Colors.black,
-          child: LivePlayVideo(controller: controller, expandToParent: true),
+          child: LivePlayVideo(
+            key: _videoKey,
+            controller: controller,
+            expandToParent: true,
+          ),
         );
       } else {
         final detail = controller.state.value.room.detail;
@@ -536,6 +557,7 @@ class LivePlayContent extends StatelessWidget {
           coverUrl: cover,
           mode: fullscreenDisplayMode,
           child: LivePlayVideo(
+            key: _videoKey,
             controller: controller,
             expandToParent: true,
             transparentSurface: true,
@@ -666,6 +688,7 @@ class LivePlayContent extends StatelessWidget {
             fit: StackFit.expand,
             children: [
               LivePlayVideo(
+                key: _videoKey,
                 controller: controller,
                 expandToParent: expandVideo,
                 webFullscreen: webFullscreen,
@@ -677,7 +700,11 @@ class LivePlayContent extends StatelessWidget {
               ),
             ],
           )
-        : LivePlayVideo(controller: controller, expandToParent: expandVideo);
+        : LivePlayVideo(
+            key: _videoKey,
+            controller: controller,
+            expandToParent: expandVideo,
+          );
     return LivePlayNormalLayout(
       video: video,
       resolution: ResolutionsRow(controller: controller),

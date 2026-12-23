@@ -284,6 +284,53 @@ class FavoriteRoomController extends GetxController {
     preferPlatform.v = preferredAvailable ? preferred : Sites.bilibiliSite;
   }
 
+  /// 按当前 Angel 插件注册表同步运行时平台。
+  ///
+  /// - 已卸载的 `angel_*` 平台会从 [hotAreasList] 移除，并清理首选平台；
+  /// - 仍存在的插件平台按原顺序保留，新发现且未被「平台显示」隐藏的补到末尾；
+  /// - 通过 [runtimeSitesRevision] 与事件通知首页、关注页立即刷新平台栏和列表。
+  void syncRuntimeSites(Iterable<String> ids) {
+    final Set<String> registered = <String>{};
+    for (final String rawId in ids) {
+      final String id = rawId.trim().toLowerCase();
+      if (id.isEmpty || !Sites.isSupported(id)) continue;
+      registered.add(id);
+    }
+
+    final Set<String> hidden = hiddenPlatformIds.map((String id) => id.trim().toLowerCase()).toSet();
+    final List<String> updated = <String>[];
+    final List<String> removed = <String>[];
+    for (final String rawId in hotAreasList) {
+      final String id = rawId.trim().toLowerCase();
+      if (isAngelPluginPlatformId(id) && !registered.contains(id)) {
+        if (!removed.contains(id)) removed.add(id);
+        continue;
+      }
+      updated.add(rawId);
+    }
+
+    final Set<String> seen = updated.map((String id) => id.trim().toLowerCase()).toSet();
+    for (final String id in registered) {
+      // 用户在「平台显示」里关掉的插件平台，重启/重装后不能再冒出来。
+      if (hidden.contains(id)) continue;
+      if (seen.add(id)) updated.add(id);
+    }
+
+    if (!_sameStrings(hotAreasList, updated)) {
+      hotAreasList.assignAll(updated);
+    }
+    _normalizePreferredPlatform();
+
+    if (registered.isNotEmpty) {
+      runtimeSitesRevision.value++;
+      EventBus.instance.emit('angel_runtime_sites_registered', List<String>.unmodifiable(registered));
+    }
+    if (removed.isNotEmpty) {
+      runtimeSitesRevision.value++;
+      EventBus.instance.emit('angel_runtime_sites_removed', List<String>.unmodifiable(removed));
+    }
+  }
+
   /// 补入启动后扫描到的插件平台，保留已保存的平台顺序和隐藏状态。
   void addRuntimeSites(Iterable<String> ids) {
     final List<String> updated = List<String>.from(hotAreasList);

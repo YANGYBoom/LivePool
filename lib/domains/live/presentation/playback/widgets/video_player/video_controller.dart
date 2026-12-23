@@ -180,8 +180,73 @@ class VideoController with ChangeNotifier implements DanmakuSettingsSource, Play
     // 识别出多人画面时顺手记下主格（面积最大的那格）。虎牙队长居中、斗鱼
     // 多人连麦都一样：最大格就是主位。这里只影响面板的默认高亮，不主动裁剪。
     final layout = result.layout;
-    if (result.isSplit && layout != null && layout.isTrustworthy) {
-      _detectedPrimaryCell.value = layout.largest;
+    if (result.isSplit) {
+      _splitSingleChecks = 0;
+      if (layout != null && layout.isTrustworthy) {
+        _detectedPrimaryCell.value = layout.largest;
+      }
+      _startSplitRecheckTimer();
+    } else {
+      _stopSplitRecheckTimer();
+    }
+  }
+
+  Timer? _splitRecheckTimer;
+  bool _splitRecheckRunning = false;
+  int _splitSingleChecks = 0;
+
+  /// 已识别为多人画面后定期复查画面布局。
+  ///
+  /// 进房时只探一次的话，主播退出连麦/PK 后混流画面已经变回单人，入口却还
+  /// 一直挂着。这里仅在两格以上画面存在时做低频复查（单帧、缩小分辨率），
+  /// 连续两次都判为单人后才收起入口，避免亮色动漫/礼物横幅导致单帧误判把
+  /// 真连麦房的按钮误隐藏。
+  void _startSplitRecheckTimer() {
+    _splitRecheckTimer?.cancel();
+    _splitRecheckTimer = Timer.periodic(const Duration(seconds: 2), (_) {
+      unawaited(_recheckSplitLayout());
+    });
+  }
+
+  void _stopSplitRecheckTimer() {
+    _splitRecheckTimer?.cancel();
+    _splitRecheckTimer = null;
+    _splitSingleChecks = 0;
+  }
+
+  Future<void> _recheckSplitLayout() async {
+    if (_isDisposed || _splitRecheckRunning) return;
+    if (splitProbe.value.status != SplitProbeStatus.split) {
+      _stopSplitRecheckTimer();
+      return;
+    }
+    if (_status != PlayerStatus.playing || _playerManager.isBuffering) return;
+    _splitRecheckRunning = true;
+    try {
+      final probe = SplitLayoutProbe(capture: _captureSplitFrame, maxAnalysisWidth: 360);
+      final result = await probe.run();
+      if (_isDisposed || splitProbe.value.status != SplitProbeStatus.split) return;
+      if (result.isSplit) {
+        _splitSingleChecks = 0;
+        if (result.layout != null) {
+          splitProbe.value = result;
+          if (result.layout!.isTrustworthy) {
+            _detectedPrimaryCell.value = result.layout!.largest;
+          }
+        }
+        return;
+      }
+      if (result.status != SplitProbeStatus.single) return;
+      _splitSingleChecks++;
+      if (_splitSingleChecks < 2) return;
+      _stopSplitRecheckTimer();
+      // 画面已经回到单人：此前为单人视角保留的裁剪也一并恢复整幅，
+      // 否则入口隐藏后用户会卡在一块局部画面里出不来。
+      splitRegion.value = null;
+      _detectedPrimaryCell.value = null;
+      splitProbe.value = result;
+    } finally {
+      _splitRecheckRunning = false;
     }
   }
 
@@ -570,6 +635,7 @@ class VideoController with ChangeNotifier implements DanmakuSettingsSource, Play
   }
 
   void _cancelAllTimers() {
+    _stopSplitRecheckTimer();
     _defaultFullscreenTimer?.cancel();
     _controllerTransitionTimer?.cancel();
     _hideVolumeTimer?.cancel();

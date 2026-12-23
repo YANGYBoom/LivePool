@@ -39,9 +39,13 @@ class _PopularGridViewState extends State<PopularGridView> {
     return Obx(() {
       final favorites = FavoriteRoomController.to;
       final visibleMenuIds = HomeMenu.mobileIds(List<String>.from(SettingsService.to.app.savedMenuIds.v));
-      final canOpenFavorites = visibleMenuIds.contains(HomeMenu.favorites.id) && Get.isRegistered<FavoriteController>();
+      final FavoriteController? favoriteController =
+          Get.isRegistered<FavoriteController>() ? Get.find<FavoriteController>() : null;
+      final canOpenFavorites = visibleMenuIds.contains(HomeMenu.favorites.id) && favoriteController != null;
+      // 横排跟着关注校验的增量进度走：已确认开播的房间先出来，不等最慢的一间。
+      final List<LiveRoom> railSource = favoriteController?.favoriteRoomsForHomeRail ?? favorites.favoriteRooms.v;
       return FavoriteRoomRail(
-        rooms: selectHomeFavoriteRailRooms(favorites.favoriteRooms.v, favorites.visibleHotAreasList, widget.tag),
+        rooms: selectHomeFavoriteRailRooms(railSource, favorites.visibleHotAreasList, widget.tag),
         title: i18n('popular_following_hosts'),
         seeAllLabel: canOpenFavorites ? i18n('all') : null,
         onSeeAll: canOpenFavorites

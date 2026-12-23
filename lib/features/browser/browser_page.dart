@@ -592,7 +592,10 @@ class _BrowserPageState extends State<BrowserPage> {
       useOnDownloadStart: true,
       supportMultipleWindows: true,
       javaScriptCanOpenWindowsAutomatically: true,
-      useShouldOverrideUrlLoading: true,
+      // 鸿蒙插件在 shouldOverrideUrlLoading 返回 ALLOW 后会先取消原请求、再通过
+      // Dart 回调显式 loadUrl，等于每个主文档都多绕一次往返并重载；站点页只放行
+      // http/https，直接在 onLoadStart 过滤外链即可，鸿蒙下关闭这层拦截让网页原生加载。
+      useShouldOverrideUrlLoading: !PlatformUtils.isOhos,
       domStorageEnabled: true,
       databaseEnabled: true,
       thirdPartyCookiesEnabled: true,
@@ -971,6 +974,20 @@ class _BrowserPageState extends State<BrowserPage> {
     if (started && mounted) ToastUtil.show(i18n('browser_download_started'));
   }
 
+  /// 鸿蒙关闭了 shouldOverrideUrlLoading，网页里点到 mailto:/tel: 等非网页协议时
+  /// 在这里交给系统处理并停掉错误的导航，避免 WebView 停在空白错误页。
+  bool _handleExternalSchemeOnOhos(String? rawUrl) {
+    if (!PlatformUtils.isOhos || rawUrl == null) return false;
+    final Uri? uri = Uri.tryParse(rawUrl);
+    final String scheme = uri?.scheme.toLowerCase() ?? '';
+    if (scheme.isEmpty || scheme == 'http' || scheme == 'https' || scheme == 'about' || scheme == 'data' || scheme == 'javascript') {
+      return false;
+    }
+    unawaited(ExternalUrl.open(rawUrl));
+    unawaited(_browser.stop());
+    return true;
+  }
+
   /// 单个标签页的 WebView；回调都绑定到自己标签的控制器，互不串台。
   Widget _buildTabWebView(BuildContext context, BrowserTab tab) {
     final browser = tab.browser;
@@ -982,7 +999,11 @@ class _BrowserPageState extends State<BrowserPage> {
         unawaited(browser.attachEngine(_InAppBrowserEngine(webView)));
       },
       findInteractionController: tab.find!,
-      onLoadStart: (_, url) => browser.onLoadStart(url?.toString()),
+      onLoadStart: (_, url) {
+        final target = url?.toString();
+        if (_handleExternalSchemeOnOhos(target)) return;
+        browser.onLoadStart(target);
+      },
       onLoadStop: (_, url) {
         unawaited(browser.onLoadStop(url?.toString()));
         if (identical(tab, _activeTab)) unawaited(_syncDarkModeToPage());

@@ -119,18 +119,18 @@ void main() {
       // 守的是「改了 vendored 的 index.js 却忘了重新打包 / 提升版本号」这类发布
       // 事故：App 启动装的是 zip 里的代码，源码改了不代表用户拿到的是新逻辑。
       final Uint8List bytes = Uint8List.fromList(
-        File('assets/angellive_plugins/xiaoxinxin-1.0.8.zip').readAsBytesSync(),
+        File('assets/angellive_plugins/xiaoxinxin-1.0.9.zip').readAsBytesSync(),
       );
       final Archive archive = ZipDecoder().decodeBytes(bytes);
       final ArchiveFile entry = archive.files.firstWhere((ArchiveFile f) => f.name == 'index.js');
       final String source = utf8.decode(entry.readBytes()!);
-      expect(source, contains('v1.0.8'), reason: '内置包里的 index.js 不是新的身份实现');
+      expect(source, contains('v1.0.9'), reason: '内置包里的 index.js 不是新的身份实现');
       expect(source, contains('_xxx_liveIndexMap'), reason: '缺少按主播反查当前场次的索引');
       expect(source, isNot(contains('"xxx_" + String(liveId || "") + "_"')), reason: '仍在使用旧身份拼装');
 
       final ArchiveFile manifest = archive.files.firstWhere((ArchiveFile f) => f.name == 'manifest.json');
       final Map<String, dynamic> decoded = jsonDecode(utf8.decode(manifest.readBytes()!)) as Map<String, dynamic>;
-      expect(decoded['version'], '1.0.8');
+      expect(decoded['version'], '1.0.9');
     });
   });
 }

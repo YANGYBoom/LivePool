@@ -82,37 +82,39 @@ class _FollowButtonState extends State<FollowButton> {
   }
 }
 
-class CountChip extends StatelessWidget {
-  const CountChip({super.key, required this.icon, required this.count, this.dense = false, required this.color});
+/// 封面右上角的「录播」角标。
+///
+/// 和左上角平台角标保持同一套轻量视觉：半透明黑底 + 小图标 + 短文字，
+/// 不抢封面主体，也不会遮掉大块画面。
+class ReplayBadge extends StatelessWidget {
+  const ReplayBadge({super.key, this.dense = false});
 
-  final IconData icon;
-  final String count;
   final bool dense;
-  final Color color;
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      shape: const StadiumBorder(),
-      color: color,
-      shadowColor: Colors.transparent,
-
-      margin: EdgeInsets.zero,
-      child: Padding(
-        padding: EdgeInsets.symmetric(horizontal: dense ? 10 : 12, vertical: dense ? 4 : 6),
-        child: Row(
-          children: [
-            Icon(icon, color: Colors.white, size: dense ? 16 : 18),
-            const SizedBox(width: 4),
-            Text(
-              count,
-              style: (dense ? AppTextStyles.t12 : AppTextStyles.t13).copyWith(
-                color: Colors.white,
-                fontWeight: FontWeight.w600,
-              ),
+    return Container(
+      padding: EdgeInsets.symmetric(horizontal: dense ? 6 : 7, vertical: dense ? 3 : 4),
+      decoration: BoxDecoration(
+        color: Colors.black.withValues(alpha: 0.58),
+        borderRadius: BorderRadius.circular(8),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(Icons.videocam_rounded, color: Colors.white, size: dense ? 11 : 12),
+          SizedBox(width: dense ? 3 : 4),
+          Text(
+            i18n('replay'),
+            maxLines: 1,
+            style: AppTextStyles.t11.copyWith(
+              fontSize: dense ? 10 : 11,
+              height: 1.1,
+              color: Colors.white,
+              fontWeight: FontWeight.w600,
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

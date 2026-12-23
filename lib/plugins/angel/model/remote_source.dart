@@ -13,6 +13,7 @@ class AngelRemotePlugin {
     required this.platformName,
     this.description = '',
     this.zipURL = '',
+    this.zipURLs = const <String>[],
     this.sha256 = '',
     this.iconURL = '',
     this.authRequired = false,
@@ -24,6 +25,10 @@ class AngelRemotePlugin {
   final String platformName;
   final String description;
   final String zipURL;
+
+  /// 规范化后的全部下载地址（去掉失效中转前缀、去重），[zipURL] 是其中第一条。
+  final List<String> zipURLs;
+
   final String sha256;
   final String iconURL;
   final bool authRequired;
@@ -47,12 +52,20 @@ class AngelRemotePlugin {
     if (pluginId.isEmpty || version.isEmpty) {
       return null;
     }
-    final List<String> zipURLs = <String>[
+    final List<String> declaredZipURLs = <String>[
       if (json['zipURL'] is String) '${json['zipURL']}'.trim(),
       if (json['zipURLs'] is List)
         for (final Object? item in json['zipURLs'] as List)
           if (item is String) item.trim(),
     ].where((String item) => item.isNotEmpty).toList();
+    // 有些源把已经失效的 ghfast.top 中转写在第一条，去掉前缀留下真实地址再使用。
+    final List<String> zipURLs = <String>[];
+    for (final String item in declaredZipURLs) {
+      final String cleaned = AngelRemoteSource.unwrapDeadProxy(item);
+      if (cleaned.isNotEmpty && !zipURLs.contains(cleaned)) {
+        zipURLs.add(cleaned);
+      }
+    }
     final Map<String, dynamic> auth = json['auth'] is Map
         ? (json['auth'] as Map).map<String, dynamic>((Object? k, Object? v) => MapEntry<String, dynamic>('$k', v))
         : <String, dynamic>{};
@@ -75,12 +88,16 @@ class AngelRemotePlugin {
     if (zipURL.isEmpty && sha.isNotEmpty && isCarsonn && sourceBase != null) {
       zipURL = '${sourceBase.origin}/zips/$pluginId/$version.zip?sha256=$sha';
     }
+    final List<String> resolvedZipURLs = zipURL.isEmpty
+        ? const <String>[]
+        : <String>[zipURL, ...zipURLs.where((String item) => item != zipURL)];
     return AngelRemotePlugin(
       pluginId: pluginId,
       version: version,
       platformName: '${json['platformName'] ?? json['displayName'] ?? ''}',
       description: '${json['platformDescription'] ?? ''}',
       zipURL: zipURL,
+      zipURLs: resolvedZipURLs,
       sha256: sha,
       iconURL: icon,
       authRequired: auth['required'] == true,
@@ -93,8 +110,73 @@ class AngelRemotePlugin {
 class AngelRemoteSource {
   const AngelRemoteSource({required this.name, required this.url, required this.plugins});
 
-  /// GitHub 原始地址的通用镜像前缀，按顺序尝试。
-  static const List<String> _defaultMirrorPrefixes = <String>['https://ghfast.top/', 'https://gh-proxy.com/'];
+  /// GitHub 原始地址的通用镜像前缀，按顺序尝试（ghfast.top 已失效，不再使用）。
+  static const List<String> _defaultMirrorPrefixes = <String>[
+    'https://gh-proxy.com/',
+    'https://edgeone.gh-proxy.org/',
+    'https://hk.gh-proxy.org/',
+  ];
+
+  /// 已经无法访问的 GitHub 中转前缀，旧插件源里还残留着它们包过的地址。
+  static const List<String> _deadProxyPrefixes = <String>['https://ghfast.top/'];
+
+  /// 去掉失效中转前缀，返回真正的下载地址；没有失效前缀时原样返回。
+  static String unwrapDeadProxy(String url) {
+    String current = url.trim();
+    bool changed = true;
+    while (changed) {
+      changed = false;
+      for (final String prefix in _deadProxyPrefixes) {
+        if (current.startsWith(prefix)) {
+          current = current.substring(prefix.length).trim();
+          changed = true;
+        }
+      }
+    }
+    return current;
+  }
+
+  /// 把一条 ZIP 下载地址展开成按优先级排列的候选地址。
+  ///
+  /// raw.githubusercontent.com 优先走 jsDelivr，其次 gh-proxy 系列，最后才直连
+  /// GitHub；releases 直链（github.com）在国内直连经常超时，优先走 gh-proxy。
+  static List<String> downloadCandidates(String url) {
+    final String base = unwrapDeadProxy(url);
+    final List<String> result = <String>[];
+    void add(String value) {
+      final String trimmed = value.trim();
+      if (trimmed.isEmpty || result.contains(trimmed)) {
+        return;
+      }
+      result.add(trimmed);
+    }
+
+    if (base.isEmpty) {
+      return result;
+    }
+    final Uri? uri = Uri.tryParse(base);
+    if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) {
+      return result;
+    }
+    final String host = uri.host.toLowerCase();
+    if (host == 'raw.githubusercontent.com' && uri.pathSegments.length >= 4) {
+      final List<String> segments = uri.pathSegments;
+      final String path = segments.sublist(3).join('/');
+      add('https://cdn.jsdelivr.net/gh/${segments[0]}/${segments[1]}@${segments[2]}/$path');
+      for (final String prefix in _defaultMirrorPrefixes) {
+        add('$prefix$base');
+      }
+      add(base);
+    } else if (host == 'github.com') {
+      for (final String prefix in _defaultMirrorPrefixes) {
+        add('$prefix$base');
+      }
+      add(base);
+    } else {
+      add(base);
+    }
+    return result;
+  }
 
   final String name;
   final String url;
@@ -107,8 +189,9 @@ class AngelRemoteSource {
   /// - 目录接口：`https://…/api/plugins` 或站点根地址（会自动补 `/api/plugins`）
   /// - 深链：`angellive://install-source?source=<urlencoded URL>`
   ///
-  /// 读取失败时会自动尝试镜像：GitHub 原始地址追加 `ghfast.top` / `gh-proxy.com`
-  /// 前缀或改走 jsDelivr，[extraMirrors] 里的地址则按顺序追加在首选地址之后。
+  /// 读取失败时会自动尝试镜像：GitHub 原始地址依次尝试 jsDelivr 和
+  /// gh-proxy 系列前缀（`ghfast.top` 已失效，不再使用），[extraMirrors] 里的
+  /// 地址则按顺序追加在首选地址之后。
   static Future<AngelRemoteSource> load(String input, {Dio? dio, List<String> extraMirrors = const <String>[]}) async {
     final Uri uri = _resolveInput(input);
     final List<Uri> candidates = _candidateUris(uri, extraMirrors);
@@ -130,6 +213,10 @@ class AngelRemoteSource {
       options: Options(
         responseType: ResponseType.plain,
         followRedirects: true,
+        // 首选直连地址被网络挡住时不要傻等 20 秒，尽快落到下一个镜像。
+        connectTimeout: const Duration(seconds: 8),
+        receiveTimeout: const Duration(seconds: 12),
+        sendTimeout: const Duration(seconds: 8),
         validateStatus: (int? status) => status != null && status >= 200 && status < 300,
       ),
     );
@@ -176,16 +263,17 @@ class AngelRemoteSource {
     }
     final String host = uri.host.toLowerCase();
     final String full = uri.toString();
-    if (host == 'raw.githubusercontent.com' || host == 'github.com') {
-      for (final String prefix in _defaultMirrorPrefixes) {
-        add(Uri.tryParse('$prefix$full'));
-      }
-    }
-    // raw.githubusercontent.com/<owner>/<repo>/<ref>/<path> → jsDelivr 镜像。
+    // raw.githubusercontent.com/<owner>/<repo>/<ref>/<path> → jsDelivr 镜像
+    // （实测最稳，先于其它镜像尝试）。
     if (host == 'raw.githubusercontent.com' && uri.pathSegments.length >= 4) {
       final List<String> segments = uri.pathSegments;
       final String path = segments.sublist(3).join('/');
       add(Uri.tryParse('https://cdn.jsdelivr.net/gh/${segments[0]}/${segments[1]}@${segments[2]}/$path'));
+    }
+    if (host == 'raw.githubusercontent.com' || host == 'github.com') {
+      for (final String prefix in _defaultMirrorPrefixes) {
+        add(Uri.tryParse('$prefix$full'));
+      }
     }
     return result;
   }

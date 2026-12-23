@@ -95,6 +95,9 @@ class _WebPlaybackViewState extends State<WebPlaybackView> {
             // 不必让用户在内嵌页面里再点一次播放。
             mediaPlaybackRequiresUserGesture: false,
             allowsInlineMediaPlayback: true,
+            cacheEnabled: true,
+            cacheMode: CacheMode.LOAD_DEFAULT,
+            useShouldOverrideUrlLoading: false,
             transparentBackground: false,
             supportZoom: false,
             // 页面在播放前可能先出安全验证（滑动拼图要拖动、可能要滚动），

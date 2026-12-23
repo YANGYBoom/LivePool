@@ -3,13 +3,16 @@ import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
+import 'package:livepool/get/get.dart';
 import 'package:livepool/core/network/http_client.dart';
+import 'package:livepool/domains/live/data/favorite_room_controller.dart';
 
 // 模块内部相对导入。
 import '../install/plugin_installer.dart';
 import '../install/plugin_settings.dart';
 import '../install/plugin_store.dart';
 import '../model/loaded_plugin.dart';
+import '../model/remote_source.dart';
 import '../site/plugin_site_catalog.dart';
 import 'angel_webview_js_engine.dart';
 import 'angel_transaction_jar.dart';
@@ -68,11 +71,20 @@ class AngelPluginRuntime {
           plugin: plugin,
           invoker: runner.invoke,
           transactionCookies: runner.transactionCookieHeader,
-          enabled: AngelPluginSettings.isEnabled(plugin.pluginId),
+          // 平台的显示/隐藏统一由「平台显示」页管理（hotAreasList），插件安装后
+          // 一律参与平台集合；旧版本 Angel 插件页的停用标记不再生效，避免停用后
+          // 无处重新打开。
+          enabled: true,
         ),
       );
     }
     AngelPluginCatalog.instance.replaceAll(handles);
+    final List<String> siteIds = handles
+        .map((AngelPluginSiteHandle handle) => handle.siteId)
+        .toList(growable: false);
+    if (Get.isRegistered<FavoriteRoomController>()) {
+      FavoriteRoomController.to.syncRuntimeSites(siteIds);
+    }
     if (kDebugMode) {
       debugPrint(
         'Angel 插件已注册 ${handles.length} 个：${handles.map((AngelPluginSiteHandle h) => h.displayName).join('、')}'
@@ -95,7 +107,24 @@ class AngelPluginRuntime {
     return plugin;
   }
 
+  /// 安装内存里的 ZIP 字节（内置插件包重新勾选时用）。
+  Future<LoadedPlugin> installZipBytes(Uint8List bytes, {String? fileName}) async {
+    final Directory? pluginRoot = _pluginRoot;
+    if (pluginRoot == null) {
+      throw StateError('AngelPluginRuntime 还没 bootstrap，不知道插件目录');
+    }
+    final LoadedPlugin plugin = await PluginInstaller(pluginRoot)
+        .installZipBytes(bytes, fileName: fileName);
+    await _syncPinToInstalled(pluginRoot, plugin);
+    await bootstrap(pluginRoot);
+    return plugin;
+  }
+
   /// 从链接安装：插件仓库/群文件给的 ZIP 直链，下载后走同一套安装流程。
+  ///
+  /// GitHub raw / Releases 地址会按 [AngelRemoteSource.downloadCandidates]
+  /// 展开成多个镜像候选（jsDelivr、gh-proxy 等），某个地址下载或校验失败时
+  /// 自动换下一个，避免源能用、插件却装不上。
   Future<LoadedPlugin> installZipUrl(String url, {String? sha256}) async {
     final Directory? pluginRoot = _pluginRoot;
     if (pluginRoot == null) {
@@ -105,23 +134,38 @@ class AngelPluginRuntime {
     if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) {
       throw PluginInstallException('BAD_URL', '只支持 http/https 链接');
     }
-    final Response<List<int>> response = await HttpClient.instance.dio.get<List<int>>(
-      uri.toString(),
-      options: Options(
-        responseType: ResponseType.bytes,
-        followRedirects: true,
-        validateStatus: (int? code) => code == 200,
-      ),
-    );
-    final List<int>? bytes = response.data;
-    if (bytes == null || bytes.isEmpty) {
-      throw PluginInstallException('EMPTY_BODY', '下载到的内容是空的');
+    final List<String> candidates = AngelRemoteSource.downloadCandidates(uri.toString());
+    if (candidates.isEmpty) {
+      throw PluginInstallException('BAD_URL', '只支持 http/https 链接');
     }
-    final LoadedPlugin plugin = await PluginInstaller(pluginRoot)
-        .installZipBytes(bytes, fileName: uri.path, expectedSha256: sha256);
-    await _syncPinToInstalled(pluginRoot, plugin);
-    await bootstrap(pluginRoot);
-    return plugin;
+    Object? lastError;
+    for (final String candidate in candidates) {
+      try {
+        final Response<List<int>> response = await HttpClient.instance.dio.get<List<int>>(
+          candidate,
+          options: Options(
+            responseType: ResponseType.bytes,
+            followRedirects: true,
+            receiveTimeout: const Duration(seconds: 60),
+            validateStatus: (int? code) => code == 200,
+          ),
+        );
+        final List<int>? bytes = response.data;
+        if (bytes == null || bytes.isEmpty) {
+          lastError = PluginInstallException('EMPTY_BODY', '下载到的内容是空的');
+          continue;
+        }
+        final Uri? candidateUri = Uri.tryParse(candidate);
+        final LoadedPlugin plugin = await PluginInstaller(pluginRoot)
+            .installZipBytes(bytes, fileName: candidateUri?.path, expectedSha256: sha256);
+        await _syncPinToInstalled(pluginRoot, plugin);
+        await bootstrap(pluginRoot);
+        return plugin;
+      } on Object catch (error) {
+        lastError = error;
+      }
+    }
+    throw lastError ?? PluginInstallException('DOWNLOAD_FAILED', '插件包下载失败');
   }
 
   /// 装完把「跟最新」和「回滚」分清楚：装的是最高版本就清掉锁定，装的是旧版本

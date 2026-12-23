@@ -145,8 +145,27 @@ void main() {
       );
     });
 
+    testWidgets('未打开的平台自动归入已隐藏区块，而不是留在平台显示里', (tester) async {
+      await _pump(tester);
+      final HotAreasController controller = Get.find<HotAreasController>();
+      // hotAreasList 只打开了三个平台，其余平台开关为关，必须全部在已隐藏区块。
+      expect(
+        controller.visibleSites.map((Site site) => site.id),
+        <String>['douyu', 'bilibili', 'huya'],
+      );
+      expect(controller.hiddenSites.map((Site site) => site.id), contains('douyin'));
+      expect(controller.hiddenSites.map((Site site) => site.id), isNot(contains('douyu')));
+      await _scrollToKey(tester, const ValueKey('platform-title-douyin'));
+      expect(tester.widget<Switch>(find.byKey(const ValueKey('platform-switch-douyin'))).value, isFalse);
+      expect(find.byKey(const ValueKey('platform-hidden-list')), findsOneWidget);
+    });
+
     testWidgets('在已隐藏区块里打开开关即可恢复，区块随之消失', (tester) async {
       await _pump(tester);
+      final HotAreasController controller = Get.find<HotAreasController>();
+      controller.sites.assignAll(
+        controller.sites.where((Site site) => <String>['douyu', 'bilibili', 'huya'].contains(site.id)).toList(),
+      );
       favorites.setPlatformShown('huya', shown: false);
       await tester.pumpAndSettle();
       await _scrollToKey(tester, const ValueKey('platform-switch-huya'));
@@ -183,15 +202,15 @@ void main() {
       await tester.pumpAndSettle();
 
       final HotAreasController controller = Get.find<HotAreasController>();
-      // visibleSites 开头是 [bilibili, huya]（douyu 被挪到隐藏区），
-      // 后面还有一堆从没打开过的平台 —— 它们不影响下标。
-      expect(controller.visibleSites.take(3).map((Site site) => site.id), <String>['bilibili', 'huya', 'douyin']);
+      // visibleSites 只剩开关为开的 [bilibili, huya]（douyu 及从未启用的平台都在隐藏区）。
+      expect(controller.visibleSites.map((Site site) => site.id), <String>['bilibili', 'huya']);
       controller.onReorder(1, 0);
       await tester.pumpAndSettle();
 
       expect(favorites.hotAreasList, <String>['huya', 'bilibili']);
-      expect(controller.visibleSites.take(3).map((Site site) => site.id), <String>['huya', 'bilibili', 'douyin']);
-      expect(controller.hiddenSites.map((Site site) => site.id), <String>['douyu']);
+      expect(controller.visibleSites.map((Site site) => site.id), <String>['huya', 'bilibili']);
+      expect(controller.hiddenSites.map((Site site) => site.id), contains('douyu'));
+      expect(controller.hiddenSites.map((Site site) => site.id), contains('douyin'));
       // 被隐藏的平台没有借这次拖动偷溜回首页顺序。
       expect(favorites.hotAreasList, isNot(contains('douyu')));
     });

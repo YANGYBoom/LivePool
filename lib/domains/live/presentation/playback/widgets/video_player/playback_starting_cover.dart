@@ -53,14 +53,21 @@ class _PlaybackStartingCoverState extends State<PlaybackStartingCover> {
   void initState() {
     super.initState();
     final player = GlobalPlayerService.instance.player;
+    // 播放已经稳定时重建遮挡层（例如切换全屏换了外层布局）不应再盖一次
+    // 「正在缓冲」：只有当前确实在起播/缓冲时才显示。
+    if (player.isTransportPlaying && !player.isBuffering) {
+      _visible = false;
+    }
     _bufferingSub = player.onBuffering.listen((_) => _evaluate());
     _transportSub = player.onTransportPlaying.listen((_) => _evaluate());
     // 换台/换清晰度/换线路都会重新开流，遮挡层要重新盖回去。
     _commitSub = player.onCommitChanged.listen((_) => _restart());
-    _armMaxHold();
-    // 两个状态流只在「变化」时说话，起播这几秒里靠这个低频巡检兜底；
-    // 遮挡层最多存在 [PlaybackStartingCover.maxHold]，不会长期占着定时器。
-    _watchdog = Timer.periodic(const Duration(milliseconds: 400), (_) => _evaluate());
+    if (_visible) {
+      _armMaxHold();
+      // 两个状态流只在「变化」时说话，起播这几秒里靠这个低频巡检兜底；
+      // 遮挡层最多存在 [PlaybackStartingCover.maxHold]，不会长期占着定时器。
+      _watchdog = Timer.periodic(const Duration(milliseconds: 400), (_) => _evaluate());
+    }
   }
 
   @override
@@ -95,6 +102,7 @@ class _PlaybackStartingCoverState extends State<PlaybackStartingCover> {
       _revealing = false;
     });
     _armMaxHold();
+    _watchdog ??= Timer.periodic(const Duration(milliseconds: 400), (_) => _evaluate());
   }
 
   void _evaluate() {

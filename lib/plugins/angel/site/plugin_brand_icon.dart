@@ -11,6 +11,26 @@ const Map<String, String> kAngelPluginBrandIcons = <String, String>{
   'xiaoya': 'assets/images/angel_xiaoya.png',
   'laixiu': 'assets/images/angel_laixiu.png',
   'twitcher': 'assets/images/angel_twitcher.png',
+  'huajiao': 'assets/images/angel_huajiao.png',
+  '17live': 'assets/images/17live.png',
+  'sinparty': 'assets/images/angel_sinparty.png',
+  'sinparty-live': 'assets/images/angel_sinparty.png',
+  // 常见平台插件：推荐源里的插件列表、已安装插件也按平台显示品牌图标。
+  'bilibili': 'assets/images/bilibili_2.png',
+  'huya': 'assets/images/huya.png',
+  'douyu': 'assets/images/douyu.png',
+  'douyin': 'assets/images/douyin.png',
+  'binance': 'assets/images/angel_binance.png',
+  'okx': 'assets/images/angel_okx.png',
+  'youtube': 'assets/images/youtube.png',
+  'youtube-tw': 'assets/images/youtube.png',
+  'twitch': 'assets/images/twitch.png',
+  'twitch-live': 'assets/images/twitch.png',
+  // 推荐源本身没有单独图标时，按来源地址识别并给一组覆盖平台组合图。
+  'lger5933': 'assets/images/angel_source_lger.png',
+  'moyum': 'assets/images/angel_source_douyu_douyin.png',
+  'angellive-plugins-fix': 'assets/images/angel_source_douyu_douyin.png',
+  'angellive-binance-okx': 'assets/images/angel_source_binance_okx.png',
 };
 
 /// 内置品牌图标对应的展示名兜底。仅在插件目录尚未加载时使用，正常路径
@@ -19,6 +39,18 @@ const Map<String, String> kAngelPluginBrandNames = <String, String>{
   'xiaoxinxin': '小心心直播',
   'liveall': '直播聚合',
   'stripchat': 'Stripchat',
+  'huajiao': '花椒直播',
+  '17live': '17LIVE',
+  'sinparty': 'SinParty',
+  'sinparty-live': 'SinParty Live',
+  'bilibili': '哔哩哔哩直播',
+  'huya': '虎牙直播',
+  'douyu': '斗鱼直播',
+  'douyin': '抖音直播',
+  'binance': 'Binance',
+  'okx': 'OKX',
+  'youtube-tw': 'YouTube',
+  'twitch-live': 'Twitch',
 };
 
 /// 按插件 id 取品牌图标；兼容带 `angel_` 前缀的站点 id，大小写不敏感。
