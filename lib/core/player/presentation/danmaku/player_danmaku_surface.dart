@@ -1,6 +1,7 @@
 import 'package:flame_barrage/flame_barrage.dart';
 import 'package:livepool/core/index.dart';
 import 'package:livepool/core/player/presentation/danmaku/danmaku_surface_settings.dart';
+import 'package:livepool/core/config/danmaku_settings_controller.dart';
 
 /// The shared on-picture danmaku renderer.
 ///
@@ -49,47 +50,52 @@ class PlayerDanmakuSurface extends StatelessWidget {
         isVerticalVideo: isVerticalVideo,
         mode: player.portraitDanmakuMode,
       );
-      return FlameBarrageWidget(
-        controller: controller,
-        // The player's gesture layer owns the full surface and forwards only
-        // hits on actual barrage bounds, so volume/brightness/double-tap stay
-        // responsive.
-        enablePointerEvents: false,
-        config: BarrageConfig(
-          // Dispatching every frame allowed up to 60 new paragraphs per second
-          // on busy rooms; a 50 ms admission interval bounds the layout and
-          // paint pressure.
-          emitInterval: 0.05,
-          fontSize: fontSize,
-          topAreaDistance: settings.danmakuTopArea.value,
-          area: area,
-          bottomAreaDistance: settings.danmakuBottomArea.value,
-          baseSpeed: settings.danmakuSpeed.value,
-          opacity: settings.danmakuOpacity.value,
-          fontWeight: FontWeight(settings.danmakuFontWeight.value),
-          letterSpacing: settings.danmakuLetterSpacing.value,
-          strokeWidth: settings.danmakuFontBorder.value,
-          showStroke: settings.enableDanmakuStroke.value,
-          noEmojiMode: settings.noEmojiMode.value,
-          realtimeMode: settings.danmakuMassMode.value,
-          // One GPU-resident bitmap per visible message — the single most
-          // effective switch on low-end GPUs re-rasterizing stroked CJK text
-          // every frame.
-          rasterizeItems: true,
-          fps: danmaku.danmakuAutoFps.value
-              ? danmaku.resolvedDanmakuFps(refreshRateMode: SettingsService.to.app.refreshRateMode)
-              : settings.danmakuFps.value.clamp(30, 240).toInt(),
-          maxVisibleCount: danmaku.effectiveMaxVisibleCount,
-          maxPendingCount: 120,
-          maxPendingAge: const Duration(seconds: 5),
-          fontFamily: settings.danmakuFontFamilyName,
-          trackHeight: (fontSize * 1.55).clamp(24.0, 64.0).toDouble(),
-          emojiSize: (fontSize * 1.3).clamp(16.0, 48.0).toDouble(),
-          pictureCacheMaxSize: 96,
-          barragePoolMaxSize: 72,
-          textCacheMaxSize: 320,
+      // 弹幕由 Flame 画布按帧重绘，独立成层可避免视频/控制栏与弹幕互相
+      // 触发布局或重绘，也让设置变更只重建弹幕表面。
+      return RepaintBoundary(
+        key: const ValueKey('player-danmaku-repaint-boundary'),
+        child: FlameBarrageWidget(
+          controller: controller,
+          // The player's gesture layer owns the full surface and forwards only
+          // hits on actual barrage bounds, so volume/brightness/double-tap stay
+          // responsive.
+          enablePointerEvents: false,
+          config: BarrageConfig(
+            // Dispatching every frame allowed up to 60 new paragraphs per second
+            // on busy rooms; a 50 ms admission interval bounds the layout and
+            // paint pressure.
+            emitInterval: 0.05,
+            fontSize: fontSize,
+            topAreaDistance: settings.danmakuTopArea.value,
+            area: area,
+            bottomAreaDistance: settings.danmakuBottomArea.value,
+            baseSpeed: settings.danmakuSpeed.value,
+            opacity: settings.danmakuOpacity.value,
+            fontWeight: FontWeight(settings.danmakuFontWeight.value),
+            letterSpacing: settings.danmakuLetterSpacing.value,
+            strokeWidth: settings.danmakuFontBorder.value,
+            showStroke: settings.enableDanmakuStroke.value,
+            noEmojiMode: settings.noEmojiMode.value,
+            realtimeMode: settings.danmakuMassMode.value,
+            // One GPU-resident bitmap per visible message — the single most
+            // effective switch on low-end GPUs re-rasterizing stroked CJK text
+            // every frame.
+            rasterizeItems: true,
+            fps: danmaku.danmakuAutoFps.value
+                ? danmaku.resolvedDanmakuFps(refreshRateMode: SettingsService.to.app.refreshRateMode)
+                : settings.danmakuFps.value.clamp(30, 240).toInt(),
+            maxVisibleCount: danmaku.maxVisibleCountForCap(DanmakuSettingsController.mainMaxVisibleCount),
+            maxPendingCount: 120,
+            maxPendingAge: const Duration(seconds: 5),
+            fontFamily: settings.danmakuFontFamilyName,
+            trackHeight: (fontSize * 1.55).clamp(24.0, 64.0).toDouble(),
+            emojiSize: (fontSize * 1.3).clamp(16.0, 48.0).toDouble(),
+            pictureCacheMaxSize: 96,
+            barragePoolMaxSize: 72,
+            textCacheMaxSize: 320,
+          ),
+          emojiAtlas: EmojiAtlas.instance,
         ),
-        emojiAtlas: EmojiAtlas.instance,
       );
     });
   }

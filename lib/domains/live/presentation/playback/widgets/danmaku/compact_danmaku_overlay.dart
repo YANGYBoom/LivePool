@@ -4,6 +4,7 @@ import 'package:livepool/domains/live/presentation/playback/widgets/danmaku/comp
 import 'package:livepool/domains/live/presentation/playback/widgets/danmaku/portrait_danmaku_policy.dart';
 import 'package:flame_barrage/flame_barrage.dart';
 import 'package:livepool/domains/live/presentation/playback/widgets/video_player/video_controller.dart';
+import 'package:livepool/core/config/danmaku_settings_controller.dart';
 
 /// The compact (picture-in-picture / small-window) danmaku surface.
 ///
@@ -74,7 +75,7 @@ class CompactDanmakuOverlay extends StatelessWidget {
       final speed = settings.danmakuSpeed.v;
       final opacity = settings.danmakuOpacity.v;
       final fps = settings.resolvedDanmakuFps(pip: true, refreshRateMode: SettingsService.to.app.refreshRateMode);
-      final maxVisibleCount = settings.effectiveMaxVisibleCount;
+      final maxVisibleCount = settings.maxVisibleCountForCap(DanmakuSettingsController.compactMaxVisibleCount);
       final fontFamily = room?.roomDanmakuFontFamily.value ?? settings.danmakuFontFamilyName.v;
       final showStroke = room?.enableDanmakuStroke.value ?? settings.enableDanmakuStroke.v;
       final strokeWidth = room?.danmakuFontBorder.value ?? settings.danmakuFontBorder.v;
@@ -98,6 +99,7 @@ class CompactDanmakuOverlay extends StatelessWidget {
             );
 
             return RepaintBoundary(
+              key: const ValueKey('compact-danmaku-repaint-boundary'),
               child: FlameBarrageWidget(
                 controller: _barrage,
                 config: BarrageConfig(

@@ -825,7 +825,7 @@
   "sms_login": "SMS Login",
   "speed": "Scroll speed (pixels/second)",
   "danmaku_mass_mode": "Mass mode",
-  "danmaku_mass_mode_subtitle": "Messages appear the moment they arrive with no pacing queue and no on-screen count cap (the visible-count setting stops applying); busy rooms get very dense",
+  "danmaku_mass_mode_subtitle": "Messages appear the moment they arrive with no pacing queue; the visible-count slider stops applying but a safety cap of 120 on-screen messages still holds, so busy rooms get very dense",
   "danmaku_letter_spacing": "Letter spacing",
   "pip_danmaku_scale_auto": "Compact danmaku auto scale",
   "pip_danmaku_scale_auto_subtitle": "Shrink danmaku with the picture-in-picture window width, never larger than the main danmaku; turn off to use a fixed factor",

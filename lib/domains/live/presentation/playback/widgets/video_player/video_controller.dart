@@ -35,6 +35,7 @@ import 'package:livepool/domains/live/presentation/playback/controllers/live_pla
 import 'package:livepool/domains/live/presentation/playback/widgets/danmaku/danmaku_message_actions.dart';
 import 'package:livepool/domains/live/presentation/playback/widgets/danmaku/danmaku_settings_source.dart';
 import 'package:livepool/domains/live/presentation/playback/widgets/layout/portrait_fullscreen_interaction.dart';
+import 'package:livepool/core/config/danmaku_settings_controller.dart';
 
 typedef AudioOnlyCallback = Future<void> Function(bool value);
 
@@ -119,6 +120,7 @@ class DanmakuManager {
       videoController.danmakuFps,
       videoController.roomDanmakuFontFamily,
       videoController.noEmojiMode,
+      videoController.danmakuMaxVisibleCount,
     ];
 
     workers.add(
@@ -1150,7 +1152,7 @@ class VideoController with ChangeNotifier implements DanmakuSettingsSource, Play
         noEmojiMode: noEmojiMode.value,
         fps: resolvedFps,
         realtimeMode: danmakuMassMode.value,
-        maxVisibleCount: settings.effectiveMaxVisibleCount,
+        maxVisibleCount: settings.maxVisibleCountForCap(DanmakuSettingsController.mainMaxVisibleCount),
         maxPendingCount: 120,
         maxPendingAge: const Duration(seconds: 5),
         barragePoolMaxSize: 72,

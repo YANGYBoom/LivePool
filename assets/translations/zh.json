@@ -828,7 +828,7 @@
   "sms_login": "短信登陆",
   "speed": "滚动速度（像素/秒）",
   "danmaku_mass_mode": "海量模式",
-  "danmaku_mass_mode_subtitle": "不按节奏排队，弹幕到达立即上屏；同屏条数不再设限（此时「同屏弹幕数量」不生效），繁忙房间会非常密",
+  "danmaku_mass_mode_subtitle": "不按节奏排队，弹幕到达立即上屏；同屏条数不再受滑块限制，但保留最多 120 条安全上限，繁忙房间会非常密",
   "danmaku_letter_spacing": "文字间距",
   "pip_danmaku_scale_auto": "小窗弹幕比例自动",
   "pip_danmaku_scale_auto_subtitle": "开启后按画中画窗口宽度自动缩小弹幕，最大不超过主弹幕大小；关闭后使用下方固定比例",

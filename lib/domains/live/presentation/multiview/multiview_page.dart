@@ -1,4 +1,4 @@
-﻿import 'dart:async';
+import 'dart:async';
 import 'dart:developer' as developer;
 
 import 'package:flutter/services.dart';
@@ -23,6 +23,7 @@ import 'package:livepool/domains/live/presentation/multiview/danmaku/multiview_d
 import 'package:livepool/domains/live/domain/global_player_service.dart';
 import 'package:livepool/domains/live/data/platforms/sites.dart';
 import 'package:livepool/domains/live/presentation/widgets/platform_tab.dart';
+import 'package:livepool/core/config/danmaku_settings_controller.dart';
 
 enum _DisplayMode { normal, immersive, fullscreen }
 
@@ -221,18 +222,12 @@ class _MultiviewPageState extends State<MultiviewPage> {
       items: <PopupMenuEntry<int>>[
         PopupMenuItem<int>(
           value: 0,
-          child: MenuListTile(
-            leading: const Icon(Remix.tv_2_line, size: 20),
-            text: i18n('multiview_change_room'),
-          ),
+          child: MenuListTile(leading: const Icon(Remix.tv_2_line, size: 20), text: i18n('multiview_change_room')),
         ),
         PopupMenuItem<int>(
           value: 1,
           enabled: hasQuality,
-          child: MenuListTile(
-            leading: const Icon(Remix.equalizer_line, size: 20),
-            text: i18n('select_quality'),
-          ),
+          child: MenuListTile(leading: const Icon(Remix.equalizer_line, size: 20), text: i18n('select_quality')),
         ),
         PopupMenuItem<int>(
           value: 2,
@@ -253,8 +248,7 @@ class _MultiviewPageState extends State<MultiviewPage> {
     }
   }
 
-  RelativeRect _menuRect(Offset position) =>
-      RelativeRect.fromLTRB(position.dx, position.dy, position.dx, position.dy);
+  RelativeRect _menuRect(Offset position) => RelativeRect.fromLTRB(position.dx, position.dy, position.dx, position.dy);
 
   List<PopupMenuEntry<int>> _qualityItems(MultiviewCellState state) {
     final colors = Theme.of(context).colorScheme;
@@ -265,9 +259,7 @@ class _MultiviewPageState extends State<MultiviewPage> {
           child: MenuListTile(
             leading: const Icon(Icons.high_quality_rounded, size: 20),
             text: state.qualities[index].quality,
-            trailing: index == state.qualityIndex
-                ? Icon(Icons.check_rounded, size: 18, color: colors.primary)
-                : null,
+            trailing: index == state.qualityIndex ? Icon(Icons.check_rounded, size: 18, color: colors.primary) : null,
           ),
         ),
     ];
@@ -301,11 +293,7 @@ class _MultiviewPageState extends State<MultiviewPage> {
       onSelected: (index) => unawaited(controller.setCellQuality(state.index, index)),
       itemBuilder: (_) => _qualityItems(state),
       child: IgnorePointer(
-        child: _controlBarButton(
-          icon: Remix.hd_line,
-          tooltip: i18n('select_quality'),
-          onTap: () {},
-        ),
+        child: _controlBarButton(icon: Remix.hd_line, tooltip: i18n('select_quality'), onTap: () {}),
       ),
     );
   }
@@ -750,9 +738,7 @@ class _MultiviewPageState extends State<MultiviewPage> {
           child: MenuListTile(
             leading: const Icon(Remix.route_line, size: 20),
             text: i18n('multiview_line', args: {'index': '${index + 1}'}),
-            trailing: index == state.lineIndex
-                ? Icon(Icons.check_rounded, size: 18, color: colors.primary)
-                : null,
+            trailing: index == state.lineIndex ? Icon(Icons.check_rounded, size: 18, color: colors.primary) : null,
           ),
         ),
     ];
@@ -771,11 +757,7 @@ class _MultiviewPageState extends State<MultiviewPage> {
       onSelected: (index) => unawaited(controller.setCellLine(state.index, index)),
       itemBuilder: (_) => _lineItems(state),
       child: IgnorePointer(
-        child: _controlBarButton(
-          icon: Remix.route_line,
-          tooltip: i18n('multiview_line_selector'),
-          onTap: () {},
-        ),
+        child: _controlBarButton(icon: Remix.route_line, tooltip: i18n('multiview_line_selector'), onTap: () {}),
       ),
     );
   }
@@ -1200,10 +1182,7 @@ class _RoomNameChip extends StatelessWidget {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (hasLogo) ...[
-            PlatformLogoAsset(asset: Sites.logoForId(platform), size: 13),
-            const SizedBox(width: 5),
-          ],
+          if (hasLogo) ...[PlatformLogoAsset(asset: Sites.logoForId(platform), size: 13), const SizedBox(width: 5)],
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 120),
             child: Text(
@@ -1269,11 +1248,14 @@ class _MultiviewDanmakuLayer extends StatelessWidget {
       if (PortraitDanmakuPolicy.hidesDanmaku(isVerticalVideo: isVerticalVideo, mode: mode)) {
         return const SizedBox.shrink();
       }
-      return FlameBarrageWidget(
-        controller: barrageController,
-        enablePointerEvents: false,
-        config: _buildBarrageConfig(isVerticalVideo: isVerticalVideo),
-        emojiAtlas: EmojiAtlas.instance,
+      return RepaintBoundary(
+        key: const ValueKey('multiview-danmaku-repaint-boundary'),
+        child: FlameBarrageWidget(
+          controller: barrageController,
+          enablePointerEvents: false,
+          config: _buildBarrageConfig(isVerticalVideo: isVerticalVideo),
+          emojiAtlas: EmojiAtlas.instance,
+        ),
       );
     });
   }
@@ -1302,15 +1284,18 @@ BarrageConfig _buildBarrageConfig({required bool isVerticalVideo}) {
     fps: settings.danmakuAutoFps.v
         ? settings.resolvedDanmakuFps(refreshRateMode: SettingsService.to.app.refreshRateMode)
         : settings.danmakuFps.v.clamp(30, 240).toInt(),
-    maxVisibleCount: settings.effectiveMaxVisibleCount,
-    maxPendingCount: 120,
-    maxPendingAge: const Duration(seconds: 5),
+    // 每格独立受同屏上限保护；4 格同时渲染时按格收紧缓存，避免
+    // 每格都按主画面 96 图/320 文本缓存叠加占用内存与光栅预算。
+    maxVisibleCount: settings.maxVisibleCountForCap(DanmakuSettingsController.multiviewCellMaxVisibleCount),
+    maxPendingCount: 36,
+    maxPendingAge: const Duration(seconds: 3),
     fontFamily: settings.danmakuFontFamilyName.v,
     trackHeight: (settings.danmakuFontSize.v * 1.55).clamp(24.0, 64.0).toDouble(),
     emojiSize: (settings.danmakuFontSize.v * 1.3).clamp(16.0, 48.0).toDouble(),
-    pictureCacheMaxSize: 96,
-    barragePoolMaxSize: 72,
-    textCacheMaxSize: 320,
+    rasterizeItems: true,
+    pictureCacheMaxSize: 40,
+    barragePoolMaxSize: 36,
+    textCacheMaxSize: 120,
     safeArea: false,
   );
 }

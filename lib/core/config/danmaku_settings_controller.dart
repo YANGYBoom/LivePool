@@ -75,9 +75,32 @@ class DanmakuSettingsController extends GetxController {
 
   final RxBool danmakuMassMode = hiveBool('danmakuRealtimeMode', false);
 
-  static const int massModeMaxVisibleCount = 1000;
+  /// 主画面同屏硬上限：常规滑块与海量模式都不能超过它。
+  static const int mainMaxVisibleCount = 120;
+  static const int minimumVisibleCount = 10;
 
-  int get effectiveMaxVisibleCount => danmakuMassMode.v ? massModeMaxVisibleCount : danmakuMaxVisibleCount.v;
+  /// 海量模式不再按节奏排队，但仍保留同屏安全上限，避免 1000 条原文
+  /// 同时进入 raster/text 缓存把 GPU 与内存拖垮。
+  static const int massModeMaxVisibleCount = 120;
+
+  /// 小窗只有很少的轨道，按更小的上限约束同屏条数。
+  static const int compactMaxVisibleCount = 24;
+
+  /// 多画面每格独立渲染，每格上限比主画面更低，避免 4 格叠加放大开销。
+  static const int multiviewCellMaxVisibleCount = 16;
+
+  static int resolveVisibleCount({required bool massMode, required int configured, int? cap}) {
+    final requested = massMode ? massModeMaxVisibleCount : configured;
+    final bounded = requested.clamp(minimumVisibleCount, mainMaxVisibleCount).toInt();
+    if (cap == null) return bounded;
+    return bounded.clamp(1, cap).toInt();
+  }
+
+  int get effectiveMaxVisibleCount =>
+      resolveVisibleCount(massMode: danmakuMassMode.v, configured: danmakuMaxVisibleCount.v);
+
+  int maxVisibleCountForCap(int cap) =>
+      resolveVisibleCount(massMode: danmakuMassMode.v, configured: danmakuMaxVisibleCount.v, cap: cap);
 
   final RxDouble danmakuLetterSpacing = hiveDouble('danmakuLetterSpacing', 0.0);
   final RxInt danmakuFps = hiveInt('danmakuFps', defaultDanmakuFps);
@@ -128,6 +151,12 @@ class DanmakuSettingsController extends GetxController {
     danmakuLetterSpacing.v = _boundedDouble(danmakuLetterSpacing.v, fallback: 0.0, min: -2, max: 8);
     danmakuOpacity.v = _boundedDouble(danmakuOpacity.v, fallback: defaultDanmakuOpacity, min: 0, max: 1);
     danmakuFps.v = _boundedInt(danmakuFps.v, fallback: defaultDanmakuFps, min: 30, max: 240);
+    danmakuMaxVisibleCount.v = _boundedInt(
+      danmakuMaxVisibleCount.v,
+      fallback: danmakuMaxVisibleCount.v,
+      min: minimumVisibleCount,
+      max: mainMaxVisibleCount,
+    );
     danmakuSimilarityThreshold.v = danmakuSimilarityThreshold.v.clamp(50, 100).toInt();
     danmakuSimilarityCacheDuration.v = danmakuSimilarityCacheDuration.v.clamp(1, 60).toInt();
     danmakuSimilarityMaxCacheSize.v = danmakuSimilarityMaxCacheSize.v.clamp(20, 1000).toInt();

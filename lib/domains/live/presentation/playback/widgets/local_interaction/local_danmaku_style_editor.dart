@@ -296,6 +296,7 @@ class _ScrollingDanmakuPreview extends StatefulWidget {
 
 class _ScrollingDanmakuPreviewState extends State<_ScrollingDanmakuPreview> with SingleTickerProviderStateMixin {
   late final AnimationController _animation;
+  final _ReusableTextPainter _textPainter = _ReusableTextPainter();
   double _travelDistance = 360;
   bool _durationUpdateScheduled = false;
 
@@ -342,6 +343,7 @@ class _ScrollingDanmakuPreviewState extends State<_ScrollingDanmakuPreview> with
   @override
   void dispose() {
     _animation.dispose();
+    _textPainter.dispose();
     super.dispose();
   }
 
@@ -349,13 +351,12 @@ class _ScrollingDanmakuPreviewState extends State<_ScrollingDanmakuPreview> with
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
-        final painter = TextPainter(
-          text: TextSpan(text: widget.text, style: widget.style),
+        final textWidth = _textPainter.measureWidth(
+          text: widget.text,
+          style: widget.style,
+          direction: Directionality.of(context),
           maxLines: 1,
-          textDirection: Directionality.of(context),
-        )..layout();
-        final textWidth = painter.width;
-        painter.dispose();
+        );
         final travel = constraints.maxWidth + textWidth + 20;
         _scheduleTravelDistance(travel);
         return ClipRect(
@@ -781,7 +782,7 @@ class _ResponsiveSliderRow extends StatelessWidget {
   }
 }
 
-class _StyleSlider extends StatelessWidget {
+class _StyleSlider extends StatefulWidget {
   const _StyleSlider({
     required this.label,
     required this.valueLabel,
@@ -803,7 +804,26 @@ class _StyleSlider extends StatelessWidget {
   final bool dense;
 
   @override
+  State<_StyleSlider> createState() => _StyleSliderState();
+}
+
+class _StyleSliderState extends State<_StyleSlider> {
+  // 复用 TextPainter，避免拖动滑块时每帧都新建/销毁两个 painter 并重新布局
+  // 未变化的标签文本。
+  final _ReusableTextPainter _labelPainter = _ReusableTextPainter();
+  final _ReusableTextPainter _valuePainter = _ReusableTextPainter();
+
+  @override
+  void dispose() {
+    _labelPainter.dispose();
+    _valuePainter.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    const label = ValueKey<String>('style-slider-label');
+    const value = ValueKey<String>('style-slider-value');
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -813,38 +833,40 @@ class _StyleSlider extends StatelessWidget {
             final valueStyle = labelStyle.copyWith(color: Theme.of(context).colorScheme.primary);
             final scaler = MediaQuery.textScalerOf(context);
             final direction = Directionality.of(context);
-            final labelPainter = TextPainter(
-              text: TextSpan(text: label, style: labelStyle),
-              textDirection: direction,
+            final labelWidth = _labelPainter.measureWidth(
+              text: widget.label,
+              style: labelStyle,
+              direction: direction,
               textScaler: scaler,
               maxLines: 1,
-            )..layout();
-            final valuePainter = TextPainter(
-              text: TextSpan(text: valueLabel, style: valueStyle),
-              textDirection: direction,
+            );
+            final valueWidth = _valuePainter.measureWidth(
+              text: widget.valueLabel,
+              style: valueStyle,
+              direction: direction,
               textScaler: scaler,
               maxLines: 1,
-            )..layout();
-            final useRow = labelPainter.width + valuePainter.width + 12 <= constraints.maxWidth;
-            labelPainter.dispose();
-            valuePainter.dispose();
+            );
+            final useRow = labelWidth + valueWidth + 12 <= constraints.maxWidth;
 
             if (useRow) {
               return Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Expanded(child: Text(label, style: labelStyle)),
+                  Expanded(
+                    child: Text(widget.label, key: label, style: labelStyle),
+                  ),
                   const SizedBox(width: 12),
-                  Text(valueLabel, style: valueStyle),
+                  Text(widget.valueLabel, key: value, style: valueStyle),
                 ],
               );
             }
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(label, style: labelStyle),
+                Text(widget.label, key: label, style: labelStyle),
                 const SizedBox(height: 2),
-                Text(valueLabel, style: valueStyle),
+                Text(widget.valueLabel, key: value, style: valueStyle),
               ],
             );
           },
@@ -852,17 +874,70 @@ class _StyleSlider extends StatelessWidget {
         SizedBox(
           height: kMinInteractiveDimension,
           child: SliderTheme(
-            data: SliderThemeData(trackHeight: dense ? 3 : 4),
+            data: SliderThemeData(trackHeight: widget.dense ? 3 : 4),
             child: Slider(
-              value: value.clamp(min, max).toDouble(),
-              min: min,
-              max: max,
-              divisions: divisions,
-              onChanged: onChanged,
+              value: widget.value.clamp(widget.min, widget.max).toDouble(),
+              min: widget.min,
+              max: widget.max,
+              divisions: widget.divisions,
+              onChanged: widget.onChanged,
             ),
           ),
         ),
       ],
     );
+  }
+}
+
+/// 单实例复用 TextPainter；输入文本/样式/方向/缩放/行数不变时直接返回上一次
+/// 的布局宽度，仅在变化时重建并释放旧 painter。
+class _ReusableTextPainter {
+  TextPainter? _current;
+  String? _text;
+  TextStyle? _style;
+  TextDirection? _direction;
+  TextScaler? _scaler;
+  int? _maxLines;
+
+  double measureWidth({
+    required String text,
+    required TextStyle style,
+    required TextDirection direction,
+    TextScaler textScaler = TextScaler.noScaling,
+    int maxLines = 1,
+  }) {
+    final current = _current;
+    if (current == null ||
+        _text != text ||
+        _style != style ||
+        _direction != direction ||
+        _scaler != textScaler ||
+        _maxLines != maxLines) {
+      current?.dispose();
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: style),
+        textDirection: direction,
+        textScaler: textScaler,
+        maxLines: maxLines,
+      )..layout();
+      _current = painter;
+      _text = text;
+      _style = style;
+      _direction = direction;
+      _scaler = textScaler;
+      _maxLines = maxLines;
+      return painter.width;
+    }
+    return current.width;
+  }
+
+  void dispose() {
+    _current?.dispose();
+    _current = null;
+    _text = null;
+    _style = null;
+    _direction = null;
+    _scaler = null;
+    _maxLines = null;
   }
 }
