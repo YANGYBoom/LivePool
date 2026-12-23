@@ -1,4 +1,5 @@
 import 'package:media_core/media_core.dart';
+import 'package:livepool/core/config/playback_network_config.dart';
 import 'package:livepool/core/models/live_play_quality.dart';
 
 /// 弱网失败的粗分类；只决定回退策略与终态文案，不携带平台文案。
@@ -112,10 +113,10 @@ class PlaybackRecoveryState {
 
 class PlaybackRecoveryPolicy {
   const PlaybackRecoveryPolicy({
-    this.maxRetryRounds = 2,
-    this.retryDelays = const <Duration>[Duration(milliseconds: 750), Duration(seconds: 2)],
-    this.healthyReset = const Duration(seconds: 30),
-    this.maxFailedUrls = 16,
+    this.maxRetryRounds = PlaybackNetworkConfig.maxRetryRounds,
+    this.retryDelays = PlaybackNetworkConfig.retryDelays,
+    this.healthyReset = PlaybackNetworkConfig.healthyReset,
+    this.maxFailedUrls = PlaybackNetworkConfig.maxFailedUrls,
   });
 
   final int maxRetryRounds;
@@ -149,10 +150,10 @@ class PlaybackRecoveryPolicy {
       return _info(failure, PlaybackFailureKind.network, retryable: true, httpStatus: httpStatus);
     }
     if (category == PlayerErrorCategory.http) {
-      if (httpStatus == 401 || httpStatus == 403 || httpStatus == 404 || httpStatus == 410) {
+      if (PlaybackNetworkConfig.isSourceExpiredHttpStatus(httpStatus)) {
         return _info(failure, PlaybackFailureKind.sourceExpired, retryable: hasSourceResolver, httpStatus: httpStatus);
       }
-      if (httpStatus == null || httpStatus == 408 || httpStatus == 429 || httpStatus >= 500) {
+      if (PlaybackNetworkConfig.isRetryableHttpStatus(httpStatus)) {
         return _info(failure, PlaybackFailureKind.network, retryable: true, httpStatus: httpStatus);
       }
       return _info(failure, PlaybackFailureKind.unknown, retryable: false, httpStatus: httpStatus);

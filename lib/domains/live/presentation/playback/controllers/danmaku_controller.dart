@@ -1,4 +1,6 @@
 import 'dart:async';
+
+import 'package:livepool/core/config/playback_network_config.dart';
 import 'package:livepool/core/index.dart';
 import 'package:livepool/core/logging/core_log.dart';
 import 'package:media_core_danmaku/media_core_danmaku.dart';
@@ -21,8 +23,8 @@ import 'package:livepool/domains/live/presentation/playback/controllers/danmaku_
 class DanmakuController extends GetxController {
   DanmakuController(
     this._main, {
-    this.startTimeout = const Duration(seconds: 20),
-    this.stopTimeout = const Duration(seconds: 5),
+    this.startTimeout = PlaybackNetworkConfig.danmakuStartTimeout,
+    this.stopTimeout = PlaybackNetworkConfig.danmakuStopTimeout,
     this.recoveryAllowed,
   });
 
@@ -307,7 +309,7 @@ class DanmakuController extends GetxController {
     final now = DateTime.now();
     if (_lastStatusText == text &&
         _lastStatusAt != null &&
-        now.difference(_lastStatusAt!) < const Duration(seconds: 3)) {
+        now.difference(_lastStatusAt!) < PlaybackNetworkConfig.danmakuStatusDedupWindow) {
       return;
     }
     _lastStatusText = text;

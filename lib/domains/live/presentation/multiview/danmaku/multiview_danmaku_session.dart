@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:developer' as developer;
 
+import 'package:livepool/core/config/playback_network_config.dart';
 import 'package:livepool/core/index.dart';
 import 'package:media_core_danmaku/media_core_danmaku.dart';
 import 'package:livepool/shared/platforms/live_danmaku.dart';
@@ -14,8 +15,8 @@ typedef MultiviewDanmakuEngineFactory = LiveDanmaku Function(LiveRoom liveroom);
 class MultiviewDanmakuSession {
   MultiviewDanmakuSession({
     required this.engineFactory,
-    this.startTimeout = const Duration(seconds: 20),
-    this.stopTimeout = const Duration(seconds: 5),
+    this.startTimeout = PlaybackNetworkConfig.danmakuStartTimeout,
+    this.stopTimeout = PlaybackNetworkConfig.danmakuStopTimeout,
     this.onChatMessage,
   });
 

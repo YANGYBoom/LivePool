@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:media_core_ingest/media_core_ingest.dart';
+import 'package:livepool/core/config/playback_network_config.dart';
 import 'package:livepool/core/network/http_client.dart';
 
 /// What one manifest read told us about a source.
@@ -24,7 +25,7 @@ Future<PlaybackManifestProbe?> probePlaybackManifest(
   String url, {
   Map<String, String> headers = const <String, String>{},
   Dio? client,
-  Duration timeout = const Duration(seconds: 3),
+  Duration timeout = PlaybackNetworkConfig.manifestProbeTimeout,
   int maximumBytes = 512 * 1024,
 }) async {
   final Dio dio = client ?? HttpClient.instance.dio;

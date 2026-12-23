@@ -152,6 +152,48 @@ void main() {
     coordinator.dispose();
   });
 
+  test('simulated stream drop after playback auto-recovers without terminal error', () async {
+    final states = <PlaybackRecoveryState>[];
+    final terms = <PlaybackFailureInfo>[];
+    final executed = <PlaybackRecoveryTarget>[];
+    final coordinator = PlaybackRecoveryCoordinator(
+      policy: _fastPolicy(healthyReset: const Duration(milliseconds: 25)),
+      executeTarget: (target, context, generation) async {
+        executed.add(target);
+        return true;
+      },
+      onStateChanged: states.add,
+      onTerminal: (failure, state) => terms.add(failure),
+    );
+    final info = const PlaybackRecoveryPolicy().classify(const PlayerFailure.network(), hasSourceResolver: true);
+
+    // 模拟播放稳定后网络突然中断：首个终局失败进入退避等待。
+    coordinator.handleFailure(info, context: _context());
+    expect(states.last.phase, PlaybackRecoveryPhase.waiting);
+    expect(states.last.attempt, 1);
+    expect(states.last.target!.kind, PlaybackRecoveryTargetKind.refreshedLine);
+    expect(terms, isEmpty);
+
+    await Future<void>.delayed(const Duration(milliseconds: 20));
+    expect(executed, hasLength(1));
+    expect(states.last.phase, PlaybackRecoveryPhase.retrying);
+    expect(terms, isEmpty);
+
+    coordinator.markPlaying();
+    expect(states.last.phase, PlaybackRecoveryPhase.idle);
+    expect(states.last.attempt, 1);
+
+    await Future<void>.delayed(const Duration(milliseconds: 35));
+    expect(states.last.attempt, 0);
+
+    // 健康窗口结束后再次断流，应重新从第 1 轮开始且仍无终局错误。
+    coordinator.handleFailure(info, context: _context());
+    expect(states.last.phase, PlaybackRecoveryPhase.waiting);
+    expect(states.last.attempt, 1);
+    expect(terms, isEmpty);
+    coordinator.dispose();
+  });
+
   test('success then failure inside healthy window keeps consumed budget', () async {
     final states = <PlaybackRecoveryState>[];
     final terms = <PlaybackFailureInfo>[];

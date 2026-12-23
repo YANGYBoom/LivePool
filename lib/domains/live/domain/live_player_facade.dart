@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:livepool/core/config/playback_network_config.dart';
 import 'package:livepool/get/get.dart';
 import 'package:media_core/media_core.dart';
 import 'package:media_core_live/media_core_live.dart';
@@ -1034,7 +1035,7 @@ final class LivePlayerFacade {
     );
   }
 
-  Duration get audioModeSwitchTimeout => const Duration(seconds: 5);
+  Duration get audioModeSwitchTimeout => PlaybackNetworkConfig.audioModeSwitchTimeout;
 
   Widget getVideoWidgetCompat(
     Object fit, {

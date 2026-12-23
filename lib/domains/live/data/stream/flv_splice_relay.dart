@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/foundation.dart';
+import 'package:livepool/core/config/playback_network_config.dart';
 import 'package:livepool/core/stream/ffmpeg_flv_input_relay.dart' show FlvInputFramer;
 
 /// A live FLV source whose URL stops working at a known time (Douyu's
@@ -100,8 +101,8 @@ class FlvSpliceSession {
     required this._emit,
     this._onRenewed,
     DateTime Function()? now,
-    this.handoverTimeout = const Duration(seconds: 10),
-    this.alignmentWindow = const Duration(seconds: 60),
+    this.handoverTimeout = PlaybackNetworkConfig.relayHandoverTimeout,
+    this.alignmentWindow = PlaybackNetworkConfig.relayAlignmentWindow,
   }) : _source = initial,
        _now = now ?? DateTime.now;
 
@@ -224,13 +225,13 @@ class FlvSpliceSession {
     Uint8List? audioConfig;
     int? offset;
     try {
-      if (await reader.next().timeout(const Duration(seconds: 15)) == null) {
+      if (await reader.next().timeout(PlaybackNetworkConfig.relayChunkTimeout) == null) {
         throw const FormatException('Empty FLV upstream');
       }
-      final searchEnd = _now().add(const Duration(seconds: 15));
+      final searchEnd = _now().add(PlaybackNetworkConfig.relayKeyframeSearchTimeout);
       while (keyframe == null) {
         if (_now().isAfter(searchEnd)) throw TimeoutException('No keyframe on the new FLV upstream');
-        final tag = await reader.next().timeout(const Duration(seconds: 15));
+        final tag = await reader.next().timeout(PlaybackNetworkConfig.relayChunkTimeout);
         if (tag == null) throw const FormatException('New FLV upstream ended before a keyframe');
         if (FlvTag.isVideoConfig(tag)) {
           videoConfig = tag;
@@ -387,12 +388,12 @@ class FlvSpliceRelay {
   Future<FlvTagReader> _openUpstream(Uri url) async {
     final client = HttpClient()
       ..findProxy = _findProxy
-      ..connectionTimeout = const Duration(seconds: 15)
+      ..connectionTimeout = PlaybackNetworkConfig.relayConnectTimeout
       ..autoUncompress = true;
     try {
       final request = await client.getUrl(url);
       _headers.forEach((name, value) => request.headers.set(name, value));
-      final response = await request.close().timeout(const Duration(seconds: 20));
+      final response = await request.close().timeout(PlaybackNetworkConfig.relayRequestTimeout);
       if (response.statusCode != HttpStatus.ok) {
         throw HttpException('FLV upstream answered ${response.statusCode}', uri: url);
       }

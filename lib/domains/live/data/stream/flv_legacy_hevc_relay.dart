@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:livepool/core/config/playback_network_config.dart';
 import 'package:livepool/core/stream/ffmpeg_flv_input_relay.dart';
 
 /// Rewrites legacy "codec id 12" HEVC FLV video tags into Enhanced FLV.
@@ -122,14 +123,14 @@ class FlvLegacyHevcRelay {
   Future<void> _serve(HttpRequest downstream) async {
     final client = HttpClient()
       ..findProxy = _findProxy
-      ..connectionTimeout = const Duration(seconds: 15)
+      ..connectionTimeout = PlaybackNetworkConfig.relayConnectTimeout
       ..autoUncompress = true;
     _clients.add(client);
     var sent = false;
     try {
       final request = await client.getUrl(_upstream);
       _headers.forEach((name, value) => request.headers.set(name, value));
-      final upstream = await request.close().timeout(const Duration(seconds: 20));
+      final upstream = await request.close().timeout(PlaybackNetworkConfig.relayRequestTimeout);
       if (upstream.statusCode != HttpStatus.ok) {
         downstream.response.statusCode = upstream.statusCode;
         return;

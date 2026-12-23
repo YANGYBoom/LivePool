@@ -4,6 +4,7 @@ import 'package:dio/dio.dart';
 
 import 'dart:developer' as developer;
 
+import 'package:livepool/core/config/playback_network_config.dart';
 import 'package:livepool/core/index.dart';
 import 'package:livepool/core/models/live_play_quality.dart';
 import 'package:livepool/shared/platforms/live_site.dart';
@@ -722,7 +723,7 @@ class PlayerController extends GetxController {
       return const <ConnectivityResult>[];
     }
     try {
-      return await Connectivity().checkConnectivity().timeout(const Duration(seconds: 2));
+      return await Connectivity().checkConnectivity().timeout(PlaybackNetworkConfig.connectivityCheckTimeout);
     } catch (error) {
       _connectivityUnsupported = true;
       nativeTrace('[play] connectivity unavailable: ${error.runtimeType}');
