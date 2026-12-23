@@ -10,6 +10,9 @@
 - **播放池更稳**：回收操作幂等、去除归还时的重复回收；活跃/预热打开失败会清理分配记录并归还播放器；释放前暂停改为容错处理，避免单个异常把播放器永久滞留在池中；可见度比值在列表刷新时按源内容清理，防止旧比值误触发自动播放。
 - **列表切集不等待存储**：录像/本地列表切集时同步捕获旧项进度并后台写入，保存失败不阻断切集；列表源未变化时不再重复同步播放池。
 - **内存报告**：报告总计改为单次遍历汇总。
+- **鸿蒙刷新率与省电策略**：新增界面刷新率与省电模式设置，在省电 / 均衡 / 性能模式间按设备能力切换，并同步约束弹幕渲染帧率。
+- **安装包瘦身**：内置表情仅保留引用资源并转为 WebP（2.21 MB），MiSans 字体按 GBK 常用字集裁剪，移除未使用的 `libsqlite3.so`，并拆分调试符号；Release HAP 由 74.1 MB 降至 57.9 MB。
+- **弹幕渲染**：主画面、小窗与多画面弹幕各自独立重绘层，主画面/海量模式同屏上限 120 条、小窗 24 条、多画面每格 16 条，减少密集弹幕下的重绘与内存占用。
 
 ### 修复
 
@@ -19,8 +22,8 @@
 
 - 定向测试 123 项全部通过（鸿蒙 IPTV 入口门禁、Live 播放控制器、播放池编排器、列表播放控制器、内存模块）。
 - `flutter analyze` 0 issues；`git diff --check`、架构校验 `validate_architecture.py --strict` 通过。
-- release HAP 构建成功（74.1 MB，`com.livepool.live_pool`，versionName `1.1.0` / versionCode `5`），已在 `127.0.0.1:5555` 模拟器完成覆盖安装与启动冒烟。
-- 归档：`build/release_assets/LivePool-1.1.0.hap`，SHA-256：`cf657c9b6a0edd63364578e7101a300d1f311ca27c65720f55ee0983c1173dc5`。
+- release HAP 构建成功（57.9 MB，`com.livepool.live_pool`，`buildMode=release`，versionName `1.1.0` / versionCode `5`）；此前已在 `127.0.0.1:5555` 模拟器完成弹幕与字体冒烟，本次归档时模拟器不在线。
+- 归档：`build/release_assets/LivePool-1.1.0.hap`，SHA-256：`84daaabd3f0bedd498f8e8f7ffee6a53adf916b21e15e87e7d9ae542bc11bf04`。
 
 ## v1.0.3（2026-12-22）
 
