@@ -110,6 +110,7 @@ extension AppLayoutFactory on BuildContext {
   }
 
   Widget buildTile({
+    Key? key,
     required String title,
     IconData? icon,
     Widget? iconWidget,
@@ -170,6 +171,7 @@ extension AppLayoutFactory on BuildContext {
         : null;
 
     Widget standardTile() => ListTile(
+      key: key,
       horizontalTitleGap: dense ? 10 : 12,
       minLeadingWidth: 0,
       minVerticalPadding: 0,
@@ -204,6 +206,7 @@ extension AppLayoutFactory on BuildContext {
         final textScale = MediaQuery.textScalerOf(context).scale(1);
         if (constraints.maxWidth >= 360 && textScale <= 1.5) return standardTile();
         return ListTile(
+          key: key,
           horizontalTitleGap: dense ? 10 : 12,
           minLeadingWidth: 0,
           minVerticalPadding: 0,

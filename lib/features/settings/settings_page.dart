@@ -1,28 +1,19 @@
+import 'dart:async';
 import 'package:remixicon/remixicon.dart';
 import 'package:livepool/core/index.dart';
 import 'package:livepool/core/platform/glass_nav_bar.dart';
 import 'package:livepool/core/source_check/source_check_feature.dart';
-import 'package:livepool/domains/iptv/presentation/iptv_page.dart';
-import 'package:livepool/domains/live/data/platforms/sites.dart';
 import 'package:livepool/domains/live/presentation/history/history_page.dart';
 import 'package:livepool/domains/live/data/favorite_room_controller.dart';
 import 'package:livepool/domains/live/data/history_controller.dart';
 import 'package:livepool/features/backup/backup_page.dart';
 import 'package:livepool/features/settings/widgets/angel_plugin_unlock_trigger.dart';
+import 'package:livepool/features/settings/settings_catalog.dart';
+import 'package:livepool/core/storage/hive_pref_util.dart';
 import 'package:livepool/features/settings/pages/area_cover_mapping_page.dart';
-import 'package:livepool/features/settings/pages/refresh_settings_page.dart';
-import 'package:livepool/features/settings/pages/theme_settings_page.dart';
-import 'package:livepool/domains/wallpaper/presentation/wallpaper_page.dart';
-import 'package:livepool/features/settings/pages/video_settings_page.dart';
 import 'package:livepool/features/settings/pages/local_config_preview_page.dart';
 import 'package:livepool/features/settings/pages/platform_settings_page.dart';
 import 'package:livepool/features/settings/pages/platform_area_visibility_page.dart';
-import 'package:livepool/features/settings/pages/cache_data_settings_page.dart';
-import 'package:livepool/features/settings/pages/general_settings_page.dart';
-import 'package:livepool/features/settings/pages/navigation_settings_page.dart';
-import 'package:livepool/features/settings/pages/network_proxy_settings_page.dart';
-import 'package:livepool/features/settings/pages/player_kernel_settings_page.dart';
-import 'package:livepool/features/settings/pages/local_interaction_settings_page.dart';
 
 /// Identity block at the top of the "我的" page: avatar, product name and the
 /// three counters a viewer actually returns for.
@@ -436,8 +427,42 @@ class MyPage extends StatelessWidget {
   }
 }
 
-class SettingsPage extends GetView<SettingsService> {
+class SettingsPage extends StatefulWidget {
   const SettingsPage({super.key});
+
+  @override
+  State<SettingsPage> createState() => _SettingsPageState();
+}
+
+class _SettingsPageState extends State<SettingsPage> {
+  /// 高级分组展开状态，默认折叠。落盘保存，用户展开一次后下次进入仍然展开。
+  static const String advancedExpandedKey = 'settingsAdvancedExpanded';
+
+  final TextEditingController _searchController = TextEditingController();
+  String _query = '';
+  late bool _advancedExpanded;
+
+  @override
+  void initState() {
+    super.initState();
+    _advancedExpanded = HivePrefUtil.getBool(advancedExpandedKey) ?? false;
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  void _toggleAdvanced() {
+    setState(() => _advancedExpanded = !_advancedExpanded);
+    unawaited(HivePrefUtil.setBool(advancedExpandedKey, _advancedExpanded));
+  }
+
+  void _clearSearch() {
+    _searchController.clear();
+    setState(() => _query = '');
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -447,6 +472,18 @@ class SettingsPage extends GetView<SettingsService> {
     final useCompactConfigAction = screenWidth < 520 || scaledActionFontSize > 18;
     final configPreviewLabel = i18n('config_preview');
     void openConfigPreview() => Get.to(() => LocalConfigPreviewPage());
+
+    final List<SettingsEntry> entries = buildSettingsCatalog();
+    final bool searching = _query.trim().isNotEmpty;
+    final List<SettingsEntry> matches = searching
+        ? entries.where((SettingsEntry entry) => entry.matches(_query)).toList(growable: false)
+        : const <SettingsEntry>[];
+    final List<SettingsEntry> basicEntries = entries
+        .where((SettingsEntry entry) => entry.tier == SettingsTier.basic)
+        .toList(growable: false);
+    final List<SettingsEntry> advancedEntries = entries
+        .where((SettingsEntry entry) => entry.tier == SettingsTier.advanced)
+        .toList(growable: false);
 
     return Scaffold(
       appBar: LivePoolAppBar(
@@ -474,120 +511,190 @@ class SettingsPage extends GetView<SettingsService> {
         physics: const LivePoolScrollPhysics(),
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
-          context.buildGroupTitle(i18n('settings_viewing_experience')),
-          context.buildModernCard([
-            context.buildTile(
-              icon: Remix.palette_line,
-              title: i18n("theme_customization"),
-              subtitle: i18n("theme_customization_desc"),
-              onTap: () => Get.to(() => const ThemeSettingsPage()),
-            ),
-            context.buildTile(
-              icon: Remix.image_line,
-              title: i18n("ui_background_settings"),
-              subtitle: i18n("background_entry_subtitle"),
-              onTap: () => Get.to(() => const WallpaperPage()),
-            ),
-            context.buildTile(
-              icon: Remix.refresh_line,
-              title: i18n("refresh_settings"),
-              subtitle: i18n("refresh_settings_subtitle"),
-              onTap: () => Get.to(() => const RefreshSettingsPage()),
-            ),
-            context.buildTile(
-              icon: Remix.film_line,
-              title: i18n("video"),
-              subtitle: i18n("video_desc"),
-              onTap: () => Get.to(() => const VideoSettingsPage()),
-            ),
-            context.buildTile(
-              icon: Remix.cpu_line,
-              title: i18n("player_kernel"),
-              subtitle: i18n("player_kernel_desc"),
-              onTap: () => Get.to(() => const PlayerKernelSettingsPage()),
-            ),
-            context.buildTile(
-              icon: Icons.auto_awesome_rounded,
-              title: i18n('local_interaction_title'),
-              subtitle: i18n('local_interaction_settings_desc'),
-              onTap: () => Get.to(() => const LocalInteractionSettingsPage()),
-            ),
-          ]),
-
-          const SizedBox(height: 20),
-          context.buildGroupTitle(i18n('general_settings')),
-          context.buildModernCard([
-            // 这两页在 84cc578「设置升为底栏页签」重构时丢了入口，页面的功能
-            // 还在但用户碰不到：刷新率模式、窗口尺寸、定时关机、退出确认、
-            // 底栏排序与显隐都只能从这两个页面改。恢复入口而不是删页面。
-            context.buildTile(
-              icon: Remix.settings_3_line,
-              title: i18n("general"),
-              subtitle: i18n("general_desc"),
-              onTap: () => Get.to(() => const GeneralSettingsPage()),
-            ),
-            context.buildTile(
-              icon: Remix.dashboard_3_line,
-              title: i18n("navigation_display_settings"),
-              subtitle: i18n("navigation_display_settings_desc"),
-              onTap: () => Get.to(() => const NavigationSettingsPage()),
-            ),
-          ]),
-
-          const SizedBox(height: 20),
-          context.buildGroupTitle(i18n('settings_platform_and_network')),
-          context.buildModernCard([
-            if (Sites.supportsIptv)
-              context.buildTile(
-                icon: Remix.tv_line,
-                title: i18n("iptv_settings"),
-                subtitle: i18n("manage_iptv_sources"),
-                onTap: () => Get.to(() => const IptvPage()),
-              ),
-            context.buildTile(
-              icon: Remix.global_line,
-              title: i18n("custom_network_proxy"),
-              subtitle: i18n("custom_network_proxy_desc"),
-              onTap: () => Get.to(() => const NetworkProxySettingsPage()),
-            ),
-          ]),
-
-          const SizedBox(height: 20),
-          context.buildGroupTitle(i18n('settings_app_and_data')),
-
-          context.buildModernCard([
-            context.buildTile(
-              icon: Remix.database_2_line,
-              title: i18n("cache_and_data"),
-              subtitle: i18n("cache_and_data_desc"),
-              onTap: () => Get.to(() => const CacheDataSettingsPage()),
-            ),
-            context.buildTile(
-              icon: Remix.history_line,
-              title: i18n("history"),
-              subtitle: i18n("watch_history_desc"),
-              onTap: () => Get.to(() => const HistoryPage()),
-            ),
-            context.buildTile(
-              icon: Remix.cloud_line,
-              title: i18n("backup_recover"),
-              subtitle: i18n("backup_recover_desc"),
-              onTap: () => Get.to(() => const BackupPage()),
-            ),
-            // 「关于」页是检查更新、版本历史与开源许可的唯一入口。这几个
-            // 页面当初只挂在 /about 路由上，而路由本身没有任何导航点，
-            // 于是整条链路连同启动时的发布历史预加载都成了死代码。
-            context.buildTile(
-              icon: Remix.information_line,
-              title: i18n("about"),
-              subtitle: i18n("about_desc"),
-              onTap: () => Get.toNamed<void>(RoutePath.kAbout),
-            ),
-          ]),
-
+          _buildSearchField(context),
+          const SizedBox(height: 16),
+          if (searching)
+            ..._buildSearchResults(context, matches)
+          else ...[
+            ..._buildGroupedTiles(context, basicEntries),
+            const SizedBox(height: 4),
+            _buildAdvancedSection(context, advancedEntries),
+          ],
           const SizedBox(height: 32),
         ],
       ),
+    );
+  }
+
+  /// 顶部搜索框：输入即过滤，命中项跨「基础 / 高级」一起列出。
+  Widget _buildSearchField(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+    final BorderSide border = BorderSide(color: colors.outlineVariant.withValues(alpha: 0.5));
+    return TextField(
+      key: const ValueKey('settings-search-field'),
+      controller: _searchController,
+      textInputAction: TextInputAction.search,
+      onChanged: (String value) => setState(() => _query = value),
+      decoration: InputDecoration(
+        isDense: true,
+        hintText: i18nOr('settings_search_hint', '搜索设置项'),
+        hintStyle: AppTextStyles.t14.copyWith(color: colors.onSurfaceVariant.withValues(alpha: 0.8)),
+        prefixIcon: Icon(Icons.search_rounded, size: 20, color: colors.onSurfaceVariant),
+        suffixIcon: _query.isEmpty
+            ? null
+            : IconButton(
+                key: const ValueKey('settings-search-clear'),
+                tooltip: i18nOr('settings_search_clear', '清空'),
+                onPressed: _clearSearch,
+                icon: const Icon(Icons.close_rounded, size: 18),
+              ),
+        filled: true,
+        fillColor: colors.surfaceContainerLow,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: border),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: border),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(14),
+          borderSide: BorderSide(color: colors.primary.withValues(alpha: 0.7)),
+        ),
+      ),
+    );
+  }
+
+  /// 基础项：仍按原分组顺序渲染。
+  List<Widget> _buildGroupedTiles(BuildContext context, List<SettingsEntry> entries) {
+    final List<Widget> widgets = <Widget>[];
+    for (final MapEntry<String, List<SettingsEntry>> group in groupSettingsEntries(entries)) {
+      if (widgets.isNotEmpty) widgets.add(const SizedBox(height: 20));
+      widgets.add(context.buildGroupTitle(group.key));
+      widgets.add(
+        context.buildModernCard(<Widget>[
+          for (final SettingsEntry entry in group.value) _buildEntryTile(context, entry),
+        ]),
+      );
+    }
+    return widgets;
+  }
+
+  /// 高级分组：标题行可点击展开/收起，收起时只占一行。
+  Widget _buildAdvancedSection(BuildContext context, List<SettingsEntry> entries) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Material(
+          clipBehavior: Clip.antiAlias,
+          color: theme.cardTheme.color ?? colors.surfaceContainerLow,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.5), width: 0.6),
+          ),
+          child: ListTile(
+            key: const ValueKey('settings-advanced-toggle'),
+            horizontalTitleGap: 10,
+            minLeadingWidth: 0,
+            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            leading: Icon(Remix.equalizer_line, color: colors.primary, size: 22),
+            title: Text(
+              i18nOr('settings_advanced_group', '高级设置'),
+              style: AppTextStyles.t15.copyWith(fontWeight: FontWeight.w600, color: colors.onSurface),
+            ),
+            subtitle: Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Text(
+                i18nOr(
+                  'settings_advanced_group_desc',
+                  '{count} 项内核、网络与显示配置',
+                  args: <String, String>{'count': '${entries.length}'},
+                ),
+                style: AppTextStyles.t12.copyWith(color: colors.onSurfaceVariant),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            trailing: AnimatedRotation(
+              turns: _advancedExpanded ? 0.5 : 0,
+              duration: const Duration(milliseconds: 180),
+              curve: Curves.easeOutCubic,
+              child: Icon(Icons.keyboard_arrow_down_rounded, color: colors.onSurfaceVariant, size: 22),
+            ),
+            onTap: _toggleAdvanced,
+          ),
+        ),
+        if (_advancedExpanded) ...[
+          const SizedBox(height: 10),
+          context.buildModernCard(<Widget>[
+            for (final SettingsEntry entry in entries) _buildEntryTile(context, entry),
+          ]),
+        ],
+      ],
+    );
+  }
+
+  /// 搜索结果：命中项按原分组归位，基础与高级一起展示，不再折叠。
+  List<Widget> _buildSearchResults(BuildContext context, List<SettingsEntry> matches) {
+    if (matches.isEmpty) {
+      final ThemeData theme = Theme.of(context);
+      final ColorScheme colors = theme.colorScheme;
+      return <Widget>[
+        Padding(
+          key: const ValueKey('settings-search-empty'),
+          padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 16),
+          child: Column(
+            children: [
+              Icon(Icons.search_off_rounded, size: 40, color: colors.onSurfaceVariant.withValues(alpha: 0.6)),
+              const SizedBox(height: 12),
+              Text(
+                i18nOr('settings_search_empty', '没有匹配的设置项'),
+                style: AppTextStyles.t15.copyWith(color: colors.onSurface),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                i18nOr('settings_search_empty_desc', '换个关键词试试，例如「弹幕」「代理」'),
+                style: AppTextStyles.t12.copyWith(color: colors.onSurfaceVariant),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+      ];
+    }
+
+    final List<Widget> widgets = <Widget>[
+      Padding(
+        padding: const EdgeInsets.only(left: 4, top: 2, bottom: 10),
+        child: Text(
+          i18nOr(
+            'settings_search_matches',
+            '匹配 {count} 项',
+            args: <String, String>{'count': '${matches.length}'},
+          ),
+          style: AppTextStyles.t12.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+        ),
+      ),
+    ];
+    for (final MapEntry<String, List<SettingsEntry>> group in groupSettingsEntries(matches)) {
+      if (widgets.length > 1) widgets.add(const SizedBox(height: 16));
+      widgets.add(context.buildGroupTitle(group.key));
+      widgets.add(
+        context.buildModernCard(<Widget>[
+          for (final SettingsEntry entry in group.value) _buildEntryTile(context, entry),
+        ]),
+      );
+    }
+    return widgets;
+  }
+
+  Widget _buildEntryTile(BuildContext context, SettingsEntry entry) {
+    return context.buildTile(
+      key: ValueKey('settings-entry-${entry.id}'),
+      icon: entry.icon,
+      title: entry.title,
+      subtitle: entry.subtitle,
+      onTap: entry.onTap,
     );
   }
 }
