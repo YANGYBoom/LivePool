@@ -355,6 +355,8 @@
   "exit_app": "Exit",
   "exit_float_window": "Exit Floating Window",
   "exit_float_window_subtitle": "Keep PiP when returning",
+  "ohos_pip_auto": "Auto PiP in background",
+  "ohos_pip_auto_subtitle": "Open a system picture-in-picture window when the app goes to background during playback, and restore on return",
   "exit_no": "No",
   "exit_pip": "Exit PiP",
   "exit_pip_subtitle": "Keep floating window when leaving",

@@ -8,6 +8,7 @@ import 'package:media_core/media_core.dart';
 import 'package:media_core_live/media_core_live.dart';
 import 'package:flame_barrage/flame_barrage.dart';
 import 'package:livepool/core/models/live_message.dart';
+import 'package:livepool/core/utils/i18n.dart';
 import 'package:livepool/core/models/live_room.dart';
 import 'package:livepool/core/player/models/player_engine.dart';
 import 'package:livepool/core/stream/hls_source_query_policy.dart';
@@ -802,7 +803,12 @@ final class LivePlayerFacade {
 
   /// 鸿蒙系统小窗是否由本端拉起。小窗自己出声音，Flutter 播放器期间是暂停的。
   bool _ohosPipActive = false;
-  StreamSubscription<bool>? _ohosPipSub;
+
+  /// Flutter 播放器是否是因为让小窗出声才停的。用来区分「用户自己按了暂停」
+  /// 和「小窗接管」：后者在回前台时该自动接上，前者不能替用户改主意。
+  bool _ohosPipPaused = false;
+
+  bool get isOhosPipPaused => _ohosPipPaused;
   final RxBool isPipPreparing = false.obs;
   final RxInt videoPresentationRevision = 0.obs;
   StreamSubscription<bool>? _pipStateSub;
@@ -980,13 +986,6 @@ final class LivePlayerFacade {
     if (url.isEmpty) {
       throw StateError('pip: no playback source');
     }
-    _ohosPipSub ??= PipBridge.onStateChange.listen((bool active) {
-      if (active || !_ohosPipActive) return;
-      // 小窗被用户关掉：回到应用内播放，直播直接重新拉最新流。
-      _ohosPipActive = false;
-      isInPip.value = false;
-      unawaited(resume());
-    });
     isPipPreparing.value = true;
     try {
       final double ratio = currentPresentationAspectRatio;
@@ -1000,12 +999,55 @@ final class LivePlayerFacade {
       if (failure != null) {
         throw StateError('pip: $failure');
       }
+      await handleOhosPipState(true);
+    } finally {
+      isPipPreparing.value = false;
+    }
+  }
+
+  /// 前台预备小窗（切后台由系统自动起窗）。只在真在播时才有意义。
+  Future<void> prepareOhosPip() async {
+    if (!pure_platform.PlatformUtils.isOhos) return;
+    final String url = commit?.currentUrl ?? '';
+    if (url.isEmpty) return;
+    if (isInPip.value || isPipPreparing.value) return;
+    final double ratio = currentPresentationAspectRatio;
+    const int height = 1280;
+    final String? failure = await PipBridge.prepare(
+      url: url,
+      width: (height * ratio).round().clamp(1, 4096),
+      height: height,
+    );
+    if (failure != null) {
+      plTrace('[pip] prepare failed: $failure');
+      return;
+    }
+    plTrace('[pip] prepared for background auto start');
+  }
+
+  /// 原生小窗状态回调：手动按钮与「切后台自动起窗」两条路共用。
+  ///
+  /// `active=true` 表示系统小窗已经在出画，Flutter 播放器要让出声音；
+  /// `active=false` 表示小窗被用户关掉或被系统回收，回到应用内播放。
+  Future<void> handleOhosPipState(bool active) async {
+    if (active) {
+      if (_ohosPipActive) return;
       _ohosPipActive = true;
       isInPip.value = true;
       // 小窗自己出声音，主播放器让出来，否则两路声音会叠在一起。
+      _ohosPipPaused = true;
       await pause();
-    } finally {
-      isPipPreparing.value = false;
+      return;
+    }
+    if (!_ohosPipActive) return;
+    _ohosPipActive = false;
+    isInPip.value = false;
+    // 前台才恢复播放；后台只标记收窗，避免「手机锁着却突然出声」。
+    if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+      _ohosPipPaused = false;
+      await resume();
+    } else {
+      plTrace('[pip] window closed in background, keep paused');
     }
   }
 
@@ -1015,6 +1057,7 @@ final class LivePlayerFacade {
       await PipBridge.stop();
       if (_ohosPipActive) {
         _ohosPipActive = false;
+        _ohosPipPaused = false;
         isInPip.value = false;
         await resume();
       }
@@ -1024,6 +1067,19 @@ final class LivePlayerFacade {
     if (driver != null) {
       await driver.apply(handle?.id ?? PlayerId('livepool'), PresentationRequest.normal());
     }
+  }
+
+  /// 回到前台时收拾鸿蒙小窗：还开着就收窗（收窗过程会恢复播放）；
+  /// 已经在后台被关掉、当时没能恢复的，这里补一次。
+  Future<void> restoreAfterOhosPip() async {
+    if (!pure_platform.PlatformUtils.isOhos) return;
+    if (isInPip.value) {
+      await exitPip();
+      return;
+    }
+    if (!_ohosPipPaused) return;
+    _ohosPipPaused = false;
+    await resume();
   }
 
   Widget buildPiPOverlay({Widget? pictureCover}) => _PipOverlayView(
@@ -1347,6 +1403,33 @@ class _PipOverlayViewState extends State<_PipOverlayView> {
   @override
   Widget build(BuildContext context) {
     final facade = widget.facade;
+    // 鸿蒙的系统小窗是原生另开的窗口（PipBridge → PiPWindow + AVPlayer），画面
+    // 不在 Flutter 里。这里再挂一份视频只会让应用页面里多出一块重复的静止画面，
+    // 所以只说明「画面在小窗」，并给一个回应用的出口。
+    if (pure_platform.PlatformUtils.isOhos) {
+      return ColoredBox(
+        color: Colors.black,
+        child: Center(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.picture_in_picture_alt_rounded, size: 40, color: Colors.white70),
+              const SizedBox(height: 12),
+              Text(
+                i18n('pip_native_window_playing'),
+                style: const TextStyle(color: Colors.white70, fontSize: 14),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 16),
+              OutlinedButton(
+                onPressed: () => unawaited(facade.exitPip()),
+                child: Text(i18n('pip_back_to_app')),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     // The adapter's viewport fit is shared state across every view of this
     // handle: the fullscreen page may have left it at the user's fit-height
     // preference, and fit-height in a compact window whose shape differs

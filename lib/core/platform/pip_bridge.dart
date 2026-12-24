@@ -73,6 +73,28 @@ class PipBridge {
     }
   }
 
+  /// 前台预备小窗：把控制器与系统「切后台自动起窗」先备好。
+  ///
+  /// 鸿蒙的 `startPiP()` 必须在应用还在前台时调用，应用已经退到后台再起窗会
+  /// 直接失败（1300013），所以后台入口走系统自动起窗：这里只备份，等系统在
+  /// 切后台那一拍自己起窗，原生再用 `onStateChange(active: true)` 告知。
+  static Future<String?> prepare({required String url, required int width, required int height}) async {
+    if (!PlatformUtils.isOhos) return 'unsupported';
+    _ensureHandler();
+    try {
+      final Map<Object?, Object?>? payload = await _channel.invokeMapMethod<Object?, Object?>(
+        'prepare',
+        <String, dynamic>{'url': url, 'width': width, 'height': height},
+      );
+      if (payload == null) return 'no-payload';
+      if (payload['started'] == true) return null;
+      final Object? reason = payload['reason'];
+      return reason is String && reason.isNotEmpty ? reason : 'prepare-failed';
+    } on PlatformException catch (error) {
+      return error.code.isEmpty ? 'platform-error' : error.code;
+    }
+  }
+
   static Future<void> stop() async {
     if (!PlatformUtils.isOhos) return;
     try {

@@ -219,6 +219,14 @@ class _VideoSettingsPageState extends State<VideoSettingsPage> {
               value: SettingsService.to.player.floatPlay,
               icon: Remix.picture_in_picture_2_line,
             ),
+            if (_isOhos)
+              context.buildSwitchTile(
+                title: i18n('ohos_pip_auto'),
+                subtitle: i18n('ohos_pip_auto_subtitle'),
+                isLong: true,
+                value: SettingsService.to.player.ohosPipOnBackground,
+                icon: Remix.picture_in_picture_line,
+              ),
             if (_isWindows)
               context.buildSwitchTile(
                 title: i18n('windows_pip_always_on_top'),

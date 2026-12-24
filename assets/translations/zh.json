@@ -358,6 +358,8 @@
   "exit_app": "退出应用",
   "exit_float_window": "退出小窗播放",
   "exit_float_window_subtitle": "返回时是否保留悬浮窗",
+  "ohos_pip_auto": "退到后台自动小窗",
+  "ohos_pip_auto_subtitle": "直播播放中切到后台时自动打开系统画中画小窗，回到应用后复原播放",
   "exit_no": "取消",
   "exit_pip": "退出小窗播放",
   "exit_pip_subtitle": "返回主界面时是否保留悬浮窗",

@@ -1,0 +1,130 @@
+import 'dart:async';
+
+import 'package:flutter/widgets.dart';
+import 'package:livepool/core/perf/trace_log.dart';
+import 'package:livepool/core/platform/pip_bridge.dart';
+import 'package:livepool/core/platform/platform_utils.dart';
+import 'package:livepool/domains/live/domain/live_player_facade.dart';
+
+/// 鸿蒙「退到后台自动进系统小窗」。
+///
+/// 为什么由系统起窗而不是本端起：鸿蒙的 `startPiP()` 必须在应用还在前台时
+/// 调用，实测等到 `hidden` / `inactive` 再调都会直接建窗失败（1300013）。
+/// 官方路线是前台把 `PiPController` 备好并 `setAutoStartEnabled(true)`，
+/// 应用切后台时由系统起窗，所以这里的职责是：
+/// 1. 直播真正在播（且开关打开）时调用 [LivePlayerFacade.prepareOhosPip] 预备；
+/// 2. 暂停或离开直播时释放预备，避免暂停状态下还挂着自动起窗；
+/// 3. 订阅原生小窗状态，交给 [LivePlayerFacade.handleOhosPipState] 处理让声与复原；
+/// 4. 回到前台时收窗并复原播放。
+///
+/// 与 `PlaybackLifecycleCoordinator` 的分工：协调器决定「后台该不该暂停」，
+/// 闸门只管小窗这一条的预备、接管与复原。
+class OhosPipOnBackground with WidgetsBindingObserver {
+  OhosPipOnBackground({required this.facade, required this.enabled});
+
+  final LivePlayerFacade facade;
+
+  /// 懒读设置：构造时设置服务可能还没起来。
+  final bool Function() enabled;
+
+  bool _started = false;
+  bool _disposed = false;
+  StreamSubscription<bool>? _transportSub;
+  StreamSubscription<bool>? _pipSub;
+  StreamSubscription<Object?>? _commitSub;
+
+  void start() {
+    if (_started || _disposed) return;
+    _started = true;
+    WidgetsBinding.instance.addObserver(this);
+    if (!PlatformUtils.isOhos) return;
+    _transportSub ??= facade.onTransportPlaying.listen((bool playing) {
+      unawaited(_syncPreparation(playing: playing));
+    });
+    // 开播那一拍流地址可能还没落地（先有 playing 再有 commit），
+    // 所以两条流都听：拿到地址就预备，避免因为时序漏掉。
+    _commitSub ??= facade.onCommitChanged.listen((Object? _) {
+      unawaited(_syncPreparation(playing: facade.isTransportPlaying));
+    });
+    _pipSub ??= PipBridge.onStateChange.listen((bool active) {
+      unawaited(facade.handleOhosPipState(active));
+    });
+  }
+
+  bool _readEnabled() {
+    try {
+      return enabled();
+    } catch (_) {
+      // 设置服务没就绪时按关闭处理：宁可不开小窗，也不要在启动过程中抛错。
+      return false;
+    }
+  }
+
+  Future<void> _syncPreparation({required bool playing}) async {
+    if (_disposed) return;
+    if (!shouldPreparePip(isOhos: PlatformUtils.isOhos, enabled: _readEnabled(), playing: playing)) {
+      // 暂停或关了开关：预备好的控制器要收掉，否则下次切后台系统还会起窗。
+      if (!playing) await PipBridge.stop();
+      return;
+    }
+    await facade.prepareOhosPip();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    unawaited(handleState(state));
+  }
+
+  /// 公开给测试与手动复位用。
+  Future<void> handleState(AppLifecycleState state) async {
+    if (_disposed || !PlatformUtils.isOhos) return;
+    if (state != AppLifecycleState.resumed) return;
+    await _restoreOnResume();
+  }
+
+  Future<void> _restoreOnResume() async {
+    if (!shouldRestorePipOnResume(
+      isOhos: PlatformUtils.isOhos,
+      inPip: facade.isInPip.value,
+      pausedForPip: facade.isOhosPipPaused,
+    )) {
+      return;
+    }
+    try {
+      await facade.restoreAfterOhosPip();
+      plTrace('[pip] restore on resume');
+    } catch (error) {
+      plTrace('[pip] restore on resume failed: $error');
+    }
+  }
+
+  void dispose() {
+    if (_disposed) return;
+    _disposed = true;
+    unawaited(_transportSub?.cancel());
+    unawaited(_pipSub?.cancel());
+    _transportSub = null;
+    _pipSub = null;
+    if (_started) WidgetsBinding.instance.removeObserver(this);
+  }
+}
+
+/// 开播时该不该预备小窗。
+@visibleForTesting
+bool shouldPreparePip({required bool isOhos, required bool enabled, required bool playing}) {
+  // 只有鸿蒙有这条原生渲染道，其它平台走应用内悬浮窗 / 系统 PiP 驱动。
+  if (!isOhos) return false;
+  if (!enabled) return false;
+  return playing;
+}
+
+/// 回到前台时该不该收拾小窗。
+///
+/// 两种情况都要处理：小窗还开着（收窗并恢复播放），以及小窗在后台被用户
+/// 关掉、Flutter 播放器还停在「因小窗让路」的暂停上（补一次恢复）。
+/// 用户自己按的暂停不算在内 —— [pausedForPip] 只在小窗接管时置位。
+@visibleForTesting
+bool shouldRestorePipOnResume({required bool isOhos, required bool inPip, required bool pausedForPip}) {
+  if (!isOhos) return false;
+  return inPip || pausedForPip;
+}

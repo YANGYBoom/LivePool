@@ -223,6 +223,12 @@ class PlayerSettingsController extends GetxController {
 
   final RxBool floatPlay = hiveBool('floatPlay', false);
 
+  /// 鸿蒙：直播播放中退到后台时自动开系统画中画小窗。
+  ///
+  /// 鸿蒙的系统小窗要另开一条原生渲染道（`PiPWindow` + 独立 AVPlayer），
+  /// 与 Android/Windows 的应用内悬浮窗是两套东西，开关也分开。
+  final RxBool ohosPipOnBackground = hiveBool('ohosPipOnBackground', true);
+
   final RxString floatWindowGeometry = hiveString('floatWindowGeometry', '');
   final RxBool windowsPipAlwaysOnTop = hiveBool('windowsPipAlwaysOnTop', false);
 

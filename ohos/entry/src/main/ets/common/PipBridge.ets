@@ -24,7 +24,7 @@ const TAG: string = 'LivePoolPip';
 const CHANNEL_NAME: string = 'livepool/pip';
 /** 小窗 surface 创建依赖系统起窗，按帧轮询等一小段时间。 */
 const SURFACE_POLL_INTERVAL_MS: number = 80;
-const SURFACE_POLL_TIMEOUT_MS: number = 2400;
+const SURFACE_POLL_TIMEOUT_MS: number = 6000;
 
 export class PipBridge {
   private static instance: PipBridge | null = null;
@@ -37,6 +37,11 @@ export class PipBridge {
   private player: media.AVPlayer | null = null;
   private surfacePollTimer: number = -1;
   private starting: boolean = false;
+  /** 前台预备好的流地址：系统自动起窗时用它起播。 */
+  private pendingUrl: string = '';
+  /** 控制器已建好、等待系统在切后台时自动起窗。 */
+  private prepared: boolean = false;
+  private autoStart: boolean = false;
 
   static getInstance(): PipBridge {
     if (PipBridge.instance === null) {
@@ -103,6 +108,18 @@ export class PipBridge {
       });
       return;
     }
+    if (call.method === 'prepare') {
+      const url: string = this.argString(call, 'url');
+      const width: number = this.argNumber(call, 'width', 1280);
+      const height: number = this.argNumber(call, 'height', 720);
+      this.prepare(url, width, height).then((payload: Record<string, Object>) => {
+        result.success(payload);
+      }).catch((error: BusinessError) => {
+        hilog.error(DOMAIN, TAG, 'prepare failed: %{public}s', error.message);
+        result.success(this.failedPayload('prepare-error'));
+      });
+      return;
+    }
     if (call.method === 'stop') {
       this.stop().then(() => {
         result.success(true);
@@ -141,15 +158,76 @@ export class PipBridge {
     if (this.starting) {
       return this.failedPayload('busy');
     }
-    if (this.pipController !== null) {
-      // 已经在小窗里：换源只需重启播放器，避免重复建窗。
-      await this.playIntoPipSurface(url);
-      return this.startedPayload();
+    if (this.pipController !== null && !this.prepared) {
+      // 用户可能刚把上一个小窗关掉：STOPPED 之后这个 controller 的 surface 已经
+      // 失效，复用它只会等到空 surfaceId 然后报失败。先彻底收掉，再重新建窗。
+      // 已「前台预备」的控制器要留着 —— 它就是为了这次起窗建好的。
+      await this.stop();
     }
 
     this.starting = true;
     try {
-      const mainWindow = await window.getLastWindow(this.context as Context);
+      await this.ensureController(width, height, false);
+      await this.startWindow();
+      hilog.info(DOMAIN, TAG, 'pip window started');
+      await this.playIntoPipSurface(url);
+      this.emitState(true, 'started');
+      return this.startedPayload();
+    } catch (error) {
+      const err = error as BusinessError;
+      const reason: string = err.code === 801 ? 'unsupported' : 'start-error';
+      hilog.error(DOMAIN, TAG, 'pip start failed code=%{public}d reason=%{public}s', err.code, err.message);
+      await this.stop();
+      this.emitState(false, reason);
+      return this.failedPayload(reason);
+    } finally {
+      this.starting = false;
+    }
+  }
+
+  /**
+   * 前台预备：把控制器和小窗节点先建好，并打开系统「切后台自动起窗」。
+   *
+   * 为什么不能等切后台再建：鸿蒙在应用已经退到后台后 `startPiP()` 会直接
+   * 建窗失败（1300013），实测 inactive 这一拍也已经晚了。官方路线就是
+   * 前台把 controller 备好，`setAutoStartEnabled(true)` 交给系统在后台时自己起窗，
+   * 所以这里只备份、不 `startPiP()`。
+   */
+  private async prepare(url: string, width: number, height: number): Promise<Record<string, Object>> {
+    if (url.length === 0) {
+      return this.failedPayload('empty-url');
+    }
+    if (!this.supported()) {
+      return this.failedPayload('unsupported');
+    }
+    try {
+      await this.ensureController(width, height, true);
+      this.pendingUrl = url;
+      this.prepared = true;
+      hilog.info(DOMAIN, TAG, 'pip prepared (auto start on background)');
+      return this.startedPayload();
+    } catch (error) {
+      const err = error as BusinessError;
+      hilog.error(DOMAIN, TAG, 'pip prepare failed code=%{public}d reason=%{public}s', err.code, err.message);
+      await this.stop();
+      return this.failedPayload('prepare-error');
+    }
+  }
+
+  /** 建节点 + 控制器；autoStart 决定切后台时是否由系统自动起窗。 */
+  private async ensureController(width: number, height: number, autoStart: boolean): Promise<void> {
+    if (this.pipController !== null) {
+      if (autoStart !== this.autoStart) {
+        try {
+          this.pipController.setAutoStartEnabled(autoStart);
+          this.autoStart = autoStart;
+        } catch (error) {
+          hilog.warn(DOMAIN, TAG, 'setAutoStartEnabled failed: %{public}s', (error as BusinessError).message);
+        }
+      }
+      return;
+    }
+    const mainWindow = await window.getLastWindow(this.context as Context);
       const uiContext: UIContext = mainWindow.getUIContext();
       this.xController = new XComponentController();
       const options: XComponentOptions = {
@@ -171,21 +249,21 @@ export class PipBridge {
       };
       this.pipController = await PiPWindow.create(config, this.pipNode as typeNode.XComponent);
       this.bindPipEvents(this.pipController);
-      await this.pipController.startPiP();
-      hilog.info(DOMAIN, TAG, 'pip window started');
-      await this.playIntoPipSurface(url);
-      this.emitState(true, 'started');
-      return this.startedPayload();
-    } catch (error) {
-      const err = error as BusinessError;
-      const reason: string = err.code === 801 ? 'unsupported' : 'start-error';
-      hilog.error(DOMAIN, TAG, 'pip start failed code=%{public}d reason=%{public}s', err.code, err.message);
-      await this.stop();
-      this.emitState(false, reason);
-      return this.failedPayload(reason);
-    } finally {
-      this.starting = false;
+      this.autoStart = autoStart;
+      try {
+        this.pipController.setAutoStartEnabled(autoStart);
+      } catch (error) {
+        hilog.warn(DOMAIN, TAG, 'setAutoStartEnabled failed: %{public}s', (error as BusinessError).message);
+      }
+  }
+
+  /** 主动起窗（用户点画中画按钮）：必须在前台调用，后台调用会返回 1300013。 */
+  private async startWindow(): Promise<void> {
+    const controller = this.pipController;
+    if (controller === null) {
+      throw new Error('pip controller missing');
     }
+    await controller.startPiP();
   }
 
   private startedPayload(): Record<string, Object> {
@@ -199,18 +277,32 @@ export class PipBridge {
     controller.on('stateChange', (state: PiPWindow.PiPState, reason: string) => {
       hilog.info(DOMAIN, TAG, 'pip state=%{public}d reason=%{public}s', state, reason);
       if (state === PiPWindow.PiPState.STARTED) {
+        // 系统自动起窗时（切后台）这里才拿到 STARTED：把小窗的 surface 交给
+        // 原生播放器起播，否则小窗里只有一张静止帧。
+        if (this.player === null && this.pendingUrl.length > 0) {
+          this.prepared = false;
+          this.playIntoPipSurface(this.pendingUrl).then(() => {
+            this.emitState(true, 'started');
+          }).catch((error: BusinessError) => {
+            hilog.error(DOMAIN, TAG, 'auto pip play failed: %{public}s', error.message);
+            this.emitState(false, 'player-error');
+          });
+          return;
+        }
         this.emitState(true, 'started');
         return;
       }
       if (state === PiPWindow.PiPState.STOPPED) {
-        // 小窗被关掉：把原生播放道收干净，再让 Flutter 侧复原。
-        this.releasePlayer();
-        this.releaseWindow();
+        // 小窗被关掉：controller 已经作废，必须连引用一起清掉，否则下次 start()
+        // 会以为「还在小窗里」，最终因为取不到 surface 而报开启失败。
+        this.resetPip();
         this.emitState(false, 'stopped');
         return;
       }
       if (state === PiPWindow.PiPState.ERROR) {
+        this.resetPip();
         this.emitState(false, 'error');
+        return;
       }
     });
     controller.on('controlEvent', (event: PiPWindow.ControlEventParam) => {
@@ -282,6 +374,12 @@ export class PipBridge {
     await this.waitForState(player, 'initialized');
     player.surfaceId = surfaceId;
     await player.prepare();
+    // prepare 也是异步推进到 prepared；不等就直接 play 会报
+    // 「current state is initialized, play only supports prepared」。
+    await this.waitForState(player, 'prepared');
+    if (player.state !== 'prepared') {
+      throw new Error(`player not prepared, state=${player.state}`);
+    }
     await player.play();
     hilog.info(DOMAIN, TAG, 'pip player playing');
   }
@@ -350,16 +448,24 @@ export class PipBridge {
   }
 
   private async stop(): Promise<void> {
-    this.clearSurfacePoll();
-    this.releasePlayer();
     const controller = this.pipController;
-    this.pipController = null;
     if (controller !== null) {
       try {
         await controller.stopPiP();
       } catch (error) {
         hilog.warn(DOMAIN, TAG, 'stopPiP failed: %{public}s', (error as BusinessError).message);
       }
+    }
+    this.resetPip();
+  }
+
+  /** 丢掉当前小窗的一切引用：controller、监听、原生播放道、渲染节点。 */
+  private resetPip(): void {
+    this.clearSurfacePoll();
+    this.releasePlayer();
+    const controller = this.pipController;
+    this.pipController = null;
+    if (controller !== null) {
       try {
         controller.off('stateChange');
         controller.off('controlEvent');
