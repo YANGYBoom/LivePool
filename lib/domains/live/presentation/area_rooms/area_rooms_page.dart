@@ -4,6 +4,7 @@ import 'package:livepool/domains/live/presentation/areas/area_cover_artwork_view
 import 'package:livepool/domains/live/presentation/areas/category_artwork.dart';
 import 'package:livepool/domains/live/presentation/areas/area_pic_mapper.dart';
 import 'package:livepool/domains/live/presentation/area_rooms/area_rooms_controller.dart';
+import 'package:livepool/domains/live/presentation/area_rooms/area_rooms_list_tail.dart';
 import 'package:livepool/core/network/image_cache_manager.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:cached_network_image/cached_network_image.dart';
@@ -43,39 +44,6 @@ class _AreasRoomPageState extends State<AreasRoomPage> {
   void dispose() {
     _checkFilter.close();
     super.dispose();
-  }
-
-  /// 列表末尾提示：还有下一页时转圈，续到源末尾后给一行收尾文字。
-  ///
-  /// 底部留白和原来的网格 padding 一致，避免「回到顶部」按钮和这行字重叠。
-  Widget _buildListTail(BuildContext context, {required bool hasRooms}) {
-    return Obx(() {
-      // 空列表由空态/筛选空态承接，这里只负责有房间时的收尾。
-      if (!hasRooms) return const SizedBox(height: 80);
-      final bool loading = controller.loadding.value;
-      final bool hasMore = controller.canLoadMore.value;
-      final theme = Theme.of(context);
-      if (!hasMore && !loading) {
-        return Padding(
-          padding: const EdgeInsets.fromLTRB(12, 10, 12, 80),
-          child: Center(
-            child: Text(i18n('areas_rooms_no_more'), style: AppTextStyles.t12.copyWith(color: theme.hintColor)),
-          ),
-        );
-      }
-      return Padding(
-        padding: const EdgeInsets.fromLTRB(12, 12, 12, 80),
-        child: Center(
-          child: loading
-              ? SizedBox(
-                  width: 18,
-                  height: 18,
-                  child: CircularProgressIndicator(strokeWidth: 2, color: theme.colorScheme.primary),
-                )
-              : const SizedBox(height: 18),
-        ),
-      );
-    });
   }
 
   @override
@@ -154,7 +122,15 @@ class _AreasRoomPageState extends State<AreasRoomPage> {
                                 },
                               ),
                             ),
-                            SliverToBoxAdapter(child: _buildListTail(context, hasRooms: rooms.isNotEmpty)),
+                            SliverToBoxAdapter(
+                              child: Obx(
+                                () => AreaRoomsListTail(
+                                  hasRooms: rooms.isNotEmpty,
+                                  loading: controller.loadding.value,
+                                  hasMore: controller.canLoadMore.value,
+                                ),
+                              ),
+                            ),
                           ],
                         );
                       },

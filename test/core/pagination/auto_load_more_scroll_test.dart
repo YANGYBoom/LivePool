@@ -19,7 +19,7 @@ import 'package:livepool/get/get.dart';
 /// 这里锁住新的判定：滚动到距底部一定距离就自动续页；续到源的末尾就停下，
 /// 不会因为源一直报 hasMore 而把请求打成死循环。
 class _FakePagingController extends BasePageScrollAndStateBone<int> {
-  _FakePagingController({required this.pageSizeForTest, required this.maxItems}) {
+  _FakePagingController({required this.pageSizeForTest, required this.maxItems, this.repeatingSource = false}) {
     autoLoadMoreOnScroll = true;
     canLoadMore.value = true;
     list.assignAll(List<int>.generate(pageSizeForTest, (int i) => i));
@@ -27,6 +27,9 @@ class _FakePagingController extends BasePageScrollAndStateBone<int> {
 
   final int pageSizeForTest;
   final int maxItems;
+
+  /// true 表示源一直在报 hasMore，但每次返回的都是已经在列表里的房间。
+  final bool repeatingSource;
   int loadMoreCalls = 0;
 
   @override
@@ -47,6 +50,10 @@ class _FakePagingController extends BasePageScrollAndStateBone<int> {
     // 用微任务让出一次异步间隙，避免测试结束时留下未触发的 Timer。
     await Future<void>.microtask(() {});
     if (isClosed) return;
+    if (repeatingSource) {
+      // 重复返回同一批数据：列表不会再增长，但控制器仍停在「还有更多」。
+      return;
+    }
     final int start = list.isEmpty ? 0 : list.length;
     final int end = (start + pageSizeForTest).clamp(0, maxItems);
     list.addAll(List<int>.generate((end - start).clamp(0, pageSizeForTest), (int i) => start + i));
@@ -149,5 +156,23 @@ void main() {
     await tester.pump(const Duration(milliseconds: 50));
 
     expect(controller.loadMoreCalls, greaterThan(0), reason: '没占满视口时应主动补页');
+  });
+
+  testWidgets('源重复返回同一批房间时收起「还有更多」，底部才能给提示', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final controller = _FakePagingController(pageSizeForTest: 20, maxItems: 60, repeatingSource: true);
+    addTearDown(controller.onClose);
+    await _pumpList(tester, controller);
+    expect(controller.canLoadMore.value, isTrue);
+
+    await tester.drag(find.byType(ListView), const Offset(0, -4000));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+
+    expect(controller.loadMoreCalls, greaterThan(0));
+    expect(controller.canLoadMore.value, isFalse, reason: '拿不到新房间就该收起「还有更多」，否则列表底部只剩一块空白');
   });
 }

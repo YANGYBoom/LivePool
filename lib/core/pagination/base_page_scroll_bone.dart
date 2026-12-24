@@ -185,17 +185,26 @@ abstract class BasePageScrollAndStateBone<T> extends BaseController {
 
     _autoLoadInFlight = true;
     final int before = list.length;
+    bool failed = false;
     try {
       await loadMoreData();
     } catch (_) {
       // 失败由控制器的错误状态与重试入口承接，滚动路径不另发提示。
+      failed = true;
     } finally {
       _autoLoadInFlight = false;
     }
     if (isClosed) return;
+    if (failed || pageError.value) {
+      // 请求失败不代表源已经到底：保持「还有更多」，让错误条和重试入口生效。
+      return;
+    }
     if (list.length == before) {
-      // 这一页没有新增房间：源已经到底或在报空，停止连补，等用户重新操作。
+      // 这一页没有新增房间：源已经到底，或在重复返回同一批数据。
+      // 这时要把「还有更多」收起来，否则列表底部只会留一块空白，
+      // 既不加载也不再往下滑，看起来就像卡住了。
       _autoLoadChain = _maxAutoLoadChain;
+      canLoadMore.value = false;
       return;
     }
     _autoLoadChain++;
