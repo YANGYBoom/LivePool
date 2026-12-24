@@ -3110,6 +3110,10 @@
   "live_start_notification_test_sent": "测试通知已发送",
   "live_start_notification_test_failed": "测试通知发送失败，请检查通知权限",
   "live_start_notification_permission_denied": "未获得通知权限，请先在系统设置中允许通知",
+  "live_start_notification_settings_title": "系统通知没有打开",
+  "live_start_notification_settings_body": "这次申请通知权限被系统直接拒绝了，需要你手动在系统设置里打开「通知」开关。点下面的按钮会直接跳到本应用的通知设置页。",
+  "live_start_notification_settings_action": "去开启通知",
+  "live_start_notification_settings_failed": "打不开系统通知设置，请手动到 设置 → 通知和状态栏 里开启",
   "live_start_notification_started_title": "{name} 开播了",
   "live_start_notification_started_body": "{name} 正在直播",
   "live_start_notification_test_body_room": "通知功能正常，点击可进入「{name}」的直播间。"

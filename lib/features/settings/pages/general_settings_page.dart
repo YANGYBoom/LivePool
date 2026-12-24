@@ -181,11 +181,44 @@ class GeneralSettingsPage extends GetView<SettingsService> {
     if (!permission.enabled) {
       permission = await LocalNotificationService.requestNotificationPermission();
     }
-    if (!permission.enabled) {
-      ToastUtil.show(i18n('live_start_notification_permission_denied'), tone: ToastTone.error);
-      return false;
+    if (permission.enabled) return true;
+    // 有的真机（HarmonyOS 7.0.0.115 实测）申请授权直接返回 1600004 且不弹框，
+    // 只能由用户手动打开，所以这里不再干瘪地报一句失败，而是给一条可点的路。
+    await _offerNotificationSettings();
+    permission = await LocalNotificationService.isNotificationEnabled();
+    if (permission.enabled) return true;
+    ToastUtil.show(i18n('live_start_notification_permission_denied'), tone: ToastTone.error);
+    return false;
+  }
+
+  /// 引导用户去系统通知设置页把开关打开，返回后由调用方重新查询权限。
+  Future<void> _offerNotificationSettings() async {
+    // 权限链路是脱离 build 触发的（开关回调 / 点击回调），拿不到 build 参数里的
+    // BuildContext，这里用 GetX 的全局 context 兜住。
+    final dialogHostContext = Get.context;
+    if (dialogHostContext == null) return;
+    final confirmed = await showDialog<bool>(
+      context: dialogHostContext,
+      builder: (dialogContext) => AlertDialog(
+        scrollable: true,
+        title: Text(i18n('live_start_notification_settings_title')),
+        content: Text(i18n('live_start_notification_settings_body')),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialogContext, false), child: Text(i18n('cancel'))),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(i18n('live_start_notification_settings_action')),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    final opened = await LocalNotificationService.openNotificationSettings();
+    if (!opened.ok) {
+      // 半模态拉不起来时退回系统设置首页，至少不让用户卡在这里。
+      ToastUtil.show(i18n('live_start_notification_settings_failed'), tone: ToastTone.error);
+      return;
     }
-    return true;
   }
 
   Future<void> _toggleLiveStartNotification(bool value) async {
@@ -204,10 +237,7 @@ class GeneralSettingsPage extends GetView<SettingsService> {
       title: i18n('live_start_notification_test_title'),
       text: sample == null
           ? i18n('live_start_notification_test_body')
-          : i18n(
-              'live_start_notification_test_body_room',
-              args: {'name': favoriteLiveStartDisplayName(sample)},
-            ),
+          : i18n('live_start_notification_test_body_room', args: {'name': favoriteLiveStartDisplayName(sample)}),
       payload: sample == null ? const {'type': 'test'} : favoriteLiveStartPayload(sample),
     );
     ToastUtil.show(

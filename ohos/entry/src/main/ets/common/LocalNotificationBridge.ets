@@ -54,6 +54,10 @@ export class LocalNotificationBridge {
       result.success(await this.showNotificationPayload(call));
       return;
     }
+    if (call.method === 'openNotificationSettings') {
+      result.success(await this.openSettingsPayload());
+      return;
+    }
     if (call.method === 'takePendingNotificationPayload') {
       result.success(this.takePendingPayload());
       return;
@@ -124,6 +128,27 @@ export class LocalNotificationBridge {
       const enabled = await this.safeEnabled();
       hilog.warn(DOMAIN, TAG, 'requestEnableNotification failed: %{public}s', message);
       return JSON.stringify({ enabled, error: message });
+    }
+  }
+
+  /**
+   * 拉起本应用的通知设置半模态页。
+   *
+   * `requestEnableNotification` 在部分真机（如 HarmonyOS 7.0.0.115）上直接返回
+   * 1600004 Notification disabled 且不弹授权框，只能由用户手动打开通知。这里
+   * 走官方 `openNotificationSettings`（API 13+），比让用户自己去设置里翻路径稳。
+   */
+  private async openSettingsPayload(): Promise<string> {
+    if (this.context === null) {
+      return JSON.stringify({ ok: false, error: 'no ability context' });
+    }
+    try {
+      await notificationManager.openNotificationSettings(this.context);
+      return JSON.stringify({ ok: true });
+    } catch (error) {
+      const message = (error as BusinessError).message;
+      hilog.warn(DOMAIN, TAG, 'openNotificationSettings failed: %{public}s', message);
+      return JSON.stringify({ ok: false, error: message });
     }
   }
 

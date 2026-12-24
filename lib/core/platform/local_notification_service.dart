@@ -170,6 +170,21 @@ class LocalNotificationService {
     }
   }
 
+  /// 拉起系统里本应用的通知设置页（HarmonyOS 半模态）。
+  ///
+  /// 部分真机的 [requestNotificationPermission] 会直接失败且不弹授权框，
+  /// 这时只能引导用户手动打开开关，见 `LocalNotificationBridge.openSettingsPayload`。
+  static Future<LocalNotificationResult> openNotificationSettings() async {
+    try {
+      final raw = await channel.invokeMethod<dynamic>('openNotificationSettings');
+      return _decodeResult(raw);
+    } on MissingPluginException {
+      return const LocalNotificationResult(ok: false, error: 'unsupported platform');
+    } on PlatformException catch (e) {
+      return LocalNotificationResult(ok: false, error: e.message ?? e.code);
+    }
+  }
+
   static Future<LocalNotificationResult> show({
     required String title,
     required String text,

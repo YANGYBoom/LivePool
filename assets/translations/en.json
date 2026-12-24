@@ -3110,6 +3110,10 @@
   "live_start_notification_test_sent": "Test notification sent",
   "live_start_notification_test_failed": "Failed to send test notification. Check notification permission.",
   "live_start_notification_permission_denied": "Notification permission is not granted. Allow notifications in system settings first.",
+  "live_start_notification_settings_title": "Notifications are off",
+  "live_start_notification_settings_body": "The system refused the permission request, so notifications must be enabled manually. The button below opens this app's notification settings page.",
+  "live_start_notification_settings_action": "Open settings",
+  "live_start_notification_settings_failed": "Cannot open notification settings; enable it under Settings → Notifications manually",
   "live_start_notification_started_title": "{name} is live",
   "live_start_notification_started_body": "{name} is live now",
   "live_start_notification_test_body_room": "Notifications are working. Tap to open {name}'s live room."

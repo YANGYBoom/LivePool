@@ -45,6 +45,31 @@ void main() {
     expect(jsonDecode(calls.last.arguments['payload'] as String), {'roomId': '100', 'platform': 'douyu'});
   });
 
+  test('opens the system notification settings page through the bridge', () async {
+    final calls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(LocalNotificationService.channel, (call) async {
+      calls.add(call);
+      return jsonEncode({'ok': true});
+    });
+
+    final opened = await LocalNotificationService.openNotificationSettings();
+
+    expect(opened.ok, isTrue);
+    expect(calls.single.method, 'openNotificationSettings');
+  });
+
+  test('reports failure when the settings page cannot be opened', () async {
+    messenger.setMockMethodCallHandler(
+      LocalNotificationService.channel,
+      (call) async => jsonEncode({'ok': false, 'error': '1600003'}),
+    );
+
+    final opened = await LocalNotificationService.openNotificationSettings();
+
+    expect(opened.ok, isFalse);
+    expect(opened.error, '1600003');
+  });
+
   test('surfaces native failure without throwing', () async {
     messenger.setMockMethodCallHandler(LocalNotificationService.channel, (call) async {
       return jsonEncode({'ok': false, 'error': 'notification disabled'});
@@ -67,13 +92,7 @@ void main() {
   });
 
   test('reads cold-start notification payload and forwards warm taps', () async {
-    final payload = jsonEncode({
-      'type': 'room',
-      'platform': 'douyu',
-      'roomId': '9999',
-      'nick': '若若',
-      'title': '测试直播',
-    });
+    final payload = jsonEncode({'type': 'room', 'platform': 'douyu', 'roomId': '9999', 'nick': '若若', 'title': '测试直播'});
     messenger.setMockMethodCallHandler(LocalNotificationService.channel, (call) async {
       if (call.method == 'takePendingNotificationPayload') return payload;
       return null;
@@ -90,9 +109,7 @@ void main() {
     final warmTap = LocalNotificationService.taps.first;
     await messenger.handlePlatformMessage(
       LocalNotificationService.channel.name,
-      const StandardMethodCodec().encodeMethodCall(
-        MethodCall('notificationTapped', payload),
-      ),
+      const StandardMethodCodec().encodeMethodCall(MethodCall('notificationTapped', payload)),
       (_) {},
     );
     final received = await warmTap;
