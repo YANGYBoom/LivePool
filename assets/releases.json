@@ -1,3 +1,102 @@
-{
-  "releases": []
-}
+[
+  {
+    "version": "1.1.0",
+    "title": "LivePool v1.1.0-build.5",
+    "date": "2026-12-23",
+    "github": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.1.0",
+    "author": {
+      "name": "YANGYBoom",
+      "avatar": "https://avatars.githubusercontent.com/u/17266013?v=4",
+      "profile": "https://github.com/YANGYBoom"
+    },
+    "changelog": "## v1.1.0（2026-12-27）\n\n### 优化\n\n- **直播选线更快**：选线验证由固定 250ms 轮询改为播放事件唤醒 + 100ms 兜底复核，被新的播放/切线路/重试取代时立即结束等待；回退切换引擎时预创建下一引擎，并在被取代时安全释放。\n- **播放池更稳**：回收操作幂等、去除归还时的重复回收；活跃/预热打开失败会清理分配记录并归还播放器；释放前暂停改为容错处理，避免单个异常把播放器永久滞留在池中；可见度比值在列表刷新时按源内容清理，防止旧比值误触发自动播放。\n- **列表切集不等待存储**：录像/本地列表切集时同步捕获旧项进度并后台写入，保存失败不阻断切集；列表源未变化时不再重复同步播放池。\n- **内存报告**：报告总计改为单次遍历汇总。\n- **鸿蒙刷新率与省电策略**：新增界面刷新率与省电模式设置，在省电 / 均衡 / 性能模式间按设备能力切换，并同步约束弹幕渲染帧率。\n- **安装包瘦身**：内置表情仅保留引用资源并转为 WebP（2.21 MB），MiSans 字体按 GBK 常用字集裁剪，移除未使用的 `libsqlite3.so`，并拆分调试符号；Release HAP 由 74.1 MB 降至 57.9 MB。\n- **弹幕渲染**：主画面、小窗与多画面弹幕各自独立重绘层，主画面/海量模式同屏上限 120 条、小窗 24 条、多画面每格 16 条，减少密集弹幕下的重绘与内存占用。\n\n### 修复\n\n- **鸿蒙端 IPTV 入口**：鸿蒙上隐藏不可用的 IPTV 设置入口与平台项，并清理旧配置中残留的 IPTV 分区选择。\n\n### 验证\n\n- 定向测试 123 项全部通过（鸿蒙 IPTV 入口门禁、Live 播放控制器、播放池编排器、列表播放控制器、内存模块）。\n- `flutter analyze` 0 issues；`git diff --check`、架构校验 `validate_architecture.py --strict` 通过。\n- release HAP 构建成功（57.9 MB，`com.livepool.live_pool`，`buildMode=release`，versionName `1.1.0` / versionCode `5`）；此前已在 `127.0.0.1:5555` 模拟器完成弹幕与字体冒烟，本次归档时模拟器不在线。\n- 归档：`build/release_assets/LivePool-1.1.0.hap`，SHA-256：`84daaabd3f0bedd498f8e8f7ffee6a53adf916b21e15e87e7d9ae542bc11bf04`。\n\n\n> 本 Release 提供的 HAP 为未签名包（release 模式构建），下载后需自行签名再安装。",
+    "files": [
+      {
+        "name": "LivePool-1.1.0-unsigned.hap",
+        "size": "54.87mb",
+        "downloads": 35,
+        "url": "https://github.com/YANGYBoom/LivePool/releases/download/v1.1.0/LivePool-1.1.0-unsigned.hap"
+      }
+    ]
+  },
+  {
+    "version": "1.0.3",
+    "title": "LivePool v1.0.3-build.4",
+    "date": "2026-12-22",
+    "github": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.0.3",
+    "author": {
+      "name": "YANGYBoom",
+      "avatar": "https://avatars.githubusercontent.com/u/17266013?v=4",
+      "profile": "https://github.com/YANGYBoom"
+    },
+    "changelog": "## v1.0.3（2026-12-22）\n\n### 新增\n\n- **封面风格扩展**：内置封面升级为 5 套风格（原生渐变、暗夜霓虹、莫兰迪、糖果撞色、3D 插画），其中「3D 插画」附带 40 张随包原创立体插画；在线风格新增「谷歌表情」。\n- **关注页分组折叠**：已开播 / 暂未开播分组支持点击展开、收起，并记住上次的折叠状态。\n- **平台显示页**：隐藏区块置底显示，并支持记忆展开状态。\n- **全站紧凑标题栏**：统一各页面标题栏与返回键的间距和样式，与播放详情页保持一致（含许可证等系统页面）。\n\n### 修复\n\n- **关注页平台过滤**：关闭显示的平台，其关注直播间不再出现在关注列表、关注数量、其他直播间与多窗口选择器中，重新打开平台后恢复显示。\n- **PK 分屏识别**：扩展全平台多人 PK 分屏布局识别。\n- **关注刷新**：直播聚合关注刷新改用直播列表核验开播状态；首页「正在直播全部」跳转关注页时定位当前平台。\n- **交互细节**：导航菜单排序提示改为页面顶部常驻说明，避免列表重建时反复弹出提示。\n\n### 验证\n\n- 使用 release 模式构建鸿蒙 HAP（未签名包）。\n\n> 本 Release 提供的 HAP 为未签名包（release 模式构建），下载后需自行签名再安装。",
+    "files": [
+      {
+        "name": "LivePool-1.0.3-unsigned.hap",
+        "size": "70.21mb",
+        "downloads": 5,
+        "url": "https://github.com/YANGYBoom/LivePool/releases/download/v1.0.3/LivePool-1.0.3-unsigned.hap"
+      }
+    ]
+  },
+  {
+    "version": "1.0.2",
+    "title": "LivePool v1.0.2-build.3",
+    "date": "2026-12-22",
+    "github": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.0.2",
+    "author": {
+      "name": "YANGYBoom",
+      "avatar": "https://avatars.githubusercontent.com/u/17266013?v=4",
+      "profile": "https://github.com/YANGYBoom"
+    },
+    "changelog": "## v1.0.2（2026-12-22）\n\n### 新增\n\n- **备份与恢复扩展**：新增「平台显示与授权」「直播平台分区管理」「映射合集」备份项；支持导出和恢复分区显隐规则、封面映射与在线封面风格。\n- **映射合集升级**：支持扩展原创封面资源，并可在「映射合集」页面在线切换封面风格。\n- **版本历史页焕新**：新增「最新版本」徽章、移动端版本详情弹窗与 Release 页面直达入口。\n- **发布脚本**：新增 `tool/commit_and_release.sh`，支持提交暂存区改动、修改版本号、构建 release HAP 并发布 GitHub Release。\n\n### 修复\n\n- **PK 分屏识别**：提升虎牙等平台 PK 分屏识别的准确度。\n\n### 验证\n\n- 使用 release 模式构建鸿蒙 HAP（未签名包）。\n\n> 本 Release 提供的 HAP 为未签名包（release 模式构建），下载后需自行签名再安装。",
+    "files": [
+      {
+        "name": "LivePool-1.0.2-unsigned.hap",
+        "size": "68.77mb",
+        "downloads": 2,
+        "url": "https://github.com/YANGYBoom/LivePool/releases/download/v1.0.2/LivePool-1.0.2-unsigned.hap"
+      }
+    ]
+  },
+  {
+    "version": "1.0.1",
+    "title": "LivePool v1.0.1-build.2",
+    "date": "2026-12-21",
+    "github": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.0.1",
+    "author": {
+      "name": "YANGYBoom",
+      "avatar": "https://avatars.githubusercontent.com/u/17266013?v=4",
+      "profile": "https://github.com/YANGYBoom"
+    },
+    "changelog": "本次更新优化了关注列表刷新体验并完善了若干界面细节，版本号 `1.0.1`（构建号 `2`）。\n\n### 修复\n\n- **关注列表刷新**：进入关注列表时改为后台静默刷新，仅在下拉刷新时显示进度条。\n- **界面与交互细节**：优化部分页面入口的展示逻辑与设置项布局。\n\n### 验证\n\n- 相关定向测试全部通过，改动文件静态分析无问题。\n- 使用 release 模式构建鸿蒙 HAP，包内 `versionName=1.0.1`、`versionCode=2`。\n\n---\n\n> 附件为未签名 HAP，安装前需使用自己的发布证书签名，详见 README「快速开始」。",
+    "files": [
+      {
+        "name": "LivePool-1.0.1-unsigned.hap",
+        "size": "68.62mb",
+        "downloads": 2,
+        "url": "https://github.com/YANGYBoom/LivePool/releases/download/v1.0.1/LivePool-1.0.1-unsigned.hap"
+      }
+    ]
+  },
+  {
+    "version": "1.0.0",
+    "title": "LivePool v1.0.0-build.1",
+    "date": "2026-12-21",
+    "github": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.0.0",
+    "author": {
+      "name": "YANGYBoom",
+      "avatar": "https://avatars.githubusercontent.com/u/17266013?v=4",
+      "profile": "https://github.com/YANGYBoom"
+    },
+    "changelog": "LivePool 独立项目的首个版本：基于 [pure_live](https://github.com/liuchuancong/pure_live) 的 HarmonyOS NEXT 原生移植版。播放内核改为系统 AVPlayer + Flutter 外接纹理出画，包名与版本号统一为 `com.livepool.live_pool` / `1.0.0`。\n\n### 新增\n\n- **鸿蒙原生播放内核**：新增 `vendor/media_core_avplayer/`，调用系统 `@ohos.multimedia.media.AVPlayer` 硬解，通过 Flutter 外接纹理出画。直播支持 HLS / HTTP-FLV，点播支持 HTTP(S) / HLS / DASH。\n- **HDS 沉浸底栏**：使用官方 `@kit.UIDesignKit` 的 `HdsTabs` + `barFloatingStyle.systemMaterialEffect`（`IMMERSIVE` + `EXQUISITE`），ArkUI 悬浮胶囊叠在 Flutter 内容之上，背景实时模糊，内容可穿透滚动。\n- **多平台聚合与弹幕**：沿用上游 30+ 直播平台适配器，支持首页热门、分区网格、分类 / 游戏 / 主播搜索、关注与开播状态刷新、实时弹幕与弹幕设置。\n- **主题与设置**：浅色 / 深色 / 跟随系统、主色与主题外观自定义、壁纸与渐变背景；网络代理、缓存与数据管理、历史记录、备份与恢复、播放器内核与解码参数等设置项。\n- **鸿蒙端适配细节**：全屏强制横屏与退出全屏回竖屏、系统返回键处理、弱网起播封面 +「正在缓冲…」遮挡、缓冲中播放键状态修正。\n\n### 变更\n\n- **应用标识统一**：鸿蒙 `bundleName` 与 Android `applicationId` / `namespace` 统一为 `com.livepool.live_pool`，版本号统一为 `1.0.0`。\n- **版本历史来源**：关于页的「历史记录」优先读取本仓库的 GitHub Releases；仓库还没有发布 Release 时，回退解析本文件。\n- **本地 vendor fork**：为鸿蒙适配的 `media_core`、`media_kit`、`flutter_inappwebview`、`flutter_packages` 随仓库分发，保证克隆后可直接构建。\n\n### 已知限制\n\n- 不支持 RTMP 直播（AVPlayer 限制），直播仅支持 HLS / HTTP-FLV。\n- FFmpeg 录制与转码、IPTV / EPG 暂不可用（缺少鸿蒙原生运行库与本地数据库支持）。\n- 起播等待通过封面与转圈遮蔽，码率自适应（弱网降清晰度 / 切 CDN）尚未实现。\n- 仅适配手机端，未适配 TV 与桌面端；部分 `connectivity_plus` 等插件缺少鸿蒙实现，使用超时兜底。\n- Release 提供未签名 HAP，需要自行签名后安装。\n\n### 验证\n\n- Flutter-OH 工程 release / debug HAP 在真机 nova 14 Pro（HarmonyOS 7.0.0.111 / API 26）与 HarmonyOS 模拟器安装、冷启动正常。\n- 首页热门、分区网格、关注列表、设置页签切换正常，HDS 沉浸底栏全程在位。\n- 直播全屏可强制横屏，退出全屏回竖屏；系统返回键可退出全屏并恢复底栏。\n- B 站 HTTP-FLV 直播流可播放，外接纹理正常出画，弹幕叠加正常。\n- 弱网起播显示封面 +「正在缓冲…」，播稳后无缝揭开；中途卡顿由中心转圈接管。\n\n---\n\n> 附件为未签名 HAP，安装前需使用自己的发布证书签名，详见 README「快速开始」。",
+    "files": [
+      {
+        "name": "LivePool-1.0.0-unsigned.hap",
+        "size": "68.59mb",
+        "downloads": 3,
+        "url": "https://github.com/YANGYBoom/LivePool/releases/download/v1.0.0/LivePool-1.0.0-unsigned.hap"
+      }
+    ]
+  }
+]
