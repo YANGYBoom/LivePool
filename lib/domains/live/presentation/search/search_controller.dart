@@ -300,8 +300,11 @@ class SearchController extends GetxController {
       if (!_isCurrent(generation)) continue;
       final capability = LiveSearchCapabilities.forPlatform(batch.site.id);
       final beforeCount = _rawResults.length;
+      final freshRooms = <LiveRoom>[];
       for (final room in batch.rooms) {
-        _rawResults[_roomKey(room)] = room;
+        final key = _roomKey(room);
+        if (!_rawResults.containsKey(key)) freshRooms.add(room);
+        _rawResults[key] = room;
       }
       final addedCount = _rawResults.length - beforeCount;
       if (batch.failed) failures.add(batch.site.name);
@@ -314,7 +317,10 @@ class SearchController extends GetxController {
       );
       completed++;
       pendingSiteCount.v = searchableSites.length - completed;
-      _applyFiltersAndSort();
+      // A next page must not reorder what the user has already scrolled past:
+      // ranking the whole accumulated set would push a new high-audience room
+      // above the current viewport and visibly bounce old cards back into view.
+      _applyFiltersAndSort(appendedRooms: append ? freshRooms : null);
       if (results.isNotEmpty || completed == searchableSites.length) {
         loading.v = false;
       }
@@ -433,9 +439,30 @@ class SearchController extends GetxController {
 
   bool get hasFilteredOfflineResults => _rawResults.isNotEmpty && results.isEmpty && !includeOffline.v;
 
-  void _applyFiltersAndSort() {
+  void _applyFiltersAndSort({Iterable<LiveRoom>? appendedRooms}) {
     if (!_active) return;
     final platformOrder = sites.map((site) => site.id).toList();
+    if (appendedRooms != null) {
+      // Appending a page keeps every already-visible card at its current index
+      // and only ranks the newly arrived cards among themselves at the tail.
+      // Re-sorting the whole pool here is what made "load more" jump the list.
+      final visibleKeys = results.map(_roomKey).toSet();
+      final fresh = <LiveRoom>[];
+      for (final room in appendedRooms) {
+        if (visibleKeys.add(_roomKey(room))) fresh.add(room);
+      }
+      if (fresh.isEmpty) return;
+      results.addAll(
+        LiveSearchRanking.apply(
+          rooms: fresh,
+          mode: sortMode.v,
+          includeOffline: includeOffline.v,
+          platformOrder: platformOrder,
+          audienceCompare: _compareAudience,
+        ),
+      );
+      return;
+    }
     results.assignAll(
       LiveSearchRanking.apply(
         rooms: _rawResults.values,
