@@ -91,8 +91,8 @@ class VersionUtil {
   /// `flutter build hap` 会把它传给 hvigor 覆盖 `AppScope/app.json5` 的
   /// versionName / versionCode，所以只改 app.json5 不生效。
   /// 这两个常量与 `pubspec.yaml` 的版本保持一致（发版时同步修改）。
-  static const String harmonyVersion = '1.1.1';
-  static const int harmonyBuildNumber = 6;
+  static const String harmonyVersion = '1.2.0';
+  static const int harmonyBuildNumber = 7;
 
   static Future<void> initPackageInfo() async {
     try {

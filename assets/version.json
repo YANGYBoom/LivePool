@@ -1,23 +1,23 @@
 {
-  "version": "1.1.1",
-  "build_number": 6,
-  "version_num": 1010100,
+  "version": "1.2.0",
+  "build_number": 7,
+  "version_num": 1020000,
   "android_abis": [
     "armeabi-v7a",
     "arm64-v8a",
     "x86_64"
   ],
-  "version_desc": "version: 1.1.1\n版本更新：\n- 弱网断流自动回退备用线路与低码率\n- 列表封面按显示宽度解码，降低内存占用\n- 播放网络超时与重试参数统一收口\n- 拆分弹幕、直播播放与浏览器模块，提升可维护性\n- 整理内嵌 GetX 本地改动清单，无新增用户功能",
+  "version_desc": "version: 1.2.0\n版本更新：\n- 新增开播提醒本地通知，点击直达直播间\n- 首次使用默认启用热门平台，平台栏支持搜索与更多平台分组\n- 多画面开放 3×3 九宫格，九宫格自动降清晰度，断网恢复自动重连\n- 修复鸿蒙直连 FLV 起播黑屏与多画面渲染问题\n- 弱网自动回退线路、封面按尺寸解码、网络参数统一收口",
   "prerelease": false,
-  "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.1.1-build.6",
+  "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.2.0-build.7",
   "platforms": {
     "android": {
-      "version": "1.1.1",
-      "build_number": 6,
-      "version_num": 1010100,
-      "version_desc": "version: 1.1.1\n版本更新：\n- 弱网断流自动回退备用线路与低码率\n- 列表封面按显示宽度解码，降低内存占用\n- 播放网络超时与重试参数统一收口\n- 拆分弹幕、直播播放与浏览器模块，提升可维护性\n- 整理内嵌 GetX 本地改动清单，无新增用户功能",
+      "version": "1.2.0",
+      "build_number": 7,
+      "version_num": 1020000,
+      "version_desc": "version: 1.2.0\n版本更新：\n- 新增开播提醒本地通知，点击直达直播间\n- 首次使用默认启用热门平台，平台栏支持搜索与更多平台分组\n- 多画面开放 3×3 九宫格，九宫格自动降清晰度，断网恢复自动重连\n- 修复鸿蒙直连 FLV 起播黑屏与多画面渲染问题\n- 弱网自动回退线路、封面按尺寸解码、网络参数统一收口",
       "prerelease": false,
-      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.1.1-build.6",
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.2.0-build.7",
       "android_abis": [
         "armeabi-v7a",
         "arm64-v8a",
@@ -25,37 +25,37 @@
       ]
     },
     "windows": {
-      "version": "1.1.1",
-      "build_number": 6,
-      "version_num": 1010100,
-      "version_desc": "version: 1.1.1\n版本更新：\n- 弱网断流自动回退备用线路与低码率\n- 列表封面按显示宽度解码，降低内存占用\n- 播放网络超时与重试参数统一收口\n- 拆分弹幕、直播播放与浏览器模块，提升可维护性\n- 整理内嵌 GetX 本地改动清单，无新增用户功能",
+      "version": "1.2.0",
+      "build_number": 7,
+      "version_num": 1020000,
+      "version_desc": "version: 1.2.0\n版本更新：\n- 新增开播提醒本地通知，点击直达直播间\n- 首次使用默认启用热门平台，平台栏支持搜索与更多平台分组\n- 多画面开放 3×3 九宫格，九宫格自动降清晰度，断网恢复自动重连\n- 修复鸿蒙直连 FLV 起播黑屏与多画面渲染问题\n- 弱网自动回退线路、封面按尺寸解码、网络参数统一收口",
       "prerelease": false,
-      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.1.1-build.6",
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.2.0-build.7",
       "windows_msix_available": false
     },
     "linux": {
-      "version": "1.1.1",
-      "build_number": 6,
-      "version_num": 1010100,
-      "version_desc": "version: 1.1.1\n版本更新：\n- 弱网断流自动回退备用线路与低码率\n- 列表封面按显示宽度解码，降低内存占用\n- 播放网络超时与重试参数统一收口\n- 拆分弹幕、直播播放与浏览器模块，提升可维护性\n- 整理内嵌 GetX 本地改动清单，无新增用户功能",
+      "version": "1.2.0",
+      "build_number": 7,
+      "version_num": 1020000,
+      "version_desc": "version: 1.2.0\n版本更新：\n- 新增开播提醒本地通知，点击直达直播间\n- 首次使用默认启用热门平台，平台栏支持搜索与更多平台分组\n- 多画面开放 3×3 九宫格，九宫格自动降清晰度，断网恢复自动重连\n- 修复鸿蒙直连 FLV 起播黑屏与多画面渲染问题\n- 弱网自动回退线路、封面按尺寸解码、网络参数统一收口",
       "prerelease": false,
-      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.1.1-build.6"
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.2.0-build.7"
     },
     "macos": {
-      "version": "1.1.1",
-      "build_number": 6,
-      "version_num": 1010100,
-      "version_desc": "version: 1.1.1\n版本更新：\n- 弱网断流自动回退备用线路与低码率\n- 列表封面按显示宽度解码，降低内存占用\n- 播放网络超时与重试参数统一收口\n- 拆分弹幕、直播播放与浏览器模块，提升可维护性\n- 整理内嵌 GetX 本地改动清单，无新增用户功能",
+      "version": "1.2.0",
+      "build_number": 7,
+      "version_num": 1020000,
+      "version_desc": "version: 1.2.0\n版本更新：\n- 新增开播提醒本地通知，点击直达直播间\n- 首次使用默认启用热门平台，平台栏支持搜索与更多平台分组\n- 多画面开放 3×3 九宫格，九宫格自动降清晰度，断网恢复自动重连\n- 修复鸿蒙直连 FLV 起播黑屏与多画面渲染问题\n- 弱网自动回退线路、封面按尺寸解码、网络参数统一收口",
       "prerelease": false,
-      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.1.1-build.6"
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.2.0-build.7"
     },
     "ios": {
-      "version": "1.1.1",
-      "build_number": 6,
-      "version_num": 1010100,
-      "version_desc": "version: 1.1.1\n版本更新：\n- 弱网断流自动回退备用线路与低码率\n- 列表封面按显示宽度解码，降低内存占用\n- 播放网络超时与重试参数统一收口\n- 拆分弹幕、直播播放与浏览器模块，提升可维护性\n- 整理内嵌 GetX 本地改动清单，无新增用户功能",
+      "version": "1.2.0",
+      "build_number": 7,
+      "version_num": 1020000,
+      "version_desc": "version: 1.2.0\n版本更新：\n- 新增开播提醒本地通知，点击直达直播间\n- 首次使用默认启用热门平台，平台栏支持搜索与更多平台分组\n- 多画面开放 3×3 九宫格，九宫格自动降清晰度，断网恢复自动重连\n- 修复鸿蒙直连 FLV 起播黑屏与多画面渲染问题\n- 弱网自动回退线路、封面按尺寸解码、网络参数统一收口",
       "prerelease": false,
-      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.1.1-build.6"
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.2.0-build.7"
     }
   }
 }
