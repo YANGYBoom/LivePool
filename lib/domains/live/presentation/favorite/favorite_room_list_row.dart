@@ -1,9 +1,8 @@
 import 'dart:async';
 
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:remixicon/remixicon.dart';
 import 'package:livepool/core/index.dart';
-import 'package:livepool/core/network/image_cache_manager.dart';
+import 'package:livepool/core/widgets/fallback_network_image.dart';
 import 'package:livepool/domains/live/data/favorite_room_controller.dart';
 import 'package:livepool/domains/live/data/platforms/sites.dart';
 import 'package:livepool/domains/live/presentation/widgets/platform_tab.dart';
@@ -58,16 +57,12 @@ class FavoriteRoomListRow extends StatelessWidget {
                                   color: colors.surfaceContainerHighest,
                                   child: Icon(Icons.live_tv_rounded, size: 22, color: colors.onSurfaceVariant),
                                 )
-                              : CachedNetworkImage(
+                              : FallbackNetworkImage(
                                   imageUrl: coverUrl,
-                                  httpHeaders: networkImageHeaders(coverUrl),
-                                  cacheManager: AppImageCacheManager.instance,
-                                  fit: BoxFit.cover,
                                   memCacheWidth: coverCacheWidth,
-                                  fadeInDuration: Duration.zero,
-                                  fadeOutDuration: Duration.zero,
-                                  placeholder: (context, _) => ColoredBox(color: colors.surfaceContainerHighest),
-                                  errorWidget: (context, _, _) => ColoredBox(
+                                  placeholder: (BuildContext context) =>
+                                      ColoredBox(color: colors.surfaceContainerHighest),
+                                  errorWidget: (BuildContext context) => ColoredBox(
                                     color: colors.surfaceContainerHighest,
                                     child: Icon(Icons.broken_image_outlined, size: 20, color: colors.onSurfaceVariant),
                                   ),

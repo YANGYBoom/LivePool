@@ -12,6 +12,7 @@ import 'package:livepool/shared/platforms/live_site.dart';
 
 // 模块内部相对导入。
 import '../model/plugin_room.dart';
+import '../runtime/plugin_session.dart' show AngelPluginException;
 import 'plugin_danmaku.dart';
 
 /// 调用插件导出函数的入口。生产环境是 [AngelPluginSession.callRaw]，
@@ -299,7 +300,16 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
     if (rooms.isEmpty && page <= 1) {
       _rememberEmptyArea(category.areaType ?? '', category.areaId ?? '');
     }
-    return rooms.map(_toRoom).toList();
+    final List<LiveRoom> list = rooms.map(_toRoom).toList(growable: false);
+    // 记下「房间属于哪个分区」：只在内存里反查的插件（小雅 xiaoya）在详情/取流
+    // 时报 NOT_FOUND 时，可以按这个分区把主播列表重新拉一遍再重试。
+    final String areaId = (category.areaId ?? '').trim();
+    if (areaId.isNotEmpty) {
+      for (final LiveRoom room in list) {
+        _rememberRoomCategory(room.roomId ?? '', areaId);
+      }
+    }
+    return list;
   }
 
   @override
@@ -395,10 +405,10 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
   Future<LiveRoom> getRoomDetail(LiveRoom liveroom) async {
     final String roomId = liveroom.roomId ?? '';
     final String userId = _userIdFor(liveroom);
-    PluginRoomDto detail = await _call<PluginRoomDto>('getRoomDetail', <String, Object?>{
+    PluginRoomDto detail = await _callRoomScoped<PluginRoomDto>('getRoomDetail', <String, Object?>{
       'roomId': roomId,
       'userId': userId,
-    }, PluginRoomDto.fromJson);
+    }, PluginRoomDto.fromJson, roomId);
     detail = await _recoverMetadata(liveroom, detail, timeout: statusCallTimeout);
     // 播放头必须挂在房间上：插件的每条线路都可能要求独立的 UA / Referer，
     // 而纯播放层只从 LiveRoom.httpHeaders 取。这里走缓存（TTL 见
@@ -822,10 +832,12 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
     if (cached != null && cached.isFresh(playbackCacheTtl)) {
       return cached.playback;
     }
-    final List<PluginPlaybackDto> playback = await _call<List<PluginPlaybackDto>>('getPlayback', <String, Object?>{
-      'roomId': roomId,
-      'userId': userId ?? _userIds[roomId] ?? '',
-    }, (Object? json) => _asList(json).map(PluginPlaybackDto.fromJson).toList());
+    final List<PluginPlaybackDto> playback = await _callRoomScoped<List<PluginPlaybackDto>>(
+      'getPlayback',
+      <String, Object?>{'roomId': roomId, 'userId': userId ?? _userIds[roomId] ?? ''},
+      (Object? json) => _asList(json).map(PluginPlaybackDto.fromJson).toList(),
+      roomId,
+    );
     _playbackCache[roomId] = _PlaybackCacheEntry(playback: playback, createdAt: DateTime.now());
     return playback;
   }
@@ -857,6 +869,91 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
     final String raw = await invoker(function, payload).timeout(timeout ?? _callTimeout);
     return parse(raw.isEmpty ? null : jsonDecode(raw));
   }
+
+  /// 插件报「房间不存在」时的错误码/文案。
+  ///
+  /// 部分插件（小雅 xiaoya 2.1.x）把主播列表缓存在 JS 内存里，
+  /// `getRoomDetail`/`getPlayback` 只在这份缓存里按房间号反查。进程重启、插件
+  /// 会话重建，或插件自己的 5 分钟缓存过期后，缓存是空的，任何房间都会报
+  /// `NOT_FOUND` —— 表现就是「直播间详情打不开、点了也不播」。
+  bool _isRoomNotFoundError(Object error) {
+    final String text = error is AngelPluginException
+        ? '${error.code} ${error.message}'
+        : error.toString();
+    final String lower = text.toLowerCase();
+    return lower.contains('not_found') || lower.contains('not found') || lower.contains('room not exist');
+  }
+
+  bool _roomWarmInFlight = false;
+
+  /// 上次列出房间时记下的「房间 → 分区」，供详情兜底按分区预热。
+  String _roomCategoryOf(String roomId) => (_cachedMetadataFor(roomId)['cate'] ?? '').trim();
+
+  /// 把房间所在分区的主播列表拉一遍，让「只在内存里反查」的插件能重新找到它。
+  ///
+  /// 只在这条链路上多花时间：正常插件一次就成功，根本走不到这里。
+  Future<void> _warmPluginRoomCache(String roomId) async {
+    if (roomId.isEmpty || _roomWarmInFlight) return;
+    _roomWarmInFlight = true;
+    try {
+      final String known = _roomCategoryOf(roomId);
+      final List<String> candidates = <String>[];
+      if (known.isNotEmpty) {
+        candidates.add(known);
+      } else {
+        try {
+          final List<LiveArea> areas = await _loadCategoryAreas();
+          candidates.addAll(
+            areas
+                .map((LiveArea area) => (area.areaId ?? '').trim())
+                .where((String areaId) => areaId.isNotEmpty)
+                .take(_warmCategoryLimit),
+          );
+        } on Object {
+          return;
+        }
+      }
+      Future<void> warmOne(String areaId) async {
+        try {
+          await _call<List<PluginRoomDto>>('getRooms', <String, Object?>{
+            'id': areaId,
+            'parentId': '',
+            'page': 1,
+          }, (Object? json) => _asList(json).map(PluginRoomDto.fromJson).toList(), timeout: _warmCallTimeout);
+        } on Object {
+          // 单个分区预热失败不影响其它分区。
+        }
+      }
+
+      for (int start = 0; start < candidates.length; start += _warmConcurrency) {
+        final List<String> batch = candidates.skip(start).take(_warmConcurrency).toList();
+        await Future.wait(batch.map(warmOne));
+      }
+    } finally {
+      _roomWarmInFlight = false;
+    }
+  }
+
+  /// 调房间相关接口，遇到「房间不存在」时预热一次插件缓存再重试。
+  Future<T> _callRoomScoped<T>(
+    String function,
+    Map<String, Object?> payload,
+    T Function(Object? json) parse,
+    String roomId, {
+    Duration? timeout,
+  }) async {
+    try {
+      return await _call<T>(function, payload, parse, timeout: timeout);
+    } on Object catch (error) {
+      if (!_isRoomNotFoundError(error)) rethrow;
+      await _warmPluginRoomCache(roomId);
+      return _call<T>(function, payload, parse, timeout: timeout);
+    }
+  }
+
+  static const int _warmCategoryLimit = 16;
+  static const int _warmConcurrency = 4;
+  static const Duration _warmCallTimeout = Duration(seconds: 10);
 
   LiveRoom _toRoom(PluginRoomDto dto) {
     _rememberUserId(dto);
@@ -956,6 +1053,22 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
       return const <String, String>{};
     }
     return _metadataCache()[key] ?? const <String, String>{};
+  }
+
+  /// 记下房间所属分区（只为了让 `_warmPluginRoomCache` 能定向预热）。
+  void _rememberRoomCategory(String roomId, String areaId) {
+    final String key = roomId.trim();
+    final String cate = areaId.trim();
+    if (key.isEmpty || cate.isEmpty) {
+      return;
+    }
+    final Map<String, Map<String, String>> cache = _metadataCache();
+    final Map<String, String> current = cache[key] ?? const <String, String>{};
+    if (current['cate'] == cate) {
+      return;
+    }
+    cache[key] = <String, String>{...current, 'cate': cate};
+    _scheduleMetadataPersist();
   }
 
   void _rememberMetadata({required String roomId, String? title, String? nick, String? cover, String? avatar}) {

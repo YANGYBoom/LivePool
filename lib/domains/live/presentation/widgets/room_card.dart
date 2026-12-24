@@ -2,9 +2,8 @@ import 'dart:async';
 
 import 'package:remixicon/remixicon.dart';
 import 'package:livepool/core/index.dart';
-import 'package:livepool/core/network/image_cache_manager.dart';
 import 'package:livepool/core/widgets/common_avatar.dart';
-import 'package:cached_network_image/cached_network_image.dart';
+import 'package:livepool/core/widgets/fallback_network_image.dart';
 import 'package:livepool/core/platform/share_command_handler.dart';
 import 'package:livepool/domains/live/presentation/tags/tag_management_controller.dart';
 import 'package:livepool/core/utils/event_bus.dart';
@@ -90,20 +89,12 @@ class RoomCard extends StatelessWidget {
     // and CPU spikes during refresh and tab switching.
     return Obx(() {
       final epoch = SettingsService.to.cache.imageCacheEpoch.value;
-      return CachedNetworkImage(
+      return FallbackNetworkImage(
         imageUrl: coverUrl,
-        cacheKey: epoch == 0 ? coverUrl : '$coverUrl#$epoch',
-        httpHeaders: networkImageHeaders(coverUrl),
-        cacheManager: AppImageCacheManager.instance,
-        fit: BoxFit.cover,
-        filterQuality: FilterQuality.low,
+        cacheKeySuffix: epoch == 0 ? null : '$epoch',
         memCacheWidth: cacheWidth,
-        // maxWidthDiskCache: 720,
-        fadeInDuration: Duration.zero,
-        fadeOutDuration: Duration.zero,
-        useOldImageOnUrlChange: true,
-        placeholder: (context, _) => _coverPlaceholder(context, isDark),
-        errorWidget: (context, _, _) => _coverFallback(context),
+        placeholder: (BuildContext context) => _coverPlaceholder(context, isDark),
+        errorWidget: (BuildContext context) => _coverFallback(context),
       );
     });
   }
@@ -907,6 +898,14 @@ class RoomCard extends StatelessWidget {
         AudienceMetricType.followers => 'audience_followers',
         AudienceMetricType.unknown => 'audience_count',
       };
+      // 插件平台（小雅等）根本没有人数口径：它们的 `watching` 只是占位 "0"，
+      // 每张卡片都挂一枚「待刷新」既没信息量又像加载失败。真正会补齐的数据
+      // （B 站/虎牙的真实在线、实时心跳）不属于这一档，仍然照常显示待刷新。
+      final bool neverMeasured =
+          value.isEmpty && type == AudienceMetricType.unknown && !room.supportsRealOnlineCount;
+      if (neverMeasured) {
+        return const SizedBox.shrink();
+      }
       final displayValue = value.isEmpty ? i18n('audience_waiting') : readableCount(value);
       return CoverMetricBadge(
         key: const ValueKey('cover-audience-metric'),

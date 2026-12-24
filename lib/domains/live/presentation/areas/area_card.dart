@@ -3,10 +3,9 @@ import 'dart:math' as math;
 
 import 'package:livepool/core/index.dart';
 import 'package:livepool/domains/live/presentation/areas/category_artwork.dart';
-import 'package:livepool/core/network/image_cache_manager.dart';
+import 'package:livepool/core/widgets/fallback_network_image.dart';
 import 'package:livepool/domains/live/presentation/areas/area_cover_artwork_view.dart';
 import 'package:livepool/domains/live/presentation/areas/area_pic_mapper.dart';
-import 'package:cached_network_image/cached_network_image.dart';
 import 'package:livepool/shared/platforms/cc/cc_catalog.dart';
 import 'package:livepool/domains/live/data/platforms/sites.dart';
 
@@ -86,20 +85,14 @@ class _AreaCardState extends State<AreaCard> {
         builder: (context, constraints) {
           final logicalWidth = constraints.maxWidth.isFinite ? constraints.maxWidth : 160.0;
           final cacheWidth = (logicalWidth * MediaQuery.devicePixelRatioOf(context)).round().clamp(160, 512).toInt();
-          return CachedNetworkImage(
-            cacheKey: epoch == 0 ? imageUrl : '$imageUrl#$epoch',
+          // 平台封面可能是插件自建图片代理包出来的地址，代理下线时
+          // [FallbackNetworkImage] 会自动回源重试一次；仍失败才切到精选映射/首字。
+          return FallbackNetworkImage(
             imageUrl: imageUrl,
-            httpHeaders: networkImageHeaders(imageUrl),
-            cacheManager: AppImageCacheManager.instance,
-            fit: BoxFit.cover,
+            cacheKeySuffix: epoch == 0 ? null : '$epoch',
             alignment: categoryArtworkAlignment(imageUrl),
-            filterQuality: FilterQuality.low,
             memCacheWidth: cacheWidth,
-            // maxWidthDiskCache: 512,
-            fadeInDuration: Duration.zero,
-            fadeOutDuration: Duration.zero,
-            useOldImageOnUrlChange: true,
-            placeholder: (context, url) => ColoredBox(
+            placeholder: (BuildContext context) => ColoredBox(
               color: Theme.of(context).colorScheme.surfaceContainerLow,
               child: Center(
                 child: Icon(
@@ -108,7 +101,7 @@ class _AreaCardState extends State<AreaCard> {
                 ),
               ),
             ),
-            errorWidget: (context, url, error) {
+            errorWidget: (BuildContext context) {
               // 平台封面失效：先切到精选映射重试，仍失败则显示首字占位。
               if (!_coverFailed) {
                 WidgetsBinding.instance.addPostFrameCallback((_) {

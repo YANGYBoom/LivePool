@@ -1,8 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:livepool/get/get.dart';
-import 'package:livepool/core/network/image_cache_manager.dart';
 import 'package:livepool/core/network/network_image_url.dart';
-import 'package:cached_network_image/cached_network_image.dart';
+import 'package:livepool/core/widgets/fallback_network_image.dart';
 import 'package:livepool/core/config/settings_service.dart';
 
 class CommonAvatar extends StatelessWidget {
@@ -43,20 +42,13 @@ class CommonAvatar extends StatelessWidget {
         width: size,
         height: size,
         child: ClipOval(
-          child: CachedNetworkImage(
+          child: FallbackNetworkImage(
             imageUrl: normalizedAvatarUrl,
-            cacheKey: epoch == 0 ? normalizedAvatarUrl : '$normalizedAvatarUrl#$epoch',
-            httpHeaders: networkImageHeaders(normalizedAvatarUrl),
-            cacheManager: AppImageCacheManager.instance,
-            fit: BoxFit.cover,
-            filterQuality: FilterQuality.low,
+            cacheKeySuffix: epoch == 0 ? null : '$epoch',
             memCacheWidth: (size * MediaQuery.devicePixelRatioOf(context)).round().clamp(48, 256).toInt(),
-            // maxWidthDiskCache: 256,
-            fadeInDuration: Duration.zero,
-            fadeOutDuration: Duration.zero,
-            useOldImageOnUrlChange: true,
-            placeholder: (_, _) => Container(color: Theme.of(context).disabledColor.withValues(alpha: 0.2)),
-            errorWidget: (_, _, _) => fallback(),
+            placeholder: (BuildContext context) =>
+                Container(color: Theme.of(context).disabledColor.withValues(alpha: 0.2)),
+            errorWidget: (BuildContext context) => fallback(),
           ),
         ),
       );
