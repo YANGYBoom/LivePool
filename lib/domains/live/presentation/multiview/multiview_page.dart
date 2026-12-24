@@ -458,7 +458,13 @@ class _MultiviewPageState extends State<MultiviewPage> {
                 size: 22,
                 color: muted ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant,
               ),
-              onPressed: controller.toggleMuteAll,
+              onPressed: () {
+                if (SettingsService.to.vol.forceMute) {
+                  ToastUtil.show(i18n('forced_mute_locked'));
+                  return;
+                }
+                unawaited(controller.toggleMuteAll());
+              },
             );
           }),
           // The selected room volume is available in every layout. In focus
@@ -764,6 +770,11 @@ class _MultiviewPageState extends State<MultiviewPage> {
   }
 
   void _showVolumeSheet(int cellIndex) {
+    if (SettingsService.to.vol.forceMute) {
+      // 固定静音下调节分屏音量听不出差别，直接说明去哪里关闭。
+      ToastUtil.show(i18n('forced_mute_locked'));
+      return;
+    }
     var value = controller.cellVolume(cellIndex);
     final room = controller.cells[cellIndex].room;
     showModalBottomSheet(

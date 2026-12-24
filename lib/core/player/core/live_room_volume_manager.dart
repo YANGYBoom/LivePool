@@ -12,9 +12,11 @@ class LiveRoomVolumeManager {
     return "room_vol_${platform.toLowerCase().trim()}_${roomId.trim()}";
   }
 
+  /// 房间的记忆音量。
+  ///
+  /// 固定静音不在这里返回 0：它由播放器输出自己压住，记忆音量必须保持
+  /// 原值，否则解除固定静音后所有直播间都会变成 0 且再也调不回来。
   static double getRoomVolume(LiveRoom liveroom) {
-    if (SettingsService.to.vol.globalVolumeMute.v) return 0.0;
-
     final key = _getVolumeKey(liveroom);
     final volume = SettingsService.to.vol.roomVolumes[key];
 

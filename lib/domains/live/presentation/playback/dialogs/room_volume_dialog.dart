@@ -80,15 +80,19 @@ class _RoomVolumeEditorState extends State<_RoomVolumeEditor> {
     });
 
     final targetVolume = _mute ? 0.0 : (widget.isMobile ? _mobileVolume : _desktopVolume);
+    final volume = SettingsService.to.vol;
+    final previousMute = volume.globalVolumeMute.v;
+    // 先落开关状态再下发音量：固定静音期间播放器会把音量锁在 0，
+    // 若顺序反过来，用户在这里解除静音时会被旧状态立刻又压回 0。
+    if (previousMute != _mute) volume.globalVolumeMute.v = _mute;
     try {
       await widget.applyVolume(targetVolume);
       if (!mounted) return;
-      final volume = SettingsService.to.vol;
-      volume.globalVolumeMute.v = _mute;
       volume.defaultMobileVolume.v = _mobileVolume;
       volume.defaultDesktopVolume.v = _desktopVolume;
       Navigator.of(context).pop();
     } catch (_) {
+      if (previousMute != _mute) volume.globalVolumeMute.v = previousMute;
       if (!mounted) return;
       setState(() {
         _saving = false;
@@ -128,7 +132,7 @@ class _RoomVolumeEditorState extends State<_RoomVolumeEditor> {
                         SwitchListTile(
                           key: const ValueKey('room-volume-mute'),
                           title: Text(i18n('global_mute')),
-                          subtitle: Text(i18n('global_mute_subtitle')),
+                          subtitle: Text(i18n('global_mute_short')),
                           secondary: Icon(
                             _mute ? Icons.volume_off : Icons.volume_up,
                             color: _mute ? theme.colorScheme.error : theme.colorScheme.primary,

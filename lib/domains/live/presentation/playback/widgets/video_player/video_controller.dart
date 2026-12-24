@@ -390,6 +390,7 @@ class VideoController with ChangeNotifier implements DanmakuSettingsSource, Play
   final VolumeController? _injectedVolumeController;
   static const _volumeOperationTimeout = Duration(seconds: 2);
   int _volumeRevision = 0;
+  bool _muteLockBound = false;
   bool get _usesSystemVolume => PlatformHelper.supportsVolumeController || _injectedVolumeController != null;
   bool get _ownsVolume => !_isDisposed && _playerManager.ownsVideoController(this);
   late final BarrageController danmakuController;
@@ -446,7 +447,7 @@ class VideoController with ChangeNotifier implements DanmakuSettingsSource, Play
        _dbService = dbService ?? (Get.isRegistered<DbService>() ? Get.find<DbService>() : null),
        _livePlayController = livePlayController ?? Get.find<LivePlayController>(),
        _loadEpgProgrammes = epgProgrammeLoader {
-    currentVolume.value = room.getSavedVolume();
+    currentVolume.value = _settingsService.vol.forceMute ? 0.0 : room.getSavedVolume();
     _initControllers();
     _initPagesConfig();
   }
@@ -493,6 +494,13 @@ class VideoController with ChangeNotifier implements DanmakuSettingsSource, Play
     // overwrote the page with a false `playing` state.
     initPlayerListener();
 
+    // 固定静音在播放中翻转时，界面音量必须跟着回到 / 离开 0，但真正的
+    // 静音由播放门面执行（它不会去改系统媒体音量）。
+    if (!_muteLockBound) {
+      _muteLockBound = true;
+      _addSubscription(_settingsService.vol.globalVolumeMute.stream.listen((_) => _onForcedMuteChanged()));
+    }
+
     await _initVolumeController();
     _diag('room init: volume ok owns=$_ownsVolume '.trim());
     if (!_ownsVolume) return;
@@ -534,10 +542,10 @@ class VideoController with ChangeNotifier implements DanmakuSettingsSource, Play
       final revision = _volumeRevision;
       final observed = await _volumeController.getVolume().timeout(_volumeOperationTimeout);
       if (!_ownsVolume || revision != _volumeRevision || !observed.isFinite) return;
-      if (_settingsService.vol.globalVolumeMute.v) {
-        // Global mute is an explicit app-wide request. It remains the only
-        // preference allowed to change the shared device stream on entry.
-        await setVolume(0.0);
+      if (_settingsService.vol.forceMute) {
+        // 固定静音只作用于本应用：开播时播放器已按 0 打开，这里把界面
+        // 同步到 0，但绝不去写共享的系统媒体音量（那会静音其它应用）。
+        currentVolume.value = 0.0;
         return;
       }
       // Android/iOS media volume belongs to the device, not to an individual
@@ -550,6 +558,31 @@ class VideoController with ChangeNotifier implements DanmakuSettingsSource, Play
     } catch (error, stack) {
       // An optional volume plugin must not prevent the room from opening.
       log('Initialize system volume failed', name: 'VideoController.Volume', error: error, stackTrace: stack);
+    }
+  }
+
+  /// 固定静音开关翻转后只同步界面音量。
+  ///
+  /// 播放器输出由 [LivePlayerFacade] 锁定 / 放开，这里既不写系统媒体音量，
+  /// 也不重复下发播放器音量，避免两处同时写同一个播放器。
+  Future<void> _onForcedMuteChanged() async {
+    if (!_ownsVolume) return;
+    _volumeRevision++;
+    if (_settingsService.vol.forceMute) {
+      currentVolume.value = 0.0;
+      return;
+    }
+    if (!_usesSystemVolume) {
+      final saved = room.getSavedVolume();
+      currentVolume.value = saved.isFinite ? saved.clamp(0.0, 1.0).toDouble() : 0.0;
+      return;
+    }
+    try {
+      final observed = await _volumeController.getVolume().timeout(_volumeOperationTimeout);
+      if (!_ownsVolume || !observed.isFinite) return;
+      currentVolume.value = observed.clamp(0.0, 1.0).toDouble();
+    } catch (error, stack) {
+      log('Refresh volume after mute change failed', name: 'VideoController.Volume', error: error, stackTrace: stack);
     }
   }
 
@@ -778,6 +811,12 @@ class VideoController with ChangeNotifier implements DanmakuSettingsSource, Play
     final volumeSub = _volumeController.addListener((volume) {
       if (!_ownsVolume || !volume.isFinite) return;
       _volumeRevision++;
+      if (_settingsService.vol.forceMute) {
+        // 硬件音量键改的是系统媒体音量，改不动本应用的输出；界面保持 0，
+        // 也不把设备音量写回房间记忆，免得解除静音后莫名其妙变小。
+        currentVolume.value = 0.0;
+        return;
+      }
       final resolved = volume.clamp(0.0, 1.0).toDouble();
       currentVolume.value = resolved;
       unawaited(room.saveCurrentVolume(resolved));
@@ -800,6 +839,8 @@ class VideoController with ChangeNotifier implements DanmakuSettingsSource, Play
 
   Future<double?> volume() async {
     if (!_ownsVolume) return null;
+    // 固定静音期间可听音量恒为 0，界面不该显示出实际听不到的数值。
+    if (_settingsService.vol.forceMute) return 0.0;
     if (!_usesSystemVolume) return room.getSavedVolume();
     final revision = _volumeRevision;
     try {
@@ -822,6 +863,14 @@ class VideoController with ChangeNotifier implements DanmakuSettingsSource, Play
   /// transactional UI can retain its draft when the platform write fails.
   Future<bool> trySetVolume(double value) async {
     if (!_ownsVolume || !value.isFinite) return false;
+    if (_settingsService.vol.forceMute) {
+      // 固定静音期间任何来源的音量请求（播放页静音键、滑杆、键盘快捷键、
+      // 房间音量弹窗）都不生效：既不动系统媒体音量，也不把 0 写回房间。
+      _volumeRevision++;
+      currentVolume.value = 0.0;
+      await _playerManager.setVolume(0.0);
+      return true;
+    }
     final revision = ++_volumeRevision;
     final resolved = value.clamp(0.0, 1.0).toDouble();
     try {
@@ -1649,7 +1698,15 @@ class VideoController with ChangeNotifier implements DanmakuSettingsSource, Play
   Future<double?> uiVolume() => volume();
 
   @override
-  Future<void> uiSetVolume(double value) => setVolume(value);
+  Future<void> uiSetVolume(double value) async {
+    if (_settingsService.vol.forceMute) {
+      // 固定静音下音量手势不改变任何状态：既不动系统媒体音量，
+      // 也不让手势 HUD 显示一个实际听不到的数值。
+      currentVolume.value = 0.0;
+      return;
+    }
+    await setVolume(value);
+  }
 
   @override
   Future<double?> uiBrightness() async {

@@ -5,6 +5,7 @@ import 'package:livepool/core/utils/i18n.dart';
 import 'package:livepool/core/platform/platform_utils.dart';
 import 'package:livepool/core/storage/hive_rx.dart';
 import 'package:livepool/core/config/settings_service.dart';
+import 'package:livepool/core/widgets/toast_util.dart';
 import 'package:livepool/domains/live/presentation/playback/widgets/video_player/video_controller.dart';
 
 class OverlayVolumeControl extends StatefulWidget {
@@ -66,7 +67,7 @@ class _OverlayVolumeControlState extends State<OverlayVolumeControl> {
     final v = SettingsService.to.vol;
     _volumeListener = v.globalVolumeMute.stream.listen((_) => _updateVolumeFromGlobal());
     final platformDefault = PlatformUtils.isMobile ? v.defaultMobileVolume : v.defaultDesktopVolume;
-    _platformVolWorker = platformDefault.stream.listen((_) => _updateVolumeFromGlobal());
+    _platformVolWorker = platformDefault.stream.listen((_) => _applyPlatformDefaultVolume());
   }
 
   bool _owns(VideoController owner, int generation) =>
@@ -100,19 +101,49 @@ class _OverlayVolumeControlState extends State<OverlayVolumeControl> {
 
   void _updateVolumeFromGlobal() {
     if (!mounted) return;
+    _valueRevision++;
+    if (SettingsService.to.vol.forceMute) {
+      // 固定静音的静音由播放门面执行：这里只把界面按到 0，
+      // 不去写系统媒体音量，否则会连带静音其它应用。
+      setState(() {
+        if (_volume > 0) _lastVolume = _volume;
+        _volume = 0.0;
+      });
+      _overlayEntry?.markNeedsBuild();
+      return;
+    }
+    unawaited(_refreshVolumeFromController());
+  }
+
+  /// 解除固定静音后按播放器真实可听音量回显。
+  Future<void> _refreshVolumeFromController() async {
+    final owner = controller;
+    final generation = _controllerGeneration;
+    final revision = _valueRevision;
+    try {
+      final volume = await owner.volume();
+      if (!_owns(owner, generation) || revision != _valueRevision || volume == null || !volume.isFinite) return;
+      _displayVolume(volume);
+    } catch (error) {
+      debugPrint('Volume overlay refresh failed: $error');
+    }
+  }
+
+  /// 默认音量滑杆变化时把新值下发到当前直播间。
+  ///
+  /// 固定静音期间不下发：此时任何音量请求都会被锁回 0，改了也听不出来，
+  /// 还会白写一次系统媒体音量。
+  void _applyPlatformDefaultVolume() {
+    if (!mounted) return;
     final v = SettingsService.to.vol;
+    if (v.forceMute) return;
     final raw = PlatformUtils.isMobile ? v.defaultMobileVolume.v : v.defaultDesktopVolume.v;
     if (!raw.isFinite) return;
     final platformVolume = raw.clamp(0.0, 1.0).toDouble();
     _valueRevision++;
     setState(() {
-      if (v.globalVolumeMute.v) {
-        if (_volume > 0) _lastVolume = _volume;
-        _volume = 0.0;
-      } else {
-        _volume = platformVolume;
-        _lastVolume = _volume;
-      }
+      _volume = platformVolume;
+      _lastVolume = platformVolume;
     });
 
     unawaited(controller.setVolume(_volume));
@@ -132,6 +163,10 @@ class _OverlayVolumeControlState extends State<OverlayVolumeControl> {
   }
 
   void _handleToggleMute() {
+    if (SettingsService.to.vol.forceMute) {
+      ToastUtil.show(i18n('forced_mute_locked'));
+      return;
+    }
     _valueRevision++;
     setState(() {
       if (_volume > 0) {
@@ -146,6 +181,10 @@ class _OverlayVolumeControlState extends State<OverlayVolumeControl> {
   }
 
   void _showVolumeBar() {
+    if (SettingsService.to.vol.forceMute) {
+      ToastUtil.show(i18n('forced_mute_locked'));
+      return;
+    }
     if (_overlayEntry != null || !mounted) return;
     final owner = controller;
     final generation = _controllerGeneration;
@@ -269,6 +308,11 @@ class _OverlayVolumeControlState extends State<OverlayVolumeControl> {
   }
 
   void _applyVolume(double value) {
+    if (SettingsService.to.vol.forceMute) {
+      // 固定静音期间滑杆与无障碍增减都不生效，只提示去哪里关闭。
+      ToastUtil.show(i18n('forced_mute_locked'));
+      return;
+    }
     final newVolume = value.clamp(0.0, 1.0).toDouble();
     if (newVolume != _volume) {
       _valueRevision++;
@@ -285,14 +329,15 @@ class _OverlayVolumeControlState extends State<OverlayVolumeControl> {
   Widget build(BuildContext context) {
     IconData icon = _volume == 0 ? Icons.volume_off : (_volume < 0.5 ? Icons.volume_down : Icons.volume_up);
     final percentage = (_volume * 100).round();
+    final lockedMute = SettingsService.to.vol.forceMute;
 
     return Semantics(
       label: i18n('room_volume'),
-      value: '$percentage%',
-      increasedValue: _volume < 1 ? '${((_volume + 0.05).clamp(0.0, 1.0) * 100).round()}%' : null,
-      decreasedValue: _volume > 0 ? '${((_volume - 0.05).clamp(0.0, 1.0) * 100).round()}%' : null,
-      onIncrease: _volume < 1 ? () => _applyVolume(_volume + 0.05) : null,
-      onDecrease: _volume > 0 ? () => _applyVolume(_volume - 0.05) : null,
+      value: lockedMute ? i18n('forced_mute_locked') : '$percentage%',
+      increasedValue: !lockedMute && _volume < 1 ? '${((_volume + 0.05).clamp(0.0, 1.0) * 100).round()}%' : null,
+      decreasedValue: !lockedMute && _volume > 0 ? '${((_volume - 0.05).clamp(0.0, 1.0) * 100).round()}%' : null,
+      onIncrease: !lockedMute && _volume < 1 ? () => _applyVolume(_volume + 0.05) : null,
+      onDecrease: !lockedMute && _volume > 0 ? () => _applyVolume(_volume - 0.05) : null,
       child: CompositedTransformTarget(
         link: _layerLink,
         child: MouseRegion(
@@ -309,7 +354,7 @@ class _OverlayVolumeControlState extends State<OverlayVolumeControl> {
             visualDensity: VisualDensity.standard,
             constraints: const BoxConstraints(minWidth: kMinInteractiveDimension, minHeight: kMinInteractiveDimension),
             icon: Icon(icon, color: Colors.white, size: 24),
-            tooltip: _volume == 0 ? i18n('cancel_mute') : i18n('mute'),
+            tooltip: lockedMute ? i18n('forced_mute_locked') : (_volume == 0 ? i18n('cancel_mute') : i18n('mute')),
           ),
         ),
       ),

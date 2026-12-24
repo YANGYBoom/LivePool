@@ -7,6 +7,12 @@ import 'package:livepool/core/storage/hive_rx.dart';
 class VolumeSettingsController extends GetxController {
   final RxDouble defaultMobileVolume = hiveDouble('defaultMobileVolume', 0.5);
   final RxDouble defaultDesktopVolume = hiveDouble('defaultDesktopVolume', 1.0);
+
+  /// 固定静音：应用内播放始终静音，默认关闭。
+  ///
+  /// 旧语义是把系统媒体音量写成 0 —— 那会连带静音其它应用，而且按一下
+  /// 音量键就能把它推回去。现在它只锁播放器自己的输出，设备媒体音量保持
+  /// 原样，所以硬件音量键、后台播放和系统音量变化都无法让本应用出声。
   final RxBool globalVolumeMute = hiveBool('globalVolumeMute', false);
   final RxString _roomVolumesRaw = hiveString('roomVolumes', '{}');
   final RxMap<String, double> rxRoomVolumes = <String, double>{}.obs;
@@ -52,6 +58,21 @@ class VolumeSettingsController extends GetxController {
     return Platform.isAndroid || Platform.isIOS
         ? normalizeVolume(defaultMobileVolume.v, fallback: 0.5)
         : normalizeVolume(defaultDesktopVolume.v, fallback: 1.0);
+  }
+
+  /// 固定静音是否生效。
+  ///
+  /// 生效期间播放器输出被锁在 0，但系统媒体音量、其它应用完全不受影响。
+  bool get forceMute => globalVolumeMute.v;
+
+  /// 固定静音期间任何来源的音量请求都落到 0，解除后按原值放行。
+  double clampForcedMute(double volume) => resolveForcedMute(forceMute, volume);
+
+  /// 纯函数版本，便于在没有设置容器时验证锁定语义。
+  static double resolveForcedMute(bool muted, double volume) {
+    if (muted) return 0.0;
+    if (!volume.isFinite) return 0.0;
+    return volume.clamp(0.0, 1.0).toDouble();
   }
 
   void setCurrentPlatformDefaultVolume(double volume) {

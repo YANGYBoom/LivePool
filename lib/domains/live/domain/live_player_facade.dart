@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/material.dart';
 import 'package:livepool/core/config/playback_network_config.dart';
+import 'package:livepool/core/config/settings_service.dart';
 import 'package:livepool/get/get.dart';
 import 'package:media_core/media_core.dart';
 import 'package:media_core_live/media_core_live.dart';
@@ -77,6 +78,8 @@ final class LivePlayerFacade {
   PlaybackSourceInterceptor? _sourceInterceptor;
 
   PlaybackSourceResolver? _sourceResolver;
+
+  StreamSubscription<bool>? _muteLockSub;
 
   final PlaybackRecoveryPolicy recoveryPolicy;
   late final PlaybackRecoveryCoordinator _recovery;
@@ -338,7 +341,11 @@ final class LivePlayerFacade {
       ),
       preferredBackend: backendIdOfEngine(preferredEngine),
     );
-    return !_disposed && identical(_room, room);
+    if (_disposed || !identical(_room, room)) return false;
+    // 自动恢复同样是"重新开一次流"：固定静音要在这里再落一次，
+    // 不能让恢复后的新起播把声音放出来。
+    await setVolume(_openVolumeFor(room));
+    return true;
   }
 
   Future<void> play(
@@ -369,6 +376,7 @@ final class LivePlayerFacade {
     _room = liveroom;
     _lastHeaders = Map<String, String>.unmodifiable(headers);
     _lastLines = List<String>.unmodifiable(urls);
+    _listenForcedMute();
 
     // The caller's sourceSelection (the quality confirmation from the stream
     // switch) is authoritative: dropping it left the quality label pinned on the
@@ -445,6 +453,7 @@ final class LivePlayerFacade {
     _room = liveroom;
     _lastHeaders = const {};
     _lastLines = const [];
+    _listenForcedMute();
     OpenVolume.pending = _openVolumeFor(liveroom);
     await _prepareNowPlaying(liveroom);
     await _controller.play(
@@ -557,19 +566,39 @@ final class LivePlayerFacade {
     return _controller.resume();
   }
 
-  Future<void> setVolume(double volume) => _controller.setVolume(volume.clamp(0.0, 1.0));
+  /// 固定静音期间把播放器输出锁在 0：系统媒体音量不动，所以其它应用和
+  /// 硬件音量键都无法把本应用推回有声。
+  Future<void> setVolume(double volume) {
+    final target = SettingsService.to.vol.clampForcedMute(volume.clamp(0.0, 1.0));
+    return _controller.setVolume(target);
+  }
 
   /// 系统音量滑杆平台(Android/iOS)上,房间内滑杆控制的是系统音量;
   /// 播放器内部增益必须恒定 1.0 —— 开屏若应用房间记忆音量(默认 0.5),
   /// 滑杆显示 100% 而实际只有一半增益,用户既看不到也改不了这层衰减。
   /// 无系统音量控制的平台保留房间记忆音量。
   double _openVolumeFor(LiveRoom? room) {
+    // 固定静音要在开播那一刻就落在播放器身上：既避免首帧漏音，也不必去
+    // 改系统媒体音量（那会连带静音其它应用）。
+    if (SettingsService.to.vol.forceMute) return 0.0;
     if (Platform.isAndroid || Platform.isIOS) return 1.0;
     return (room?.getSavedVolume() ?? 1.0).clamp(0.0, 1.0);
   }
 
   Future<void> setAudioOnly(bool audioOnly) => _controller.setAudioOnly(audioOnly);
   void setPresentationVisible(bool visible) => _controller.setPresentationVisible(visible);
+
+  /// 开关在播放中翻转也要立刻生效：否则用户在设置页打开固定静音后，
+  /// 当前这一路直播还会一直响到下次开播。
+  void _listenForcedMute() {
+    if (_muteLockSub != null) return;
+    _muteLockSub = SettingsService.to.vol.globalVolumeMute.stream.listen((_) {
+      if (_disposed) return;
+      final room = _room;
+      if (room == null) return;
+      unawaited(setVolume(_openVolumeFor(room)));
+    });
+  }
 
   Future<void> switchEngine(PlayerEngine engine, {bool isManual = false, bool resumeCurrentSource = true}) async {
     _recovery.cancelForUserAction();
@@ -600,6 +629,10 @@ final class LivePlayerFacade {
         ),
         preferredBackend: backendIdOfEngine(engine),
       );
+      // 换内核会重建播放器：固定静音必须在重建后再落一次，
+      // 否则新引擎按默认 100% 起播，静音要等到下一次开播才回来。
+      final room = _room;
+      if (room != null) await setVolume(_openVolumeFor(room));
     }
   }
 
@@ -1192,6 +1225,8 @@ final class LivePlayerFacade {
     await _stateSub?.cancel();
     await _playingSub?.cancel();
     await _errorSub?.cancel();
+    await _muteLockSub?.cancel();
+    _muteLockSub = null;
     await _controller.dispose();
     await _stateSubject.close();
     await _playingSubject.close();
@@ -1421,10 +1456,7 @@ class _PipOverlayViewState extends State<_PipOverlayView> {
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 16),
-              OutlinedButton(
-                onPressed: () => unawaited(facade.exitPip()),
-                child: Text(i18n('pip_back_to_app')),
-              ),
+              OutlinedButton(onPressed: () => unawaited(facade.exitPip()), child: Text(i18n('pip_back_to_app'))),
             ],
           ),
         ),

@@ -13,12 +13,7 @@ class VideoKeyboardShortcuts extends StatefulWidget {
   /// 播放器那套展示态退出，只能交给播放页自己的控制器收起外壳并恢复系统栏。
   final Future<void> Function()? onExitWebFullscreen;
 
-  const VideoKeyboardShortcuts({
-    super.key,
-    required this.controller,
-    required this.child,
-    this.onExitWebFullscreen,
-  });
+  const VideoKeyboardShortcuts({super.key, required this.controller, required this.child, this.onExitWebFullscreen});
 
   @override
   State<VideoKeyboardShortcuts> createState() => _VideoKeyboardShortcutsState();
@@ -154,6 +149,10 @@ class _VideoKeyboardShortcutsState extends State<VideoKeyboardShortcuts> {
   }
 
   void _adjustVolume(VideoController controller, double step) {
+    if (SettingsService.to.vol.forceMute) {
+      ToastUtil.show(i18n('forced_mute_locked'));
+      return;
+    }
     unawaited(() async {
       final volume = await controller.volume();
       if (volume == null) return;
@@ -168,6 +167,10 @@ class _VideoKeyboardShortcutsState extends State<VideoKeyboardShortcuts> {
   double? _lastAudibleVolume;
 
   void _toggleMute(VideoController controller) {
+    if (SettingsService.to.vol.forceMute) {
+      ToastUtil.show(i18n('forced_mute_locked'));
+      return;
+    }
     unawaited(() async {
       final volume = await controller.volume();
       if (volume == null) return;

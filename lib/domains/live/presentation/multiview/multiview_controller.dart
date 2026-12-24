@@ -232,6 +232,12 @@ class MultiviewController extends GetxController {
 
   final RxInt _audioFocusIndex = 0.obs;
   final RxBool allMuted = false.obs;
+
+  /// 固定静音接管整面墙之前用户自己是否按了整墙静音。
+  bool? _mutedBeforeForcedMute;
+
+  /// 上一次已同步到整面墙的固定静音状态，避免重复下发。
+  bool _forcedMuteApplied = false;
   final RxBool smallCellsLowQuality = false.obs;
 
   final RxBool danmakuEnabled = false.obs;
@@ -293,11 +299,18 @@ class MultiviewController extends GetxController {
   wall.MultiviewController get _wallController {
     final existing = _wall;
     if (existing != null) return existing;
+    final forcedMute = SettingsService.to.vol.forceMute;
     final controller =
         _injectedWall ??
         wall.MultiviewController(
           players: mc.KernelPoolPlayerHost(PlayerKernelService.instance.kernel),
-          config: wall.MultiviewConfig.defaults.copyWith(layout: _wallLayout(layout.value), maxCells: maxCellCount),
+          config: wall.MultiviewConfig.defaults.copyWith(
+            layout: _wallLayout(layout.value),
+            maxCells: maxCellCount,
+            // 固定静音期间整面墙以静音模式起步：否则音频焦点那一格会在
+            // 开播后被音频模式重新推到 1.0，把刚刚声明的 0 冲掉。
+            audioMode: forcedMute ? wall.MultiviewAudioMode.muted : wall.MultiviewAudioMode.exclusive,
+          ),
         );
     _wall = controller;
     _wallSub = controller.onChanged.listen((_) => _syncFromWall());
@@ -348,6 +361,11 @@ class MultiviewController extends GetxController {
     );
     _rxWorkers.add(debounce(cells, (_) => unawaited(_syncDanmakuSession()), time: const Duration(milliseconds: 250)));
     _rxWorkers.add(ever(smallCellsLowQuality, (_) => unawaited(_reconcileSmallCellQualities())));
+    // 固定静音是应用级开关：分屏里的每一格都必须跟着静音，
+    // 也不能让人用整墙静音键把它解开。
+    _forcedMuteApplied = SettingsService.to.vol.forceMute;
+    if (_forcedMuteApplied) allMuted.value = true;
+    _rxWorkers.add(ever(SettingsService.to.vol.globalVolumeMute, (_) => unawaited(_syncForcedMute())));
     danmakuEnabled.value = !SettingsService.to.danmaku.hideDanmaku.v;
     _rxWorkers.add(ever(danmakuEnabled, (enabled) => SettingsService.to.danmaku.hideDanmaku.value = !enabled));
     _rxWorkers.add(
@@ -873,7 +891,9 @@ class MultiviewController extends GetxController {
     if (_closed || isClosed) return;
 
     try {
-      await _wallController.setCellVolume(cellIndex, roomVolume);
+      // 固定静音期间把这一格显式压到 0：音频模式随后会重新计算焦点格的
+      // 音量，只有格子自己的音量覆盖能压住它。房间记忆音量留在 _volumes。
+      await _wallController.setCellVolume(cellIndex, SettingsService.to.vol.forceMute ? 0.0 : roomVolume);
     } catch (error, stackTrace) {
       developer.log(
         'MultiviewController: restore room volume failed',
@@ -900,10 +920,14 @@ class MultiviewController extends GetxController {
     // (or the wall mute) lands. Declare the start level on the source.
     final roomVolume = _volumes[cellIndex] ?? (room == null ? 1.0 : _roomVolumeLoader(room).clamp(0.0, 1.0));
     final holdsAudio =
-        !allMuted.value && (layout.value != MultiviewLayout.focus || cellIndex == focusedCellIndex.value);
+        !SettingsService.to.vol.forceMute &&
+        !allMuted.value &&
+        (layout.value != MultiviewLayout.focus || cellIndex == focusedCellIndex.value);
     final metadata = <String, Object?>{
       // 手机端滑杆控制的是系统音量,音频格增益恒定 1.0(与单房间一致,
       // 否则房间记忆音量会静默减半实际响度);桌面端保留各格记忆音量。
+      // 固定静音期间所有格一律按 0 开播：播放器自己的输出就是静音源，
+      // 不用去改系统媒体音量。
       OpenVolume.metadataKey: holdsAudio ? (Platform.isAndroid || Platform.isIOS ? 1.0 : roomVolume) : 0.0,
       if (owned != null) kMediaKitCustomInputKey: customInputMetadataOf(owned),
     };
@@ -1053,7 +1077,8 @@ class MultiviewController extends GetxController {
     RangeError.checkValidIndex(cellIndex, cells, 'cellIndex');
     final resolved = volume.clamp(0.0, 1.0).toDouble();
     _volumes[cellIndex] = resolved;
-    await _wallController.setCellVolume(cellIndex, resolved);
+    // 记住用户的选择，但固定静音期间输出仍要压在 0。
+    await _wallController.setCellVolume(cellIndex, SettingsService.to.vol.forceMute ? 0.0 : resolved);
     final room = cells[cellIndex].room;
     if (room == null) return;
     try {
@@ -1070,6 +1095,7 @@ class MultiviewController extends GetxController {
 
   double cellVolume(int cellIndex) {
     RangeError.checkValidIndex(cellIndex, cells, 'cellIndex');
+    if (SettingsService.to.vol.forceMute) return 0.0;
     final room = cells[cellIndex].room;
     return _volumes[cellIndex] ?? (room == null ? 1.0 : _roomVolumeLoader(room).clamp(0.0, 1.0));
   }
@@ -1084,8 +1110,48 @@ class MultiviewController extends GetxController {
   }
 
   Future<void> toggleMuteAll() {
+    if (SettingsService.to.vol.forceMute) {
+      // 固定静音期间整面墙必须保持静音，按钮不会把人放出声。
+      allMuted.value = true;
+      return _wallController.muteAll(muted: true);
+    }
     allMuted.toggle();
     return _wallController.muteAll(muted: allMuted.value);
+  }
+
+  /// 固定静音开关翻转时同步整面墙。
+  ///
+  /// 关掉时按各格自己的记忆音量回填，而不是让 muteAll 留下的 0 继续生效。
+  Future<void> _syncForcedMute() async {
+    if (_closed || isClosed) return;
+    final forced = SettingsService.to.vol.forceMute;
+    if (forced == _forcedMuteApplied) return;
+    _forcedMuteApplied = forced;
+    try {
+      if (forced) {
+        _mutedBeforeForcedMute = allMuted.value;
+        allMuted.value = true;
+        await _wallController.muteAll(muted: true);
+        return;
+      }
+      allMuted.value = _mutedBeforeForcedMute ?? false;
+      _mutedBeforeForcedMute = null;
+      await _wallController.muteAll(muted: allMuted.value);
+      if (allMuted.value) return;
+      for (var i = 0; i < cells.length; i++) {
+        final room = cells[i].room;
+        if (room == null || cells[i].status == MultiviewCellStatus.empty) continue;
+        final preferred = (_volumes[i] ?? _roomVolumeLoader(room)).clamp(0.0, 1.0).toDouble();
+        await _wallController.setCellVolume(i, preferred);
+      }
+    } catch (error, stackTrace) {
+      developer.log(
+        'MultiviewController: sync forced mute failed',
+        name: 'MultiviewController',
+        error: error,
+        stackTrace: stackTrace,
+      );
+    }
   }
 
   // ---------------------------------------------------------------------------
