@@ -172,14 +172,19 @@ class _HomeMobileViewState extends State<HomeMobileView> {
       if (activeSelectedIndex == -1) {
         activeSelectedIndex = 0;
       }
-      return NavigationBar(
-        destinations: destinations,
-        selectedIndex: activeSelectedIndex,
-        onDestinationSelected: (int virtualIndex) {
-          if (virtualIndex < virtualToRealMap.length) {
-            widget.onDestinationSelected(virtualToRealMap[virtualIndex]);
-          }
-        },
+      // 底栏高度是固定的 80dp，栏目标签在 2x 字号下会顶出可视区；这里把
+      // 放大量收到 1.3x（正文页仍然跟随系统字号），和原生玻璃底栏的表现对齐。
+      return MediaQuery.withClampedTextScaling(
+        maxScaleFactor: 1.3,
+        child: NavigationBar(
+          destinations: destinations,
+          selectedIndex: activeSelectedIndex,
+          onDestinationSelected: (int virtualIndex) {
+            if (virtualIndex < virtualToRealMap.length) {
+              widget.onDestinationSelected(virtualToRealMap[virtualIndex]);
+            }
+          },
+        ),
       );
     });
   }
