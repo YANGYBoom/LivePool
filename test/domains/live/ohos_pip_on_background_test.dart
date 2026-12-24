@@ -1,3 +1,4 @@
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:livepool/domains/live/domain/ohos_pip_on_background.dart';
 
@@ -30,31 +31,48 @@ void main() {
 
   group('回到前台收拾小窗', () {
     test('小窗还开着：要收窗', () {
-      expect(
-        shouldRestorePipOnResume(isOhos: true, inPip: true, pausedForPip: true),
-        isTrue,
-      );
+      expect(shouldRestorePipOnResume(isOhos: true, inPip: true, pausedForPip: true), isTrue);
     });
 
     test('小窗在后台被关掉、播放器仍因让路暂停：要恢复', () {
-      expect(
-        shouldRestorePipOnResume(isOhos: true, inPip: false, pausedForPip: true),
-        isTrue,
-      );
+      expect(shouldRestorePipOnResume(isOhos: true, inPip: false, pausedForPip: true), isTrue);
     });
 
     test('用户自己按的暂停：不替用户恢复', () {
-      expect(
-        shouldRestorePipOnResume(isOhos: true, inPip: false, pausedForPip: false),
-        isFalse,
-      );
+      expect(shouldRestorePipOnResume(isOhos: true, inPip: false, pausedForPip: false), isFalse);
     });
 
     test('非鸿蒙平台：不接管恢复', () {
-      expect(
-        shouldRestorePipOnResume(isOhos: false, inPip: true, pausedForPip: true),
-        isFalse,
-      );
+      expect(shouldRestorePipOnResume(isOhos: false, inPip: true, pausedForPip: true), isFalse);
+    });
+  });
+
+  group('没在播时是否放掉预备控制器', () {
+    bool release({
+      bool inPip = false,
+      bool pausedForPip = false,
+      AppLifecycleState? lifecycle = AppLifecycleState.resumed,
+    }) => shouldReleasePreparedPip(inPip: inPip, pausedForPip: pausedForPip, lifecycle: lifecycle);
+
+    test('用户按了暂停（前台、没小窗）：收控制器', () {
+      expect(release(), isTrue);
+    });
+
+    test('小窗已接管出画：不能收，否则刚起的小窗被销毁', () {
+      expect(release(inPip: true), isFalse);
+    });
+
+    test('为小窗让声而暂停：不能收', () {
+      expect(release(pausedForPip: true), isFalse);
+    });
+
+    test('应用已不在前台：不能收', () {
+      expect(release(lifecycle: AppLifecycleState.paused), isFalse);
+      expect(release(lifecycle: AppLifecycleState.hidden), isFalse);
+    });
+
+    test('生命周期未知（首帧前）：按前台处理', () {
+      expect(release(lifecycle: null), isTrue);
     });
   });
 }

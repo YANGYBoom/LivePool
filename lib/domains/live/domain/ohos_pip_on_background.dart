@@ -64,7 +64,15 @@ class OhosPipOnBackground with WidgetsBindingObserver {
     if (_disposed) return;
     if (!shouldPreparePip(isOhos: PlatformUtils.isOhos, enabled: _readEnabled(), playing: playing)) {
       // 暂停或关了开关：预备好的控制器要收掉，否则下次切后台系统还会起窗。
-      if (!playing) await PipBridge.stop();
+      // 但「没在播」不等于「用户按了暂停」—— 见 [shouldReleasePreparedPip]。
+      if (!playing &&
+          shouldReleasePreparedPip(
+            inPip: facade.isInPip.value,
+            pausedForPip: facade.isOhosPipPaused,
+            lifecycle: WidgetsBinding.instance.lifecycleState,
+          )) {
+        await PipBridge.stop();
+      }
       return;
     }
     await facade.prepareOhosPip();
@@ -116,6 +124,24 @@ bool shouldPreparePip({required bool isOhos, required bool enabled, required boo
   if (!isOhos) return false;
   if (!enabled) return false;
   return playing;
+}
+
+/// 「没在播」时该不该放掉预备好的小窗控制器。
+///
+/// 三种「没在播」都不是用户按的暂停，停掉控制器会把系统刚起的小窗一起销毁
+/// （真机实测：起窗后 0.25s 主播放器让声暂停 → 这里误判 → 小窗 0.3s 就没了）：
+/// 1. [inPip]：小窗已经接管出画；
+/// 2. [pausedForPip]：为小窗让声而暂停，收窗时会自己恢复；
+/// 3. 应用不在前台：切后台本身就可能让播放器停下。
+@visibleForTesting
+bool shouldReleasePreparedPip({
+  required bool inPip,
+  required bool pausedForPip,
+  required AppLifecycleState? lifecycle,
+}) {
+  if (inPip || pausedForPip) return false;
+  if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return false;
+  return true;
 }
 
 /// 回到前台时该不该收拾小窗。
