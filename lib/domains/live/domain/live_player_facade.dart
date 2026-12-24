@@ -338,6 +338,8 @@ final class LivePlayerFacade {
         sources: sources,
         title: room.title,
         requireVideoGeometry: _requiresVideoGeometry(room, _audioOnlyMode.value),
+        // 恢复后的新起播同样要从声明音量开始，否则固定静音会漏一瞬。
+        openVolume: _openVolumeFor(room),
       ),
       preferredBackend: backendIdOfEngine(preferredEngine),
     );
@@ -415,6 +417,9 @@ final class LivePlayerFacade {
         ),
         title: liveroom?.title,
         requireVideoGeometry: _requiresVideoGeometry(liveroom, audioOnly),
+        // 新引擎在 open 之前就被钉在开播音量上：mpv 走 beforeOpen，
+        // ijk/exo/AVPlayer 走这里，固定静音不必等 play() 返回才生效。
+        openVolume: OpenVolume.pending,
       ),
       preferredBackend: backendIdOfEngine(preferredEngine),
     );
@@ -460,6 +465,7 @@ final class LivePlayerFacade {
       LiveSourceRequest(
         sources: await _intercept([ownedPlanSource(source, liveroom)]),
         requireVideoGeometry: _requiresVideoGeometry(liveroom, audioOnly),
+        openVolume: OpenVolume.pending,
       ),
       preferredBackend: backendIdOfEngine(preferredEngine),
     );
@@ -626,6 +632,8 @@ final class LivePlayerFacade {
           ),
           title: _room?.title,
           requireVideoGeometry: _requiresVideoGeometry(_room, _audioOnlyMode.value),
+          // 换内核同样是一次新引擎：先钉住音量再 open，别让新内核起点即出声。
+          openVolume: _openVolumeFor(_room),
         ),
         preferredBackend: backendIdOfEngine(engine),
       );

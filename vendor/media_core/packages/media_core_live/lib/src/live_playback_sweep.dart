@@ -450,6 +450,18 @@ extension _LivePlaybackSweep on LivePlaybackController {
 
     _stagedCandidates.add(staged);
 
+    // Seed the request's declared level on the fresh engine before anything is
+    // opened: `setVolume` on a handle with no source queues the value, and
+    // `open` applies it right after the adapter accepts the source — ahead of
+    // the first frame of audio. The caller's own `setVolume` can only run once
+    // `play()` (and verification) returned, which is the window in which a
+    // muted room used to be heard for a moment.
+    final openVolume = _request?.openVolume;
+
+    if (openVolume != null) {
+      await staged.setVolume(openVolume.clamp(0.0, 1.0).toDouble());
+    }
+
     // A staged attempt owns no subscription until it commits, so an engine
     // that fails *while opening* — a playlist that 404s, a refused connection
     // — told the sweep nothing at all: verification sat out its whole window

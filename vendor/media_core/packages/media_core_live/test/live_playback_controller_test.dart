@@ -1059,6 +1059,37 @@ void main() {
       await controller.dispose();
       await kernel.dispose();
     }, timeout: const Timeout(Duration(seconds: 15)));
+
+    test('openVolume is on the fresh engine before its first play', () async {
+      // 固定静音的漏音窗口就在这里：调用方自己的 setVolume 只能等 play() 与
+      // 起播验证都返回之后才下发，所以开播音量必须由请求声明、在 open 时由
+      // 内核落到适配器上，早于第一次出声。
+      final adapters = {'engine-a': _fake('engine-a')};
+      final adapter = adapters['engine-a']!;
+      final kernel = _kernel(adapters);
+      final controller = _controller(kernel, sourceReadyTimeout: const Duration(milliseconds: 600));
+
+      final playing = controller.play(
+        LiveSourceRequest(
+          sources: <PlayerSource>[_line('https://a.example/live.flv')],
+          allowEngineFallback: false,
+          openVolume: 0,
+        ),
+      );
+
+      await _untilPlayRequested(adapter);
+
+      expect(adapter.volumes.first, 0.0);
+      expect(
+        adapter.calls.indexOf('setVolume'),
+        lessThan(adapter.calls.indexOf('play')),
+        reason: '开播音量必须在第一次 play 之前就落到适配器上',
+      );
+
+      await playing;
+      await controller.dispose();
+      await kernel.dispose();
+    }, timeout: const Timeout(Duration(seconds: 15)));
   });
 }
 

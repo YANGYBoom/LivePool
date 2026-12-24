@@ -35,6 +35,10 @@ class _WebPlaybackViewState extends State<WebPlaybackView> {
   Timer? _autoplayRetry;
   int _autoplayAttempts = 0;
 
+  /// 固定静音开关的监听：网页播放面的声音只能靠页面里的闸门关，
+  /// 开关在播放中翻转时要把新状态推回页面。
+  StreamSubscription<bool>? _muteSub;
+
   WebSplitController? get _split => widget.split;
 
   /// 「切到某一格」的执行出口。初始化时就建好，dispose 时按同一个实例撤销，
@@ -52,6 +56,7 @@ class _WebPlaybackViewState extends State<WebPlaybackView> {
     // 本视图是「切到某一格」的执行出口：控制行点下去，最终由这里转成
     // window.__plSplit 的调用。
     _split?.delegate = _splitDelegate;
+    _muteSub = SettingsService.to.vol.globalVolumeMute.stream.listen((_) => unawaited(_applyWebAudioMute()));
     // 仅 Debug 包开放 ArkWeb 远程调试，方便排查网页播放问题；Release 不开。
     if (kDebugMode) {
       unawaited(InAppWebViewController.setWebContentsDebuggingEnabled(true));
@@ -61,6 +66,8 @@ class _WebPlaybackViewState extends State<WebPlaybackView> {
   @override
   void dispose() {
     _autoplayRetry?.cancel();
+    unawaited(_muteSub?.cancel());
+    _muteSub = null;
     if (identical(_split?.delegate, _splitDelegate)) _split?.delegate = null;
     _split?.reset();
     final InAppWebViewController? controller = _webView;
@@ -115,6 +122,8 @@ class _WebPlaybackViewState extends State<WebPlaybackView> {
           ),
           onWebViewCreated: (controller) {
             _webView = controller;
+            // 页面脚本可能先跑一步，挂完控制器立刻把静音状态对齐一次。
+            unawaited(_applyWebAudioMute());
             controller.addJavaScriptHandler(
               handlerName: 'plWebState',
               callback: (List<dynamic> args) {
@@ -148,6 +157,13 @@ class _WebPlaybackViewState extends State<WebPlaybackView> {
           // 页面一加载就在网页内部自轮询「进房」，比等 Dart 侧 evaluateJavascript
           // 往返要早：组件挂载的那一刻就能点掉遮罩，少等 0.3~0.5 秒。
           initialUserScripts: UnmodifiableListView<UserScript>(<UserScript>[
+            // 声音闸门要第一个装：页面脚本一跑就会建 AudioContext 与媒体元素，
+            // 装晚了第一次出声就已经漏过去了。
+            UserScript(
+              source: _audioGateScriptFor(SettingsService.to.vol.forceMute),
+              injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
+              forMainFrameOnly: true,
+            ),
             UserScript(
               source: _bootstrapScript,
               injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
@@ -231,7 +247,11 @@ class _WebPlaybackViewState extends State<WebPlaybackView> {
   /// 处理函数（`coverEvent`），最后才退回到在画面中央补一次点击。
   Future<void> _startPlayback(InAppWebViewController controller) async {
     try {
-      final Object? result = await controller.evaluateJavascript(source: _autoplayScript);
+      // 同一趟里先把静音状态对齐：页面每轮巡检都可能重建播放器与 AudioContext，
+      // 状态跟着这一趟走，就不会出现「开关开着、页面却按自己默认音量出声」。
+      final Object? result = await controller.evaluateJavascript(
+        source: '${_webAudioMuteCall()}\n$_autoplayScript',
+      );
       // 已经进房（或在播）就把重试停掉：语音房没有 <video>，再多点几次只会
       // 让网页重复进房，最后自己断线跳回首页。
       if (result is String && (result == 'cover' || result == 'waiting' || result == 'playing')) {
@@ -241,6 +261,22 @@ class _WebPlaybackViewState extends State<WebPlaybackView> {
       developer.log('web playback autoplay skipped', error: error);
     }
   }
+
+  /// 把当前固定静音状态推回页面里的声音闸门。
+  ///
+  /// 网页播放面没有原生播放器，`setVolume` 到不了它的音频输出，闸门是唯一
+  /// 能真正关掉小心心这类 RTC 平台声音的入口。
+  Future<void> _applyWebAudioMute() async {
+    final InAppWebViewController? controller = _webView;
+    if (!mounted || controller == null) return;
+    try {
+      await controller.evaluateJavascript(source: _webAudioMuteCall());
+    } on Object catch (error) {
+      developer.log('web playback mute skipped', error: error);
+    }
+  }
+
+  String _webAudioMuteCall() => 'window.__plSetAudioMuted && window.__plSetAudioMuted(${SettingsService.to.vol.forceMute});';
 }
 
 /// 分屏（PK / 连麦）控制脚本。
@@ -984,6 +1020,121 @@ enum _WebHint {
   /// 真的被安全验证挡住，需要用户拖动滑块。
   verify,
 }
+
+/// 「固定静音」在网页播放里的实现。
+///
+/// 小心心这类平台的画面是页面自带的 RTC 播放器，声音由页面自己的 WebAudio
+/// （Agora）直接送到 AudioDestinationNode，根本没有原生播放器可以 `setVolume`，
+/// 所以只能在页面里装一道输出闸门：
+///
+/// 1. `<video>/<audio>` 一律强制 `muted`，并在 play / volumechange 时再按一次
+///    （页面随时可能自己解掉）；
+/// 2. 所有 `AudioNode` 连向 `AudioContext.destination` 的连接改走一个 0 增益节点。
+///    这是 WebAudio 唯一的必经之路，Agora 换多少种节点组合都要经过它；
+/// 3. 闸门常驻，静音状态由 `window.__plSetAudioMuted(bool)` 切换，播放中翻转
+///    开关不需要重载页面，也不会漏一段声音。
+///
+/// 必须 `AT_DOCUMENT_START` 注入：页面脚本一跑就会建 AudioContext，晚一步就
+/// 保证不了「第一次出声前闸门已经在」。
+const String _audioGateScript = r'''
+(function () {
+  if (window.__plAudioGateInstalled) return;
+  window.__plAudioGateInstalled = true;
+
+  var MUTED = window.__plAudioMutedInitial === true;
+  var GATES = [];
+  var NODE_PROTO = window.AudioNode && window.AudioNode.prototype;
+  var RAW_CONNECT = NODE_PROTO && NODE_PROTO.connect ? NODE_PROTO.connect : null;
+
+  /* 页面自己随时会把 video 解静音：每次 play / volumechange 都按一次。
+     只压我们压过的那一类状态：记下页面的原音量，解除静音时原样还回去，
+     不去改页面本来就想静音的 video。 */
+  function muteElement(el) {
+    if (!el.__plGateMuted) {
+      el.__plGateMuted = true;
+      el.__plGateVolume = typeof el.volume === 'number' ? el.volume : 1;
+      el.__plGateWasMuted = el.muted === true;
+    }
+    try { if (!el.muted) el.muted = true; } catch (error) {}
+    try { if (el.volume !== 0) el.volume = 0; } catch (error) {}
+  }
+
+  function restoreElement(el) {
+    if (!el.__plGateMuted) return;
+    el.__plGateMuted = false;
+    try { el.volume = typeof el.__plGateVolume === 'number' ? el.__plGateVolume : 1; } catch (error) {}
+    try { el.muted = el.__plGateWasMuted === true; } catch (error) {}
+  }
+
+  function enforceElements() {
+    var list = document.querySelectorAll('video, audio');
+    for (var i = 0; i < list.length; i++) {
+      if (MUTED) muteElement(list[i]);
+      else restoreElement(list[i]);
+    }
+  }
+
+  /* 静音期间才需要常驻巡检（页面晚到的元素要补压），解除后立刻停掉。 */
+  var TIMER = null;
+  function syncTimer() {
+    if (MUTED && !TIMER) TIMER = setInterval(enforceElements, 1000);
+    else if (!MUTED && TIMER) { clearInterval(TIMER); TIMER = null; }
+  }
+
+  /* 每个 AudioContext 只建一个闸门，闸门自己常驻连到 destination。 */
+  function gateFor(context) {
+    if (!context || !RAW_CONNECT) return null;
+    var gate = context.__plAudioGate;
+    if (gate) return gate;
+    try {
+      gate = context.createGain();
+      gate.gain.value = MUTED ? 0 : 1;
+      RAW_CONNECT.call(gate, context.destination);
+      context.__plAudioGate = gate;
+      GATES.push(gate);
+    } catch (error) {
+      return null;
+    }
+    return gate;
+  }
+
+  if (RAW_CONNECT) {
+    NODE_PROTO.connect = function (destination) {
+      try {
+        if (destination && this.context && destination === this.context.destination) {
+          var gate = gateFor(this.context);
+          if (gate) return RAW_CONNECT.call(this, gate);
+        }
+      } catch (error) {}
+      return RAW_CONNECT.apply(this, arguments);
+    };
+  }
+
+  window.__plSetAudioMuted = function (muted) {
+    MUTED = muted === true;
+    for (var i = 0; i < GATES.length; i++) {
+      try { GATES[i].gain.value = MUTED ? 0 : 1; } catch (error) {}
+    }
+    enforceElements();
+    syncTimer();
+  };
+
+  document.addEventListener('play', enforceElements, true);
+  document.addEventListener('volumechange', enforceElements, true);
+
+  /* 页面是 Vue 渲染的，元素与音轨都会晚到：静音期间顺手再压一遍。 */
+  enforceElements();
+  syncTimer();
+})();
+''';
+
+/// 注入闸门脚本，并把「注入时该不该静音」一起带进页面。
+///
+/// 关掉固定静音时闸门仍然装（页面随时可能再建一个 AudioContext），只是增益
+/// 为 1，不做任何衰减，所以不需要重新加载页面。
+String _audioGateScriptFor(bool muted) =>
+    'window.__plAudioMutedInitial = $muted;\n'
+    '$_audioGateScript';
 
 /// 加载前注入的脚本：文档一开始就挂上，页面组件一出现就进房，
 /// 不必等 Dart 侧 evaluateJavascript 往返。

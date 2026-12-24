@@ -30,6 +30,7 @@ final class LiveSourceRequest {
     this.title,
     this.allowEngineFallback,
     this.requireVideoGeometry = false,
+    this.openVolume,
   }) : sources = List<PlayerSource>.unmodifiable(sources);
 
   /// Wraps raw URLs into sources, applying [headers] to every line.
@@ -84,6 +85,18 @@ final class LiveSourceRequest {
   /// produces a picture is committed as a success and the UI spins forever.
   /// Audio-only rooms opt out; ordinary live rooms opt in.
   final bool requireVideoGeometry;
+
+  /// The volume a freshly created engine must start at (0.0–1.0).
+  ///
+  /// Applied to a new handle *before* it opens the source, so the first
+  /// second of sound never leaves the player. Without it the caller's own
+  /// `setVolume` can only land after `play()` has returned — and with
+  /// verification that is a full second of audio at the engine default.
+  ///
+  /// `null` — the default — leaves the engine default untouched. A handle
+  /// that already exists (line switch on the same engine) is not re-seeded:
+  /// its level belongs to the user, not to this request.
+  final double? openVolume;
 
   /// The source recovery starts from.
   PlayerSource get primary => sources.first;
