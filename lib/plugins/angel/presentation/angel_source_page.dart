@@ -5,6 +5,7 @@ import 'package:livepool/domains/live/data/favorite_room_controller.dart';
 import 'package:livepool/plugins/angel/install/bundled_plugins.dart';
 import 'package:livepool/plugins/angel/install/plugin_sources.dart';
 import 'package:livepool/plugins/angel/install/recommended_sources.dart';
+import 'package:livepool/plugins/angel/install/source_cache.dart';
 import 'package:livepool/plugins/angel/model/loaded_plugin.dart';
 import 'package:livepool/plugins/angel/model/remote_source.dart';
 import 'package:livepool/plugins/angel/runtime/angel_plugin_runtime.dart';
@@ -27,6 +28,13 @@ class _AngelSourcePageState extends State<AngelSourcePage> {
   List<BundledAngelPackage> _bundledPackages = const <BundledAngelPackage>[];
   String? _error;
   bool _loading = false;
+
+  /// 正在读取的列表项地址；为 null 表示这次读取来自输入框。
+  /// 用它让对应的那一行显示 loading，而不是把地址写进输入框。
+  String? _loadingUrl;
+
+  /// 插件列表标题行的刷新：数据已经展示出来，只是重新拉一次最新版本。
+  bool _refreshing = false;
   String? _installingId;
   String? _togglingBundledId;
 
@@ -147,8 +155,8 @@ class _AngelSourcePageState extends State<AngelSourcePage> {
                 leading: _brandIcon(angelPluginBrandIconForText('${source.label} ${source.url}')),
                 title: Text(source.label),
                 subtitle: Text(source.url, maxLines: 1),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: _loading ? null : () => _selectRecommended(source),
+                trailing: _buildTrailingWithLoading(source.url, const Icon(Icons.chevron_right_rounded)),
+                onTap: _loading || _refreshing ? null : () => _selectRecommended(source),
               ),
           ]),
           if (_error != null)
@@ -158,7 +166,7 @@ class _AngelSourcePageState extends State<AngelSourcePage> {
             ),
           if (_source != null) ...<Widget>[
             const SizedBox(height: 20),
-            context.buildGroupTitle('${_source!.name} · ${_source!.plugins.length}'),
+            _buildSourceHeader(context, _source!),
             context.buildModernCard(<Widget>[
               for (final AngelRemotePlugin plugin in _source!.plugins) _buildPluginTile(plugin),
             ]),
@@ -186,17 +194,61 @@ class _AngelSourcePageState extends State<AngelSourcePage> {
       leading: leading,
       title: Text(title, maxLines: 2),
       subtitle: Text(url, maxLines: 1, overflow: TextOverflow.ellipsis),
-      trailing: IconButton(
-        tooltip: i18n('delete'),
-        icon: const Icon(Icons.delete_outline_rounded),
-        onPressed: () => _removeSource(url),
+      trailing: _buildTrailingWithLoading(
+        url,
+        IconButton(
+          tooltip: i18n('delete'),
+          icon: const Icon(Icons.delete_outline_rounded),
+          onPressed: () => _removeSource(url),
+        ),
       ),
-      onTap: _loading
+      onTap: _loading || _refreshing
           ? null
           : () {
-              _controller.text = url;
-              _load();
+              // 直接读取该源，不回填输入框：输入框只用于用户手填地址。
+              _loadUrl(url, listItem: true);
             },
+    );
+  }
+
+  /// 已读取的插件源标题行：名称与数量 + 手动刷新。
+  ///
+  /// 列表默认展示本地快照（快，且不需要科学上网），要拿最新版本时点刷新。
+  Widget _buildSourceHeader(BuildContext context, AngelRemoteSource source) {
+    return Row(
+      children: <Widget>[
+        Expanded(child: context.buildGroupTitle('${source.name} · ${source.plugins.length}')),
+        if (_refreshing)
+          const Padding(
+            padding: EdgeInsets.only(right: 12, bottom: 10),
+            child: SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+          )
+        else
+          IconButton(
+            tooltip: i18n('angel_plugin_source_refresh'),
+            iconSize: 18,
+            padding: const EdgeInsets.only(bottom: 10),
+            constraints: const BoxConstraints(),
+            onPressed: _loading || _refreshing ? null : () => _refreshSource(source),
+            icon: const Icon(Icons.refresh_rounded),
+          ),
+      ],
+    );
+  }
+
+  /// 列表项尾部的 loading：放在原有图标（右箭头 / 删除）的左边，
+  /// 只在这一行正在读取时出现，避免用户点了不知道有没有在加载。
+  Widget _buildTrailingWithLoading(String url, Widget trailing) {
+    if (!_loading || _loadingUrl != url) {
+      return trailing;
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: <Widget>[
+        const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)),
+        const SizedBox(width: 4),
+        trailing,
+      ],
     );
   }
 
@@ -205,6 +257,8 @@ class _AngelSourcePageState extends State<AngelSourcePage> {
   Widget _buildSourceInputCard(BuildContext context) {
     final ColorScheme colors = Theme.of(context).colorScheme;
     final bool hasText = _controller.text.trim().isNotEmpty;
+    // 只有输入框触发的读取才在这里显示 loading；点列表项时 loading 在那一行。
+    final bool inputLoading = _loading && _loadingUrl == null;
     final OutlineInputBorder baseBorder = OutlineInputBorder(
       borderRadius: BorderRadius.circular(12),
       borderSide: BorderSide(color: colors.primary.withValues(alpha: 0.55), width: 1.2),
@@ -272,23 +326,20 @@ class _AngelSourcePageState extends State<AngelSourcePage> {
           SizedBox(
             height: 44,
             child: FilledButton.icon(
-              onPressed: _loading ? null : _load,
-              icon: _loading
+              onPressed: _loading || _refreshing ? null : _load,
+              icon: inputLoading
                   ? SizedBox(
                       width: 18,
                       height: 18,
                       child: CircularProgressIndicator(strokeWidth: 2, color: colors.onSurfaceVariant),
                     )
                   : const Icon(Icons.travel_explore_rounded, size: 20),
-              label: Text(_loading ? i18n('angel_plugin_source_loading') : i18n('angel_plugin_source_load')),
+              label: Text(inputLoading ? i18n('angel_plugin_source_loading') : i18n('angel_plugin_source_load')),
               style: FilledButton.styleFrom(shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12))),
             ),
           ),
           const SizedBox(height: 8),
-          Text(
-            i18n('angel_plugin_source_note'),
-            style: AppTextStyles.t12.copyWith(color: Theme.of(context).hintColor),
-          ),
+          Text(i18n('angel_plugin_source_note'), style: AppTextStyles.t12.copyWith(color: Theme.of(context).hintColor)),
         ],
       ),
     );
@@ -349,36 +400,79 @@ class _AngelSourcePageState extends State<AngelSourcePage> {
   }
 
   void _selectRecommended(AngelRecommendedSource source) {
-    _controller.text = source.url;
-    _loadUrl(source.url, mirrors: source.mirrors);
+    _loadUrl(source.url, listItem: true);
   }
 
   Future<void> _load() => _loadUrl(_controller.text.trim());
 
-  Future<void> _loadUrl(String input, {List<String> mirrors = const <String>[]}) async {
-    if (input.isEmpty) {
+  /// 缓存 / 去重的键：推荐源和它的镜像地址算同一个源，共用一个快照。
+  String _cacheKey(String input) {
+    final String trimmed = input.trim();
+    return AngelRecommendedSources.matchUrl(trimmed)?.url ?? trimmed;
+  }
+
+  List<String> _mirrorsFor(String input) {
+    return AngelRecommendedSources.matchUrl(input)?.mirrors ?? const <String>[];
+  }
+
+  /// 显式刷新：忽略本地快照重新读一次，失败时保留已经展示的数据。
+  Future<void> _refreshSource(AngelRemoteSource source) {
+    return _loadUrl(source.url, forceRefresh: true, fromHeader: true);
+  }
+
+  /// [listItem] 为 true 表示这次读取由列表项点击触发：
+  /// 输入框保持用户自己填写的内容，loading 显示在被点击的那一行。
+  /// [fromHeader] 表示插件列表标题行里的刷新，loading 显示在刷新按钮的位置。
+  ///
+  /// 已经有缓存时直接展示上次读到的插件列表，不再请求网络（插件源大多要科学
+  /// 上网，重复请求很慢）；[forceRefresh] 由用户显式刷新时才走网络。
+  Future<void> _loadUrl(
+    String input, {
+    bool listItem = false,
+    bool forceRefresh = false,
+    bool fromHeader = false,
+  }) async {
+    final String trimmed = input.trim();
+    if (trimmed.isEmpty || _loading || _refreshing) {
       return;
     }
+    final String key = _cacheKey(trimmed);
+    if (!forceRefresh) {
+      final AngelRemoteSource? cached = AngelSourceCache.read(key);
+      if (cached != null) {
+        setState(() {
+          _source = cached;
+          _error = null;
+        });
+        return;
+      }
+    }
     setState(() {
-      _loading = true;
+      if (fromHeader) {
+        _refreshing = true;
+      } else {
+        _loading = true;
+        _loadingUrl = listItem ? trimmed : null;
+      }
       _error = null;
     });
     try {
       final AngelRemoteSource source = await AngelRemoteSource.load(
-        input,
+        trimmed,
         dio: HttpClient.instance.dio,
-        extraMirrors: mirrors,
+        extraMirrors: _mirrorsFor(trimmed),
       );
-      final AngelRecommendedSource? recommended = AngelRecommendedSources.matchUrl(input);
+      final AngelRecommendedSource? recommended = AngelRecommendedSources.matchUrl(trimmed);
       final String sourceName = recommended?.label ?? source.name.trim();
-      final String displayName = sourceName.isNotEmpty ? sourceName : AngelPluginSourceStore.labelFor(input);
+      final String displayName = sourceName.isNotEmpty ? sourceName : AngelPluginSourceStore.labelFor(trimmed);
       final String iconHint = <String>[
         displayName,
         source.name,
         for (final AngelRemotePlugin plugin in source.plugins) '${plugin.pluginId} ${plugin.displayName}',
-        input,
+        trimmed,
       ].where((String item) => item.trim().isNotEmpty).join(' ');
-      await AngelPluginSourceStore.add(input, name: displayName, iconHint: iconHint);
+      await AngelPluginSourceStore.add(trimmed, name: displayName, iconHint: iconHint);
+      await AngelSourceCache.write(key, source);
       final List<String> saved = AngelPluginSourceStore.list();
       if (!mounted) {
         return;
@@ -387,6 +481,8 @@ class _AngelSourcePageState extends State<AngelSourcePage> {
         _source = source;
         _savedSources = saved;
         _loading = false;
+        _loadingUrl = null;
+        _refreshing = false;
       });
     } on Object catch (error) {
       if (!mounted) {
@@ -395,7 +491,13 @@ class _AngelSourcePageState extends State<AngelSourcePage> {
       setState(() {
         _error = '$error';
         _loading = false;
+        _loadingUrl = null;
+        _refreshing = false;
       });
+      if (listItem || fromHeader) {
+        // 列表项触发的读取失败时页面底部提示可能不在视野内，用浮层补一条。
+        SnackBarUtil.error('$error');
+      }
     }
   }
 

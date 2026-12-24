@@ -40,6 +40,26 @@ class AngelRemotePlugin {
 
   String get displayName => platformName.trim().isEmpty ? pluginId : platformName.trim();
 
+  /// 写进本地缓存用的 JSON，字段名与安装源 JSON 保持一致，
+  /// 这样读回来还能走 [tryParse]，不用再维护一套解析逻辑。
+  Map<String, Object?> toJson() {
+    return <String, Object?>{
+      'pluginId': pluginId,
+      'version': version,
+      if (platformName.trim().isNotEmpty) 'platformName': platformName,
+      if (description.trim().isNotEmpty) 'platformDescription': description,
+      if (zipURL.isNotEmpty) 'zipURL': zipURL,
+      if (zipURLs.length > 1) 'zipURLs': zipURLs,
+      if (sha256.isNotEmpty) 'sha256': sha256,
+      if (iconURL.isNotEmpty) 'iconURL': iconURL,
+      if (authRequired) 'auth': <String, Object?>{'required': true},
+      if (capabilities.isNotEmpty)
+        'capabilities': <String, Object?>{
+          for (final String capability in capabilities) capability: <String, Object?>{'status': 'available'},
+        },
+    };
+  }
+
   static AngelRemotePlugin? tryParse(Object? value, {Uri? sourceBase}) {
     if (value is! Map) {
       return null;
@@ -183,6 +203,14 @@ class AngelRemoteSource {
   final List<AngelRemotePlugin> plugins;
 
   List<AngelRemotePlugin> get installable => plugins.where((AngelRemotePlugin plugin) => plugin.canInstall).toList();
+
+  Map<String, Object?> toJson() {
+    return <String, Object?>{
+      'name': name,
+      'url': url,
+      'plugins': <Object?>[for (final AngelRemotePlugin plugin in plugins) plugin.toJson()],
+    };
+  }
 
   /// 支持三种输入：
   /// - 安装源 JSON：`https://…/s/xxxx.json`
