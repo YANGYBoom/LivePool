@@ -716,6 +716,78 @@ void main() {
     }, timeout: const Timeout(Duration(seconds: 60)));
   });
 
+  group('buffering self-heal', () {
+    test('a buffering episode the engine never ends is healed by position progress', () async {
+      final adapters = {'engine-a': _fake('engine-a')};
+      final adapter = adapters['engine-a']!;
+      final kernel = _kernel(adapters);
+      final controller = _controller(kernel);
+
+      final playing = controller.play(_request(['https://a.example/live.flv']));
+      await _untilPlayRequested(adapter);
+      adapter.updatePosition(const Duration(seconds: 1));
+      await playing;
+
+      // 直播起播必然欠载一次：开始事件报了，结束事件平台不补。
+      adapter.emitBuffering(buffering: true);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      expect(
+        controller.state.playback,
+        PlayerPlaybackState.buffering,
+        reason: 'the buffering start must be mirrored before it can be healed',
+      );
+
+      var position = const Duration(seconds: 1);
+      final deadline = DateTime.now().add(const Duration(seconds: 6));
+      while (DateTime.now().isBefore(deadline) &&
+          controller.state.playback != PlayerPlaybackState.playing) {
+        position += const Duration(milliseconds: 250);
+        adapter.updatePosition(position);
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+
+      expect(
+        controller.state.playback,
+        PlayerPlaybackState.playing,
+        reason: 'a clock that keeps advancing proves the buffering episode already ended',
+      );
+
+      await controller.dispose();
+      await kernel.dispose();
+    }, timeout: const Timeout(Duration(seconds: 20)));
+
+    test('a buffering episode with a frozen clock is not healed', () async {
+      final adapters = {'engine-a': _fake('engine-a')};
+      final adapter = adapters['engine-a']!;
+      final kernel = _kernel(adapters);
+      final controller = _controller(kernel);
+
+      final playing = controller.play(_request(['https://a.example/live.flv']));
+      await _untilPlayRequested(adapter);
+      adapter.updatePosition(const Duration(seconds: 1));
+      await playing;
+
+      adapter.emitBuffering(buffering: true);
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+
+      // 真的卡住时时钟不动：重报同一个位置不能把缓冲判成结束。
+      final deadline = DateTime.now().add(const Duration(milliseconds: 2600));
+      while (DateTime.now().isBefore(deadline)) {
+        adapter.updatePosition(const Duration(seconds: 1));
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+
+      expect(
+        controller.state.playback,
+        PlayerPlaybackState.buffering,
+        reason: 'a frozen position is the signature of a real stall and must stay buffering',
+      );
+
+      await controller.dispose();
+      await kernel.dispose();
+    }, timeout: const Timeout(Duration(seconds: 20)));
+  });
+
   group('LivePlaybackController lifecycle', () {
     test('close releases the handle and returns the session to idle', () async {
       final adapters = {'engine-a': _fake('engine-a')};

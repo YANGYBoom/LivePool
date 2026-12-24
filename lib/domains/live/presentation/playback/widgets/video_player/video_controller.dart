@@ -688,7 +688,18 @@ class VideoController with ChangeNotifier implements DanmakuSettingsSource, Play
     _addSubscription(
       _playerManager.onLoading.distinct().listen((loading) {
         if (_isDisposed || _playerManager.hasError.value) return;
-        if (loading) _setStatus(PlayerStatus.loading);
+        if (loading) {
+          _setStatus(PlayerStatus.loading);
+          return;
+        }
+        // 缓冲结束但「playing」这条边沿可能早就用掉了：平台的起播欠载在
+        // playing 之后才报缓冲开始，恢复时又只发位置的进度、不再发 playing。
+        // 这里补上回到播放态的这一步，否则状态会一直停在 loading，首帧探测
+        // （PK 分屏识别）也永远不会跑。
+        if (status == PlayerStatus.loading && _playerManager.isPlayingNow) {
+          _setStatus(PlayerStatus.playing);
+          unawaited(_runSplitProbe());
+        }
       }),
     );
   }

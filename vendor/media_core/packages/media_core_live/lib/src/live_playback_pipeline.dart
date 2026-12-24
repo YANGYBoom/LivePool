@@ -213,6 +213,63 @@ extension _LivePlaybackPipeline on LivePlaybackController {
     }
   }
 
+  /// Buffering that the engine never declared over.
+  ///
+  /// Live backends — the OHOS AVPlayer FLV path is the clearest case — report
+  /// `BUFFERING_START` for the underrun every live open has, and then never
+  /// report the matching end: audio and picture keep running while the adapter
+  /// stays in `buffering`. Two user-visible consequences follow from the stale
+  /// state, and this method removes both:
+  ///
+  /// - the UI paints its "正在缓冲" spinner over a stream that is already
+  ///   playing, and no amount of watching makes it go away;
+  /// - [LiveWatchdogs] arms the buffering stall on the same episode and, after
+  ///   `bufferingStallTimeout`, has the room reopen the line that is in fact
+  ///   still playing — the loading screen then restarts instead of ending.
+  ///
+  /// A stalled stream does not advance its clock, so the position progress
+  /// observed inside the episode is direct evidence that the episode is over.
+  /// Both a time window and a minimum advance are required, so an opening
+  /// jitter cannot be mistaken for recovery.
+  void _healBufferingThatAlreadyEnded(Duration position) {
+    if (state.playback != PlayerPlaybackState.buffering) {
+      return;
+    }
+
+    final since = _bufferingSince;
+    if (since == null) {
+      return;
+    }
+
+    if (DateTime.now().difference(since) < bufferingSelfHealWindow) {
+      return;
+    }
+
+    final advanced = position - _bufferingAnchorPosition;
+    if (advanced < bufferingSelfHealAdvance) {
+      return;
+    }
+
+    // Only this episode is healed: a later buffering report arms a fresh anchor.
+    _bufferingSince = null;
+
+    MediaCoreLog.info(
+      LogCategory.buffering,
+      'buffering self-heal: position advanced while the engine still reported buffering',
+      fields: <String, Object?>{
+        'advancedMs': advanced.inMilliseconds,
+        'windowMs': bufferingSelfHealWindow.inMilliseconds,
+        'backend': backendId,
+        'line': _currentSource?.uri.toString(),
+      },
+    );
+
+    // Inform the watchdog before publishing `playing`: otherwise the buffering
+    // stall stays armed for this very episode and reopens the line later.
+    watchdogs.onBufferingChanged(false);
+    _setState(_liveState(PlayerPlaybackState.playing));
+  }
+
   /// Mirrors the playback state an engine reached before it was attached.
   ///
   /// A staged engine is opened and plays while it is still being verified,
@@ -250,13 +307,22 @@ extension _LivePlaybackPipeline on LivePlaybackController {
           _setState(_liveState(PlayerPlaybackState.paused));
         }
 
-      case PlayerAdapterBuffering(buffering: final buffering):
-        _setState(_liveState(buffering ? PlayerPlaybackState.buffering : PlayerPlaybackState.playing));
-        watchdogs.onBufferingChanged(buffering);
+      case PlayerAdapterBuffering(buffering: final buffering, progress: final progress):
+        // 只带百分比的事件是一次缓存水位采样，不是状态转换。直播里它可能每秒
+        // 来一次，而底层那轮缓冲早就开始了（甚至早就该结束）：采样上涨本身
+        // 不证明播放重新卡住，把它当成"又开始缓冲"会把已经出画、正在出声的
+        // 播放重新判进缓冲态，界面于是又盖上转圈。
+        final staleSample =
+            buffering && progress != null && state.playback == PlayerPlaybackState.playing;
+        if (!staleSample) {
+          _setState(_liveState(buffering ? PlayerPlaybackState.buffering : PlayerPlaybackState.playing));
+          watchdogs.onBufferingChanged(buffering);
+        }
 
       case PlayerAdapterPositionChanged(position: final position):
         watchdogs.onPositionProgress(position);
         _reconcileMirroredPlayback();
+        _healBufferingThatAlreadyEnded(position);
 
       case PlayerAdapterVideoFrameProgress():
         watchdogs.onFrameProgress();
@@ -432,6 +498,15 @@ extension _LivePlaybackPipeline on LivePlaybackController {
     return _disposed || !_playbackRequested || generation != _playGeneration;
   }
 }
+
+/// How long a buffering episode must last before position progress is read as
+/// "this episode is over" instead of "the clock is still settling".
+const Duration bufferingSelfHealWindow = Duration(seconds: 2);
+
+/// How far the clock must move inside that window. A real stall freezes the
+/// position, so any amount of steady progress is evidence; this floor only
+/// keeps a rounding wobble from counting as progress.
+const Duration bufferingSelfHealAdvance = Duration(milliseconds: 400);
 
 /// A queued action paired with the future of whoever awaited it.
 final class _PendingTask {

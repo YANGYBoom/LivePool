@@ -194,6 +194,14 @@ final class LivePlaybackController {
   bool _audioOnly = false;
   PlayerCoreState state = PlayerCoreState.idle;
 
+  /// 这一轮缓冲的起点：位置锚点与进入时刻。
+  ///
+  /// 平台的结束事件不可靠（直播尤其），自愈要靠"位置有没有在这段时间里
+  /// 继续前进"来判断这轮缓冲是否其实已经结束，见
+  /// `_healBufferingThatAlreadyEnded`。
+  Duration _bufferingAnchorPosition = Duration.zero;
+  DateTime? _bufferingSince;
+
   /// Line each engine's sweep starts from: the line that was being played
   /// when the previous engine failed, so a fresh engine first retries the
   /// line the user was watching.
@@ -464,7 +472,14 @@ final class LivePlaybackController {
       return;
     }
 
+    final previous = state.playback;
     state = next;
+
+    // 进入缓冲态的那一刻记下位置：之后只有位置在动才能证明这轮缓冲已经结束。
+    if (next.playback == PlayerPlaybackState.buffering &&
+        previous != PlayerPlaybackState.buffering) {
+      _armBufferingAnchor();
+    }
 
     // Mirror into the handle's session — the one session this player has.
     // Consumers reading SessionSnapshot from the handle see the same
@@ -474,6 +489,16 @@ final class LivePlaybackController {
     if (!_stateController.isClosed) {
       _stateController.add(next);
     }
+  }
+
+  /// 记下这一轮缓冲的起点位置与时刻。
+  ///
+  /// 位置读不到（还没有句柄）时只留时间：没有锚点就没有自愈证据，宁可让
+  /// 缓冲看门狗照旧介入，也不要把一次真实的卡顿当成恢复。
+  void _armBufferingAnchor() {
+    final position = _handle?.playbackStream.value.position;
+    _bufferingAnchorPosition = position ?? Duration.zero;
+    _bufferingSince = position == null ? null : DateTime.now();
   }
 
   SessionState _toSessionState(PlayerCoreState playerState) {
