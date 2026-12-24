@@ -16,6 +16,7 @@ import 'package:livepool/core/player/core/dummy_video_policy.dart';
 import 'package:livepool/core/player/core/playback_source.dart';
 import 'package:livepool/core/player/core/live_audio_service.dart';
 import 'package:livepool/core/perf/trace_log.dart';
+import 'package:livepool/core/platform/pip_bridge.dart';
 import 'package:livepool/core/models/live_play_quality.dart';
 import 'package:livepool/shared/platforms/live_site.dart' show LiveStreamFacts;
 import 'package:livepool/domains/live/domain/playback_source_interceptor.dart';
@@ -798,6 +799,10 @@ final class LivePlayerFacade {
   }
 
   final RxBool isInPip = false.obs;
+
+  /// 鸿蒙系统小窗是否由本端拉起。小窗自己出声音，Flutter 播放器期间是暂停的。
+  bool _ohosPipActive = false;
+  StreamSubscription<bool>? _ohosPipSub;
   final RxBool isPipPreparing = false.obs;
   final RxInt videoPresentationRevision = 0.obs;
   StreamSubscription<bool>? _pipStateSub;
@@ -935,6 +940,10 @@ final class LivePlayerFacade {
   void setVideoPresentationVisible(bool visible) => setPresentationVisible(visible);
 
   Future<void> enablePip() async {
+    if (pure_platform.PlatformUtils.isOhos) {
+      await _enableOhosPip();
+      return;
+    }
     _pipStateSub ??= windowsPipDriver.onPipChanged.listen((pip) {
       // The pip driver is the authority on whether the presentation is
       // active; without this bridge the room UI never learns the window
@@ -962,8 +971,55 @@ final class LivePlayerFacade {
     }
   }
 
+  /// 鸿蒙小窗：原生另建一条 SURFACE + AVPlayer 的渲染道，Flutter 侧让出画面与声音。
+  ///
+  /// 系统 PiP 只能承载 SURFACE 型 XComponent，应用里的视频是 Flutter 纹理，
+  /// 所以这里不是「把现有画面搬过去」，而是把流地址交给原生重开一窗。
+  Future<void> _enableOhosPip() async {
+    final String url = commit?.currentUrl ?? '';
+    if (url.isEmpty) {
+      throw StateError('pip: no playback source');
+    }
+    _ohosPipSub ??= PipBridge.onStateChange.listen((bool active) {
+      if (active || !_ohosPipActive) return;
+      // 小窗被用户关掉：回到应用内播放，直播直接重新拉最新流。
+      _ohosPipActive = false;
+      isInPip.value = false;
+      unawaited(resume());
+    });
+    isPipPreparing.value = true;
+    try {
+      final double ratio = currentPresentationAspectRatio;
+      final int height = 1280;
+      final String? failure = await PipBridge.start(
+        url: url,
+        title: _room?.title ?? '',
+        width: (height * ratio).round().clamp(1, 4096),
+        height: height,
+      );
+      if (failure != null) {
+        throw StateError('pip: $failure');
+      }
+      _ohosPipActive = true;
+      isInPip.value = true;
+      // 小窗自己出声音，主播放器让出来，否则两路声音会叠在一起。
+      await pause();
+    } finally {
+      isPipPreparing.value = false;
+    }
+  }
+
   /// Leaves picture-in-picture and restores the window.
   Future<void> exitPip() async {
+    if (pure_platform.PlatformUtils.isOhos) {
+      await PipBridge.stop();
+      if (_ohosPipActive) {
+        _ohosPipActive = false;
+        isInPip.value = false;
+        await resume();
+      }
+      return;
+    }
     final driver = kernel.presentationDriver;
     if (driver != null) {
       await driver.apply(handle?.id ?? PlayerId('livepool'), PresentationRequest.normal());

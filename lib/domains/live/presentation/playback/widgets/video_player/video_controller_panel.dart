@@ -57,6 +57,7 @@ List<TopActionTrailingSlot> resolveTopActionTrailingSlots({
   required bool fullscreen,
   required bool android,
   required bool windows,
+  bool ohos = false,
 }) {
   return <TopActionTrailingSlot>[
     if (fullscreen) TopActionTrailingSlot.roomHistory,
@@ -64,7 +65,7 @@ List<TopActionTrailingSlot> resolveTopActionTrailingSlots({
     if (fullscreen && !android) TopActionTrailingSlot.battery,
     TopActionTrailingSlot.audioOnly,
     if (android) TopActionTrailingSlot.cast,
-    if (android || windows) TopActionTrailingSlot.pip,
+    if (android || windows || ohos) TopActionTrailingSlot.pip,
   ];
 }
 
@@ -530,6 +531,7 @@ class TopActionBar extends StatelessWidget {
                       fullscreen: GlobalPlayerService.instance.player.fullscreenUI,
                       android: PlatformUtils.isAndroid,
                       windows: PlatformUtils.isWindows,
+                      ohos: PlatformUtils.isOhos,
                     ))
                       switch (slot) {
                         TopActionTrailingSlot.roomHistory => IconButton(

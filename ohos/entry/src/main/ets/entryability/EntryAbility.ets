@@ -12,6 +12,7 @@ import { FileImportBridge } from '../common/FileImportBridge';
 import { FileSystemBridge } from '../common/FileSystemBridge';
 import { DisplayModeBridge } from '../common/DisplayModeBridge';
 import { LocalNotificationBridge } from '../common/LocalNotificationBridge';
+import { PipBridge } from '../common/PipBridge';
 
 export default class EntryAbility extends FlutterAbility {
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
@@ -47,5 +48,7 @@ export default class EntryAbility extends FlutterAbility {
     DisplayModeBridge.getInstance().attach(flutterEngine)
     // 开播提醒：申请通知权限并发布本地通知。
     LocalNotificationBridge.getInstance().attach(flutterEngine, this.context)
+    // 画中画：原生另建 SURFACE + AVPlayer 的渲染道，Flutter 侧只负责下流地址。
+    PipBridge.getInstance().attach(flutterEngine, this.context)
   }
 }
