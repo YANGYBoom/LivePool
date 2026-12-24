@@ -176,7 +176,7 @@ if [ ! -s "$section_file" ]; then
   [ -n "$notes_lines" ] || notes_lines=$'- 更新内容详见提交记录\n'
 
   {
-    printf '## v%s（%s）\n\n' "$new_name" "$(date +%F)"
+    printf '## v%s\n\n' "$new_name"
     printf '### 变更\n\n'
     printf '%s' "$notes_lines"
   } > "$section_file"

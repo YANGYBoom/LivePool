@@ -2,8 +2,7 @@
 
 本文件只记录 HarmonyOS NEXT 分支的版本。上游各平台（Windows / Android / Linux / macOS）的版本说明见 [RELEASE_NOTES.md](RELEASE_NOTES.md)。
 
-## v1.2.0（2026-12-24）
-
+## v1.2.0
 > 本版本包含原计划 `v1.1.1-build.6` 的性能与重构内容（该版本此前未对外发布），是自 `v1.1.0-build.5` 以来的完整累积更新。
 
 ### 新增
@@ -31,8 +30,7 @@
 - release HAP 构建成功（`BUILD_MODE=release bash tool/build_hap.sh`，versionName `1.2.0` / versionCode `7`，55.06 MB）。
 - 归档：`build/release_assets/LivePool-1.2.0.hap`，SHA-256：`9e6a284c5da67d3836b7b142f2b894a84337d55b3e55b653d3d032365112d60c`。
 
-## v1.1.1（2026-01-22）
-
+## v1.1.1
 ### 优化
 
 - **弱网自动回退**：起播或播放失败时按失败类型自动切换备用线路、下一条线路或降低一档清晰度，最多重试 2 轮并显示恢复进度与终局失败原因。
@@ -48,8 +46,7 @@
 - release HAP 构建成功（57.57 MB，`com.livepool.live_pool`，`buildMode=release`，versionName `1.1.1` / versionCode `6`）。
 - 归档：`build/release_assets/LivePool-1.1.1.hap`，SHA-256：`403b6bfa7db109f346ca9c5c12cbe88f622a36d22e47175da49a07becb6e1d5c`。
 
-## v1.1.0（2026-12-27）
-
+## v1.1.0
 ### 优化
 
 - **直播选线更快**：选线验证由固定 250ms 轮询改为播放事件唤醒 + 100ms 兜底复核，被新的播放/切线路/重试取代时立即结束等待；回退切换引擎时预创建下一引擎，并在被取代时安全释放。
@@ -71,8 +68,7 @@
 - release HAP 构建成功（57.9 MB，`com.livepool.live_pool`，`buildMode=release`，versionName `1.1.0` / versionCode `5`）；此前已在 `127.0.0.1:5555` 模拟器完成弹幕与字体冒烟，本次归档时模拟器不在线。
 - 归档：`build/release_assets/LivePool-1.1.0.hap`，SHA-256：`84daaabd3f0bedd498f8e8f7ffee6a53adf916b21e15e87e7d9ae542bc11bf04`。
 
-## v1.0.3（2026-12-22）
-
+## v1.0.3
 ### 新增
 
 - **封面风格扩展**：内置封面升级为 5 套风格（原生渐变、暗夜霓虹、莫兰迪、糖果撞色、3D 插画），其中「3D 插画」附带 40 张随包原创立体插画；在线风格新增「谷歌表情」。
@@ -91,8 +87,7 @@
 
 - 使用 release 模式构建鸿蒙 HAP（未签名包）。
 
-## v1.0.2（2026-12-22）
-
+## v1.0.2
 ### 新增
 
 - **备份与恢复扩展**：新增「平台显示与授权」「直播平台分区管理」「映射合集」备份项；支持导出和恢复分区显隐规则、封面映射与在线封面风格。
@@ -108,8 +103,7 @@
 
 - 使用 release 模式构建鸿蒙 HAP（未签名包）。
 
-## v1.0.1（2026-12-22）
-
+## v1.0.1
 ### 修复
 
 - **关注列表刷新**：进入关注列表时改为后台静默刷新，仅在下拉刷新时显示进度条。
@@ -120,8 +114,7 @@
 - 相关定向测试全部通过，改动文件静态分析无问题。
 - 使用 release 模式构建鸿蒙 HAP（未签名包）。
 
-## v1.0.0（2026-12-21）
-
+## v1.0.0
 LivePool 独立项目的首个版本：基于 [pure_live](https://github.com/liuchuancong/pure_live) 的 HarmonyOS NEXT 原生移植版。播放内核改为系统 AVPlayer + Flutter 外接纹理出画，包名与版本号统一为 `com.livepool.live_pool` / `1.0.0`。
 
 ### 新增
