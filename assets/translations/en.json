@@ -3062,6 +3062,7 @@
   "recorder_capability_title": "Recording support",
   "popular_following_hosts": "Live Now",
   "areas_search_hint": "Search categories, games or hosts",
+  "areas_rooms_no_more": "No more live rooms",
   "split_pick_title": "Single host view",
   "split_pick_hint": "Pick the block where that host is on screen",
   "split_pick_hint_detected": "Positions detected — tap a block to view that host alone",

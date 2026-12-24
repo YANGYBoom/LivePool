@@ -34,6 +34,8 @@ class _AreasRoomPageState extends State<AreasRoomPage> {
   @override
   void initState() {
     super.initState();
+    // 分区直播间列表按滚动位置自动续页；底部再给一条「没有更多」的收尾提示。
+    controller.autoLoadMoreOnScroll = true;
     controller.refreshData();
   }
 
@@ -41,6 +43,39 @@ class _AreasRoomPageState extends State<AreasRoomPage> {
   void dispose() {
     _checkFilter.close();
     super.dispose();
+  }
+
+  /// 列表末尾提示：还有下一页时转圈，续到源末尾后给一行收尾文字。
+  ///
+  /// 底部留白和原来的网格 padding 一致，避免「回到顶部」按钮和这行字重叠。
+  Widget _buildListTail(BuildContext context, {required bool hasRooms}) {
+    return Obx(() {
+      // 空列表由空态/筛选空态承接，这里只负责有房间时的收尾。
+      if (!hasRooms) return const SizedBox(height: 80);
+      final bool loading = controller.loadding.value;
+      final bool hasMore = controller.canLoadMore.value;
+      final theme = Theme.of(context);
+      if (!hasMore && !loading) {
+        return Padding(
+          padding: const EdgeInsets.fromLTRB(12, 10, 12, 80),
+          child: Center(
+            child: Text(i18n('areas_rooms_no_more'), style: AppTextStyles.t12.copyWith(color: theme.hintColor)),
+          ),
+        );
+      }
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(12, 12, 12, 80),
+        child: Center(
+          child: loading
+              ? SizedBox(
+                  width: 18,
+                  height: 18,
+                  child: CircularProgressIndicator(strokeWidth: 2, color: theme.colorScheme.primary),
+                )
+              : const SizedBox(height: 18),
+        ),
+      );
+    });
   }
 
   @override
@@ -87,29 +122,40 @@ class _AreasRoomPageState extends State<AreasRoomPage> {
                         final spacing = SettingsService.to.theme.liveGridCrossAxisSpacing;
                         final mainAxisSpacing = SettingsService.to.theme.liveGridMainAxisSpacing;
                         final itemWidth = (width - 24 - spacing * (crossAxisCount - 1)) / crossAxisCount;
-                        return GridView.builder(
+                        return CustomScrollView(
                           scrollCacheExtent: ScrollCacheExtent.pixels(width > 680 ? 480 : 320),
-                          addAutomaticKeepAlives: false,
-                          addRepaintBoundaries: true,
                           keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-                          gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: crossAxisCount,
-                            crossAxisSpacing: spacing,
-                            mainAxisSpacing: mainAxisSpacing,
-                            mainAxisExtent: RoomCardLayoutMetrics.gridMainAxisExtent(
-                              itemWidth: itemWidth,
-                              appearance: roomCardAppearance,
-                              dense: true,
-                              textScaler: MediaQuery.textScalerOf(context),
-                            ),
-                          ),
-                          padding: const EdgeInsets.fromLTRB(12, 6, 12, 80),
                           controller: scrollController,
-                          itemCount: rooms.length,
-                          itemBuilder: (context, index) {
-                            final room = rooms[index];
-                            return RoomCard(key: ValueKey('${room.platform}:${room.roomId}'), room: room, dense: true);
-                          },
+                          slivers: [
+                            SliverPadding(
+                              padding: const EdgeInsets.fromLTRB(12, 6, 12, 0),
+                              sliver: SliverGrid.builder(
+                                addAutomaticKeepAlives: false,
+                                addRepaintBoundaries: true,
+                                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                                  crossAxisCount: crossAxisCount,
+                                  crossAxisSpacing: spacing,
+                                  mainAxisSpacing: mainAxisSpacing,
+                                  mainAxisExtent: RoomCardLayoutMetrics.gridMainAxisExtent(
+                                    itemWidth: itemWidth,
+                                    appearance: roomCardAppearance,
+                                    dense: true,
+                                    textScaler: MediaQuery.textScalerOf(context),
+                                  ),
+                                ),
+                                itemCount: rooms.length,
+                                itemBuilder: (context, index) {
+                                  final room = rooms[index];
+                                  return RoomCard(
+                                    key: ValueKey('${room.platform}:${room.roomId}'),
+                                    room: room,
+                                    dense: true,
+                                  );
+                                },
+                              ),
+                            ),
+                            SliverToBoxAdapter(child: _buildListTail(context, hasRooms: rooms.isNotEmpty)),
+                          ],
                         );
                       },
                     ),

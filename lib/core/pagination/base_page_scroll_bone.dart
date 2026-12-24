@@ -28,6 +28,20 @@ abstract class BasePageScrollAndStateBone<T> extends BaseController {
   final showBackToTop = false.obs;
   final showBackToBottom = false.obs;
 
+  /// 移动端滚动到接近底部时自动请求下一页。
+  ///
+  /// EasyRefresh 的 onLoad 只在「已经到底还继续往上拖出越界」时才触发，触屏上
+  /// 很多时候根本拉不出越界，用户看到的就是列表到底了也没有更多内容。真正该
+  /// 判断的是滚动位置：距底部不足 [autoLoadMoreTriggerExtent] 就该预取，这样
+  /// 用户在滑到底之前数据已经到了。桌面端有自己的翻页栏，不走这条路径。
+  bool autoLoadMoreOnScroll = false;
+  static const double autoLoadMoreTriggerExtent = 600;
+
+  /// 一次到底后最多连补几页，避免平台永远报 hasMore 时把请求打成死循环。
+  static const int _maxAutoLoadChain = 4;
+  bool _autoLoadInFlight = false;
+  int _autoLoadChain = 0;
+
   bool? _lastIsDesktop;
   bool? _pendingIsDesktop;
   int _layoutVersion = 0;
@@ -49,7 +63,11 @@ abstract class BasePageScrollAndStateBone<T> extends BaseController {
     ever<List<T>>(
       list,
       (_) => WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!isClosed) _syncScrollFlags();
+        if (isClosed) return;
+        _syncScrollFlags();
+        // 首屏可能撑不满一屏，用户没有可滚动的空间也就没有滚动事件；
+        // 列表变化后补一次判断，才能把视口填满。
+        _maybeAutoLoadMore();
       }),
     );
   }
@@ -141,6 +159,47 @@ abstract class BasePageScrollAndStateBone<T> extends BaseController {
         if (showBackToBottom.value) showBackToBottom.value = false;
       }
     }
+
+    _maybeAutoLoadMore();
+  }
+
+  /// 距底部 [autoLoadMoreTriggerExtent] 以内就预取下一页。
+  void _maybeAutoLoadMore() {
+    if (!autoLoadMoreOnScroll || _autoLoadInFlight || loadding.value || usesDesktopPagination) return;
+    if (!canLoadMore.value || !scrollController.hasClients) return;
+    if (scrollController.position.extentAfter > autoLoadMoreTriggerExtent) {
+      // 离开底部后重新计数：下次滑到底又能连补几页。
+      _autoLoadChain = 0;
+      return;
+    }
+    if (_autoLoadChain >= _maxAutoLoadChain) return;
+    unawaited(_runAutoLoadMore());
+  }
+
+  Future<void> _runAutoLoadMore() async {
+    // 进入 await 之前再确认一次，滚动事件与列表刷新可能同时到这里。
+    if (_autoLoadInFlight || loadding.value || !autoLoadMoreOnScroll || !canLoadMore.value) return;
+    if (usesDesktopPagination || !scrollController.hasClients) return;
+    if (scrollController.position.extentAfter > autoLoadMoreTriggerExtent) return;
+    if (_autoLoadChain >= _maxAutoLoadChain) return;
+
+    _autoLoadInFlight = true;
+    final int before = list.length;
+    try {
+      await loadMoreData();
+    } catch (_) {
+      // 失败由控制器的错误状态与重试入口承接，滚动路径不另发提示。
+    } finally {
+      _autoLoadInFlight = false;
+    }
+    if (isClosed) return;
+    if (list.length == before) {
+      // 这一页没有新增房间：源已经到底或在报空，停止连补，等用户重新操作。
+      _autoLoadChain = _maxAutoLoadChain;
+      return;
+    }
+    _autoLoadChain++;
+    // 新一页由 ever(list) 的 post-frame 回调继续判断，避免在布局中途追加。
   }
 
   @override

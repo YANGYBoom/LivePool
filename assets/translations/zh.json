@@ -3062,6 +3062,7 @@
   "recorder_capability_title": "录制能力提示",
   "popular_following_hosts": "正在直播",
   "areas_search_hint": "搜索分类、游戏或主播",
+  "areas_rooms_no_more": "没有更多直播间了",
   "split_pick_title": "只看一个主播",
   "split_pick_hint": "画面里那个人在哪个位置，就选哪一块",
   "split_pick_hint_detected": "已经认出画面里的位置，点一格只看那一个人",
