@@ -41,6 +41,7 @@ import 'package:media_core_better_player/media_core_better_player.dart' show kBe
 import 'package:media_core_ijk_player/media_core_ijk_player.dart' show kIjkPlayerBackendId;
 import 'package:media_core_avplayer/media_core_avplayer.dart' show AvPlayerChannel, kAvPlayerBackendId;
 import 'package:livepool/core/platform/platform_utils.dart' as pure_platform;
+import 'package:livepool/domains/live/domain/ohos_pip_on_background.dart';
 
 final class LivePlayerFacade {
   LivePlayerFacade({
@@ -859,6 +860,8 @@ final class LivePlayerFacade {
   /// Flutter 播放器是否是因为让小窗出声才停的。用来区分「用户自己按了暂停」
   /// 和「小窗接管」：后者在回前台时该自动接上，前者不能替用户改主意。
   bool _ohosPipPaused = false;
+  /// 因小窗让声而暂停的时刻：回到前台要不要重开流，取决于已经离开直播边缘多久。
+  DateTime? _ohosPipPausedAt;
 
   bool get isOhosPipPaused => _ohosPipPaused;
   final RxBool isPipPreparing = false.obs;
@@ -1118,6 +1121,7 @@ final class LivePlayerFacade {
       isInPip.value = true;
       // 小窗自己出声音，主播放器让出来，否则两路声音会叠在一起。
       _ohosPipPaused = true;
+      _ohosPipPausedAt = DateTime.now();
       await pause();
       return;
     }
@@ -1127,7 +1131,7 @@ final class LivePlayerFacade {
     // 前台才恢复播放；后台只标记收窗，避免「手机锁着却突然出声」。
     if (WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
       _ohosPipPaused = false;
-      await resume();
+      await _resumeAfterPip();
     } else {
       plTrace('[pip] window closed in background, keep paused');
     }
@@ -1141,7 +1145,7 @@ final class LivePlayerFacade {
         _ohosPipActive = false;
         _ohosPipPaused = false;
         isInPip.value = false;
-        await resume();
+        await _resumeAfterPip();
       }
       return;
     }
@@ -1162,7 +1166,31 @@ final class LivePlayerFacade {
     }
     if (!_ohosPipPaused) return;
     _ohosPipPaused = false;
-    await resume();
+    await _resumeAfterPip();
+  }
+
+  /// 从小窗回到前台：直播要回到直播边缘，而不是接着暂停点放。
+  ///
+  /// 小窗出画的是另一条原生 AVPlayer，一直在直播边缘；主播放器暂停在「进小窗
+  /// 那一拍」，原地 resume 就会永远落后小窗（用户看到的就是前台比小窗慢）。
+  /// 离开得够久就重新开流（`retry` 会从当前源重新 open），从直播边缘接上；
+  /// 一秒内快速进出则原地恢复，省掉一次重连黑窗。
+  Future<void> _resumeAfterPip() async {
+    final DateTime? pausedAt = _ohosPipPausedAt;
+    _ohosPipPausedAt = null;
+    final Duration away = pausedAt == null ? Duration.zero : DateTime.now().difference(pausedAt);
+    if (!shouldReopenAtLiveEdge(away)) {
+      plTrace('[pip] resume from pip: quick toggle ${away.inMilliseconds}ms, plain resume');
+      await resume();
+      return;
+    }
+    plTrace('[pip] resume from pip: reopen for live edge after ${away.inMilliseconds}ms');
+    _recovery.cancelForUserAction();
+    await _controller.retry();
+    // 重新 open 等于换了一个播放器：固定静音/房间音量必须在这里再落一次，
+    // 否则回前台第一声会按默认 100% 出来。
+    final room = _room;
+    if (room != null) await setVolume(_openVolumeFor(room));
   }
 
   Widget buildPiPOverlay({Widget? pictureCover}) => _PipOverlayView(

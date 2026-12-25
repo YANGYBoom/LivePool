@@ -75,4 +75,16 @@ void main() {
       expect(release(lifecycle: null), isTrue);
     });
   });
+
+  group('回前台要不要回到直播边缘', () {
+    test('一秒内快速进出小窗：原地恢复，省掉重连黑窗', () {
+      expect(shouldReopenAtLiveEdge(Duration.zero), isFalse);
+      expect(shouldReopenAtLiveEdge(const Duration(milliseconds: 900)), isFalse);
+    });
+
+    test('停留到肉眼可见差距：重新开流从直播边缘接上', () {
+      expect(shouldReopenAtLiveEdge(pipLiveEdgeReopenThreshold), isTrue);
+      expect(shouldReopenAtLiveEdge(const Duration(seconds: 20)), isTrue);
+    });
+  });
 }

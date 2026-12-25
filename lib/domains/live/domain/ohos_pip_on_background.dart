@@ -146,6 +146,16 @@ bool shouldReleasePreparedPip({
   return true;
 }
 
+/// 小窗里主播放器暂停多久之后，回前台要重新开流而不是原地恢复。
+///
+/// 小窗是另一条原生播放器，一直在直播边缘出画；主播放器却是暂停在
+/// 「进小窗那一拍」的位置。停留时间短的时候两者差不多，原地 resume 最省；
+/// 一旦超过一两秒，暂停点离直播边缘的差距已经肉眼可见（实测差几十秒），
+/// 只能重新开一路流从直播边缘接上。
+const Duration pipLiveEdgeReopenThreshold = Duration(milliseconds: 1200);
+
+bool shouldReopenAtLiveEdge(Duration awayInPip) => awayInPip >= pipLiveEdgeReopenThreshold;
+
 /// 回到前台时该不该收拾小窗。
 ///
 /// 两种情况都要处理：小窗还开着（收窗并恢复播放），以及小窗在后台被用户
