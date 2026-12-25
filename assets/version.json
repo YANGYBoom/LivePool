@@ -1,23 +1,23 @@
 {
-  "version": "1.2.0",
-  "build_number": 7,
-  "version_num": 1020000,
+  "version": "1.3.0",
+  "build_number": 8,
+  "version_num": 1030000,
   "android_abis": [
     "armeabi-v7a",
     "arm64-v8a",
     "x86_64"
   ],
-  "version_desc": "version: 1.2.0\n版本更新：\n- 新增开播提醒本地通知，点击直达直播间\n- 首次使用默认启用热门平台，平台栏支持搜索与更多平台分组\n- 多画面开放 3×3 九宫格，九宫格自动降清晰度，断网恢复自动重连\n- 修复鸿蒙直连 FLV 起播黑屏与多画面渲染问题\n- 弱网自动回退线路、封面按尺寸解码、网络参数统一收口",
+  "version_desc": "version: 1.3.0\n版本更新：\n- 直播页支持系统画中画，退到后台自动进入小窗\n- 固定静音升级为应用级锁定，系统音量不再被改写\n- 设置页支持基础与高级分级，并支持搜索\n- 分区直播间列表滑到底自动续页\n- 修复缓冲有声无画、搜索回弹与大字号导航溢出",
   "prerelease": false,
-  "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.2.0-build.7",
+  "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.3.0-build.8",
   "platforms": {
     "android": {
-      "version": "1.2.0",
-      "build_number": 7,
-      "version_num": 1020000,
-      "version_desc": "version: 1.2.0\n版本更新：\n- 新增开播提醒本地通知，点击直达直播间\n- 首次使用默认启用热门平台，平台栏支持搜索与更多平台分组\n- 多画面开放 3×3 九宫格，九宫格自动降清晰度，断网恢复自动重连\n- 修复鸿蒙直连 FLV 起播黑屏与多画面渲染问题\n- 弱网自动回退线路、封面按尺寸解码、网络参数统一收口",
+      "version": "1.3.0",
+      "build_number": 8,
+      "version_num": 1030000,
+      "version_desc": "version: 1.3.0\n版本更新：\n- 直播页支持系统画中画，退到后台自动进入小窗\n- 固定静音升级为应用级锁定，系统音量不再被改写\n- 设置页支持基础与高级分级，并支持搜索\n- 分区直播间列表滑到底自动续页\n- 修复缓冲有声无画、搜索回弹与大字号导航溢出",
       "prerelease": false,
-      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.2.0-build.7",
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.3.0-build.8",
       "android_abis": [
         "armeabi-v7a",
         "arm64-v8a",
@@ -25,37 +25,37 @@
       ]
     },
     "windows": {
-      "version": "1.2.0",
-      "build_number": 7,
-      "version_num": 1020000,
-      "version_desc": "version: 1.2.0\n版本更新：\n- 新增开播提醒本地通知，点击直达直播间\n- 首次使用默认启用热门平台，平台栏支持搜索与更多平台分组\n- 多画面开放 3×3 九宫格，九宫格自动降清晰度，断网恢复自动重连\n- 修复鸿蒙直连 FLV 起播黑屏与多画面渲染问题\n- 弱网自动回退线路、封面按尺寸解码、网络参数统一收口",
+      "version": "1.3.0",
+      "build_number": 8,
+      "version_num": 1030000,
+      "version_desc": "version: 1.3.0\n版本更新：\n- 直播页支持系统画中画，退到后台自动进入小窗\n- 固定静音升级为应用级锁定，系统音量不再被改写\n- 设置页支持基础与高级分级，并支持搜索\n- 分区直播间列表滑到底自动续页\n- 修复缓冲有声无画、搜索回弹与大字号导航溢出",
       "prerelease": false,
-      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.2.0-build.7",
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.3.0-build.8",
       "windows_msix_available": false
     },
     "linux": {
-      "version": "1.2.0",
-      "build_number": 7,
-      "version_num": 1020000,
-      "version_desc": "version: 1.2.0\n版本更新：\n- 新增开播提醒本地通知，点击直达直播间\n- 首次使用默认启用热门平台，平台栏支持搜索与更多平台分组\n- 多画面开放 3×3 九宫格，九宫格自动降清晰度，断网恢复自动重连\n- 修复鸿蒙直连 FLV 起播黑屏与多画面渲染问题\n- 弱网自动回退线路、封面按尺寸解码、网络参数统一收口",
+      "version": "1.3.0",
+      "build_number": 8,
+      "version_num": 1030000,
+      "version_desc": "version: 1.3.0\n版本更新：\n- 直播页支持系统画中画，退到后台自动进入小窗\n- 固定静音升级为应用级锁定，系统音量不再被改写\n- 设置页支持基础与高级分级，并支持搜索\n- 分区直播间列表滑到底自动续页\n- 修复缓冲有声无画、搜索回弹与大字号导航溢出",
       "prerelease": false,
-      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.2.0-build.7"
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.3.0-build.8"
     },
     "macos": {
-      "version": "1.2.0",
-      "build_number": 7,
-      "version_num": 1020000,
-      "version_desc": "version: 1.2.0\n版本更新：\n- 新增开播提醒本地通知，点击直达直播间\n- 首次使用默认启用热门平台，平台栏支持搜索与更多平台分组\n- 多画面开放 3×3 九宫格，九宫格自动降清晰度，断网恢复自动重连\n- 修复鸿蒙直连 FLV 起播黑屏与多画面渲染问题\n- 弱网自动回退线路、封面按尺寸解码、网络参数统一收口",
+      "version": "1.3.0",
+      "build_number": 8,
+      "version_num": 1030000,
+      "version_desc": "version: 1.3.0\n版本更新：\n- 直播页支持系统画中画，退到后台自动进入小窗\n- 固定静音升级为应用级锁定，系统音量不再被改写\n- 设置页支持基础与高级分级，并支持搜索\n- 分区直播间列表滑到底自动续页\n- 修复缓冲有声无画、搜索回弹与大字号导航溢出",
       "prerelease": false,
-      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.2.0-build.7"
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.3.0-build.8"
     },
     "ios": {
-      "version": "1.2.0",
-      "build_number": 7,
-      "version_num": 1020000,
-      "version_desc": "version: 1.2.0\n版本更新：\n- 新增开播提醒本地通知，点击直达直播间\n- 首次使用默认启用热门平台，平台栏支持搜索与更多平台分组\n- 多画面开放 3×3 九宫格，九宫格自动降清晰度，断网恢复自动重连\n- 修复鸿蒙直连 FLV 起播黑屏与多画面渲染问题\n- 弱网自动回退线路、封面按尺寸解码、网络参数统一收口",
+      "version": "1.3.0",
+      "build_number": 8,
+      "version_num": 1030000,
+      "version_desc": "version: 1.3.0\n版本更新：\n- 直播页支持系统画中画，退到后台自动进入小窗\n- 固定静音升级为应用级锁定，系统音量不再被改写\n- 设置页支持基础与高级分级，并支持搜索\n- 分区直播间列表滑到底自动续页\n- 修复缓冲有声无画、搜索回弹与大字号导航溢出",
       "prerelease": false,
-      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.2.0-build.7"
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.3.0-build.8"
     }
   }
 }
