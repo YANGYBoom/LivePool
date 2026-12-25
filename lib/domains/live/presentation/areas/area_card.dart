@@ -5,6 +5,7 @@ import 'package:livepool/core/index.dart';
 import 'package:livepool/domains/live/presentation/areas/category_artwork.dart';
 import 'package:livepool/core/widgets/fallback_network_image.dart';
 import 'package:livepool/domains/live/presentation/areas/area_cover_artwork_view.dart';
+import 'package:livepool/domains/live/presentation/areas/area_cover_resolver.dart';
 import 'package:livepool/domains/live/presentation/areas/area_pic_mapper.dart';
 import 'package:livepool/shared/platforms/cc/cc_catalog.dart';
 import 'package:livepool/domains/live/data/platforms/sites.dart';
@@ -45,10 +46,22 @@ class AreaCard extends StatefulWidget {
 }
 
 class _AreaCardState extends State<AreaCard> {
-  bool _coverRequested = false;
+  /// 只用来避免同一次构建里重复登记回调；真正的去重在
+  /// [AreaCoverResolver] 里，卡片被回收也不会丢封面。
+  bool _coverLookupScheduled = false;
 
   /// 平台给的封面加载失败后置位，改走精选映射/兜底，避免一直显示破图。
   bool _coverFailed = false;
+
+  /// 当前封面是不是「取分区第一个房间」得来的兜底图。
+  ///
+  /// 插件平台几乎每张卡都在用兜底封面，滚动时卡片会被回收重建；图片一旦不在
+  /// 解码缓存里就要重新解一次。这类封面在加载期间继续显示首字占位，和「还没
+  /// 有封面」的状态连成一片，不会闪一下灰底图标，看起来就不像在重新加载。
+  bool _isAutoCover(String rawCover) {
+    final String auto = AreaPicMapper.getAutoCover(widget.category.platform, widget.category.areaId) ?? '';
+    return auto.isNotEmpty && rawCover == auto;
+  }
 
   String _getFinalUrl() {
     // 平台开启「一键替换」时，resolveCover 会优先返回精选合集封面。
@@ -62,23 +75,25 @@ class _AreaCardState extends State<AreaCard> {
     return AreaPicMapper.getAutoCover(widget.category.platform, widget.category.areaId) ?? '';
   }
 
-  /// 分类没有封面时，异步取该分类第一个直播间的封面，让卡片显示真实内容。
-  Future<void> _ensureCoverFromRooms(String platform) async {
-    if (_coverRequested) return;
-    _coverRequested = true;
-    try {
-      final rooms = await Sites.of(platform).liveSite.getCategoryRooms(widget.category, page: 1, pageSize: 1);
-      if (!mounted) return;
-      final cover = rooms.map((room) => room.cover ?? '').firstWhere((url) => url.isNotEmpty, orElse: () => '');
-      if (cover.isEmpty) return;
-      AreaPicMapper.setAutoCover(widget.category.platform, widget.category.areaId, cover);
-      setState(() {});
-    } on Object {
-      // 取不到就保留首字占位，不打断分类页。
-    }
+  @override
+  void didUpdateWidget(covariant AreaCard oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // 分区目录刷新后会给同一张卡片换一个 LiveArea 实例，借此重新登记一次
+    // 兜底封面（结果仍由 AreaCoverResolver 去重，不会真的多打请求）。
+    if (!identical(oldWidget.category, widget.category)) _coverLookupScheduled = false;
   }
 
-  Widget _buildNetworkImage(String imageUrl) {
+  /// 分类没有封面时，异步取该分类第一个直播间的封面，让卡片显示真实内容。
+  ///
+  /// 请求本身由 [AreaCoverResolver] 统一去重并缓存，卡片滚出屏幕被回收后
+  /// 结果依然会留下来，滚回来直接显示封面而不再请求一次插件。
+  Future<void> _ensureCoverFromRooms(String platform) async {
+    final String? cover = await AreaCoverResolver.instance.resolve(platform, widget.category);
+    if (cover == null || cover.isEmpty || !mounted) return;
+    setState(() {});
+  }
+
+  Widget _buildNetworkImage(String imageUrl, {String? initialPlaceholderName}) {
     return Obx(() {
       final epoch = SettingsService.to.cache.imageCacheEpoch.value;
       return LayoutBuilder(
@@ -92,15 +107,17 @@ class _AreaCardState extends State<AreaCard> {
             cacheKeySuffix: epoch == 0 ? null : '$epoch',
             alignment: categoryArtworkAlignment(imageUrl),
             memCacheWidth: cacheWidth,
-            placeholder: (BuildContext context) => ColoredBox(
-              color: Theme.of(context).colorScheme.surfaceContainerLow,
-              child: Center(
-                child: Icon(
-                  Icons.live_tv_rounded,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
-                ),
-              ),
-            ),
+            placeholder: (BuildContext context) => initialPlaceholderName == null
+                ? ColoredBox(
+                    color: Theme.of(context).colorScheme.surfaceContainerLow,
+                    child: Center(
+                      child: Icon(
+                        Icons.live_tv_rounded,
+                        color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
+                      ),
+                    ),
+                  )
+                : _buildInitialArtwork(context, initialPlaceholderName),
             errorWidget: (BuildContext context) {
               // 平台封面失效：先切到精选映射重试，仍失败则显示首字占位。
               if (!_coverFailed) {
@@ -141,7 +158,8 @@ class _AreaCardState extends State<AreaCard> {
     final String rawCover = _getFinalUrl();
     final displayImageUrl = isBuiltinAreaCover(rawCover) ? rawCover : normalizeNetworkImageUrl(rawCover);
     final platform = widget.category.platform;
-    if (displayImageUrl.isEmpty && platform != null && platform.isNotEmpty) {
+    if (displayImageUrl.isEmpty && platform != null && platform.isNotEmpty && !_coverLookupScheduled) {
+      _coverLookupScheduled = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_ensureCoverFromRooms(platform));
       });
@@ -201,7 +219,10 @@ class _AreaCardState extends State<AreaCard> {
                   child: displayImageUrl.isNotEmpty
                       ? (isBuiltinAreaCover(displayImageUrl)
                             ? BuiltinAreaCoverTile(source: displayImageUrl)
-                            : _buildNetworkImage(displayImageUrl))
+                            : _buildNetworkImage(
+                                displayImageUrl,
+                                initialPlaceholderName: _isAutoCover(rawCover) ? displayName : null,
+                              ))
                       : _buildInitialArtwork(context, displayName),
                 ),
               ),

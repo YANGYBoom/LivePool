@@ -3,6 +3,7 @@ import 'dart:io' show Directory, File, HandshakeException, SocketException;
 import 'package:dio/dio.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:livepool/core/network/site_transport_failure.dart';
+import 'package:livepool/plugins/angel/runtime/plugin_session.dart' show AngelPluginException;
 import 'package:livepool/shared/platforms/bigo/bigo_api.dart';
 import 'package:livepool/shared/platforms/niconico/niconico_watch.dart';
 
@@ -88,6 +89,19 @@ void main() {
     test('没包成 DioException 的原始错误也算连不上', () {
       expect(isUnreachableSiteFailure(const SocketException('connection refused')), isTrue);
       expect(isUnreachableSiteFailure(HandshakeException('closed during handshake')), isTrue);
+    });
+
+    test('插件报的网络失败算连不上，业务失败不算', () {
+      // 插件（Stripchat 等）把 `Host.http.request` 的失败报成 NETWORK，
+      // 宿主自己的单次调用超时是 TIMEOUT：两者都意味着平台没答上话。
+      expect(
+        isUnreachableSiteFailure(AngelPluginException(code: 'NETWORK', message: '网络请求失败')),
+        isTrue,
+      );
+      expect(isUnreachableSiteFailure(AngelPluginException(code: 'TIMEOUT', message: '插件调用超时')), isTrue);
+      // 插件答了话：未登录、房间不存在、插件自己报错都可能需要原样显示。
+      expect(isUnreachableSiteFailure(AngelPluginException(code: 'PLUGIN_ERROR', message: 'boom')), isFalse);
+      expect(isUnreachableSiteFailure(AngelPluginException(code: 'NOT_FOUND', message: 'room')), isFalse);
     });
 
     test('每个有 transport 档的站点异常类都声明了它', () {

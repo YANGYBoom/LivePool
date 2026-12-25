@@ -141,7 +141,8 @@ class AngelPluginRuntime {
     Object? lastError;
     for (final String candidate in candidates) {
       try {
-        final Response<List<int>> response = await HttpClient.instance.dio.get<List<int>>(
+        // 插件包几乎都托管在 GitHub raw / Releases，和插件接口同一条出口。
+        final Response<List<int>> response = await HttpClient.instance.pluginDio.get<List<int>>(
           candidate,
           options: Options(
             responseType: ResponseType.bytes,

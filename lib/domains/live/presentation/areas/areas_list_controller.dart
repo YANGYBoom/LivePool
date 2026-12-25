@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:livepool/core/index.dart';
 import 'package:livepool/domains/live/data/area_visibility_store.dart';
+import 'package:livepool/domains/live/presentation/areas/area_cover_resolver.dart';
 import 'package:livepool/domains/live/presentation/areas/area_cover_validator.dart';
 import 'package:livepool/domains/live/presentation/areas/area_display_config.dart';
 import 'package:livepool/domains/live/presentation/areas/area_pic_mapper.dart';
@@ -61,6 +62,13 @@ class AreasListController extends ServerAllPageController<LiveArea> {
 
   @override
   bool get showInlineError => site.id == Sites.ccSite;
+
+  @override
+  Future<void> refreshData() {
+    // 用户主动刷新分区目录时，让之前取不到封面的分区重新试一次兜底封面。
+    AreaCoverResolver.instance.clearFailures();
+    return super.refreshData();
+  }
 
   @override
   int get localItemCount => _getCurrentTabAllChildren().length;

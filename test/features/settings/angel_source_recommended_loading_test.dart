@@ -13,7 +13,9 @@ import 'package:livepool/core/config/font_settings_controller.dart';
 import 'package:livepool/core/network/http_client.dart';
 import 'package:livepool/core/storage/hive_pref_util.dart';
 import 'package:livepool/domains/live/data/favorite_room_controller.dart';
+import 'package:livepool/plugins/angel/install/plugin_sources.dart';
 import 'package:livepool/plugins/angel/install/recommended_sources.dart';
+import 'package:livepool/plugins/angel/install/retired_sources.dart';
 import 'package:livepool/plugins/angel/install/source_cache.dart';
 import 'package:livepool/plugins/angel/model/remote_source.dart';
 import 'package:livepool/plugins/angel/presentation/angel_source_page.dart';
@@ -37,6 +39,68 @@ class _FakeAdapter implements HttpClientAdapter {
   void close({bool force = false}) {}
 }
 
+/// 每个请求都拿到一条我们自己控制何时结束的流。
+///
+/// 不用 `Completer<ResponseBody>` 一次性发同一个响应体：dio 会按请求里的
+/// `receiveTimeout` 起一个定时器，响应流不结束定时器就不撤；被取消或从未被
+/// 消费的候选地址会把定时器留到测试结束，报「A Timer is still pending」。
+class _GateAdapter implements HttpClientAdapter {
+  final List<StreamController<Uint8List>> _pending = <StreamController<Uint8List>>[];
+
+  /// 真实发出过多少次请求：用来断言「有缓存就不再请求」。
+  int calls = 0;
+
+  /// 放行之后新发起的请求直接拿到这份响应。
+  ///
+  /// 插件源索引是「一波候选地址并行 + 失败换下一波」，什么时候发起下一波
+  /// 由被测代码决定；只要放行后仍走挂起流，晚发起的请求就会一直悬着，
+  /// 测试结尾报「A Timer is still pending」。
+  String? _body;
+
+  @override
+  Future<ResponseBody> fetch(RequestOptions options, Stream<Uint8List>? requestStream, Future<void>? cancelFuture) {
+    calls++;
+    final String? body = _body;
+    if (body != null) {
+      return Future<ResponseBody>.value(
+        ResponseBody.fromString(
+          body,
+          200,
+          headers: <String, List<String>>{
+            Headers.contentTypeHeader: <String>[Headers.jsonContentType],
+          },
+        ),
+      );
+    }
+    final StreamController<Uint8List> controller = StreamController<Uint8List>();
+    _pending.add(controller);
+    return Future<ResponseBody>.value(
+      ResponseBody(
+        controller.stream,
+        200,
+        headers: <String, List<String>>{
+          Headers.contentTypeHeader: <String>[Headers.jsonContentType],
+        },
+      ),
+    );
+  }
+
+  /// 放行：结束当前挂起的响应，之后发起的请求直接返回同一份内容。
+  void respond(String body) {
+    _body = body;
+    final Uint8List bytes = Uint8List.fromList(utf8.encode(body));
+    for (final StreamController<Uint8List> controller in _pending) {
+      if (controller.isClosed) continue;
+      controller.add(bytes);
+      controller.close();
+    }
+    _pending.clear();
+  }
+
+  @override
+  void close({bool force = false}) {}
+}
+
 String _sourceJson() => jsonEncode(<String, Object?>{
   'sourceName': '测试源',
   'plugins': <Object?>[
@@ -54,6 +118,7 @@ void main() {
 
   late Box<dynamic> box;
   late HttpClientAdapter originalAdapter;
+  late HttpClientAdapter originalPluginAdapter;
 
   setUpAll(() async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(
@@ -68,10 +133,13 @@ void main() {
     box = await Hive.openBox<dynamic>('app_settings', bytes: Uint8List(0));
     await HivePrefUtil.init();
     originalAdapter = HttpClient.instance.dio.httpClientAdapter;
+    // 插件源索引走插件专用出口（跟随「插件代理」），fake 要装在同一个 dio 上。
+    originalPluginAdapter = HttpClient.instance.pluginDio.httpClientAdapter;
   });
 
   tearDown(() async {
     HttpClient.instance.dio.httpClientAdapter = originalAdapter;
+    HttpClient.instance.pluginDio.httpClientAdapter = originalPluginAdapter;
     Get.reset();
     await box.clear();
     await box.close();
@@ -105,8 +173,8 @@ void main() {
   }
 
   testWidgets('点推荐插件源：不回填地址，loading 出现在该行右箭头左边', (tester) async {
-    final Completer<ResponseBody> gate = Completer<ResponseBody>();
-    HttpClient.instance.dio.httpClientAdapter = _FakeAdapter((RequestOptions options) => gate.future);
+    final _GateAdapter adapter = _GateAdapter();
+    HttpClient.instance.pluginDio.httpClientAdapter = adapter;
     await pumpPage(tester);
 
     final AngelRecommendedSource source = AngelRecommendedSources.all.first;
@@ -134,15 +202,7 @@ void main() {
     expect(rowChevron, findsOneWidget);
     expect(tester.getCenter(rowSpinner).dx < tester.getCenter(rowChevron).dx, isTrue, reason: 'loading 应该在右箭头左边');
 
-    gate.complete(
-      ResponseBody.fromString(
-        _sourceJson(),
-        200,
-        headers: <String, List<String>>{
-          Headers.contentTypeHeader: <String>[Headers.jsonContentType],
-        },
-      ),
-    );
+    adapter.respond(_sourceJson());
     await tester.pumpAndSettle();
 
     final Finder loadedTile = find.ancestor(of: find.text('测试插件'), matching: find.byType(ListTile));
@@ -171,9 +231,8 @@ void main() {
         ],
       ),
     );
-    final Completer<ResponseBody> gate = Completer<ResponseBody>();
-    final _FakeAdapter adapter = _FakeAdapter((RequestOptions options) => gate.future);
-    HttpClient.instance.dio.httpClientAdapter = adapter;
+    final _GateAdapter adapter = _GateAdapter();
+    HttpClient.instance.pluginDio.httpClientAdapter = adapter;
     await pumpPage(tester);
 
     final TextEditingController controller = tester.widget<TextField>(find.byType(TextField)).controller!;
@@ -197,22 +256,85 @@ void main() {
     await tester.tap(refresh);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 20));
-    expect(adapter.calls, 1);
+    // 首轮会并行请求首选地址和镜像，具体几个请求由候选列表决定；
+    // 这里只要求"真的发起了请求"，而加载完成后不能再多发。
+    expect(adapter.calls, greaterThanOrEqualTo(1));
+    final int callsAfterRefresh = adapter.calls;
     expect(find.byType(CircularProgressIndicator), findsOneWidget);
 
-    gate.complete(
-      ResponseBody.fromString(
-        _sourceJson(),
-        200,
-        headers: <String, List<String>>{
-          Headers.contentTypeHeader: <String>[Headers.jsonContentType],
-        },
-      ),
-    );
+    adapter.respond(_sourceJson());
     await tester.pumpAndSettle();
     expect(find.text('测试插件'), findsOneWidget);
     expect(find.text('缓存插件'), findsNothing);
-    expect(adapter.calls, 1);
+    expect(adapter.calls, callsAfterRefresh, reason: '加载完成后不应再重复请求');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('已下线的官方源：列表项标记为下线，点击与读取都不发请求', (tester) async {
+    const String retiredUrl = 'https://plugins.carsonn.works/s/P8ZU4fGkYbaS.json';
+    // 旧配置里残留的官方源，打开页面就在「已配置的插件源」里。
+    await AngelPluginSourceStore.add(retiredUrl);
+    final _FakeAdapter adapter = _FakeAdapter(
+      (RequestOptions options) async => throw StateError('已下线的官方源不应发起请求'),
+    );
+    HttpClient.instance.pluginDio.httpClientAdapter = adapter;
+    await pumpPage(tester);
+
+    final AngelRetiredSource retired = AngelRetiredSources.all.first;
+    expect(AngelRetiredSources.matchUrl(retiredUrl), same(retired));
+    expect(
+      AngelRetiredSources.matchUrl('plugins.carsonn.works/api/plugins'),
+      same(retired),
+      reason: '没有协议头的站点根地址也要识别出来',
+    );
+    expect(
+      AngelRetiredSources.matchUrl('https://raw.githubusercontent.com/MoYuM/angellive-plugins/main/plugins.json'),
+      isNull,
+    );
+    // 当年只写 key 的短链、以及官方深链，同样认为已失效。
+    expect(AngelRetiredSources.matchUrl('P8ZU4fGkYbaS'), same(retired), reason: '裸 key 短链已无法展开');
+    expect(
+      AngelRetiredSources.matchUrl('angellive://install-source?source=P8ZU4fGkYbaS'),
+      same(retired),
+      reason: '官方深链指向的短链也已失效',
+    );
+    expect(AngelRetiredSources.matchUrl('demo'), isNull, reason: '太短的字符串不当成短链');
+    expect(AngelRetiredSources.matchUrl('localhost'), isNull, reason: '九位主机名不能被当成短链');
+
+    final Finder tile = find.ancestor(of: find.text(retired.label), matching: find.byType(ListTile));
+    expect(tile, findsOneWidget, reason: '已下线的官方源要单独标出来');
+    expect(
+      find.descendant(of: tile, matching: find.byIcon(Icons.link_off_rounded)),
+      findsOneWidget,
+      reason: '用断链图标表示已下线',
+    );
+
+    await tester.ensureVisible(tile);
+    await tester.pumpAndSettle();
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+    expect(adapter.calls, 0, reason: '整站已停，点击不应再等一次超时');
+    // 副标题给出下线原因与改用推荐源的提示（测试环境读不到 assets 文案，显示 key）。
+    expect(
+      find.descendant(of: tile, matching: find.textContaining('angel_plugin_source_retired_hint')),
+      findsOneWidget,
+    );
+    expect(find.byType(CircularProgressIndicator), findsNothing, reason: '不发请求就不该转圈');
+    expect(tester.takeException(), isNull);
+
+    // 手动把这条地址填进输入框：读取按钮直接不可用。
+    await tester.ensureVisible(find.byType(TextField));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), retiredUrl);
+    await tester.pumpAndSettle();
+    final Finder loadButton = find.byWidgetPredicate((Widget widget) => widget is FilledButton);
+    expect(loadButton, findsOneWidget);
+    expect(
+      tester.widget<FilledButton>(loadButton).onPressed,
+      isNull,
+      reason: '输入已下线域名时读取按钮应禁用',
+    );
+    expect(adapter.calls, 0);
     expect(tester.takeException(), isNull);
   });
 }

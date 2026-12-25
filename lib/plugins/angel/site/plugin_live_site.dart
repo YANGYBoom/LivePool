@@ -6,6 +6,8 @@ import 'package:livepool/core/models/live_area.dart';
 import 'package:livepool/core/models/live_category.dart';
 import 'package:livepool/core/models/live_play_quality.dart';
 import 'package:livepool/core/models/live_room.dart';
+import 'package:livepool/core/network/network_image_url.dart';
+import 'package:livepool/core/network/plugin_proxy_url.dart';
 import 'package:livepool/core/storage/hive_pref_util.dart';
 import 'package:livepool/shared/platforms/live_danmaku.dart';
 import 'package:livepool/shared/platforms/live_site.dart';
@@ -153,6 +155,10 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
   /// 房间号 → 主播 user id。插件弹幕要用它拿鉴权/入组参数，而 `start()` 只拿得到
   /// `danmakuData`（房间号），所以在这里留一份最近一次列表/详情的结果。
   final Map<String, String> _userIds = <String, String>{};
+
+  /// 热门页（没有 `getHomeFeed` 的老插件走分区回退）实际选中的分区 id。
+  /// 记住它，翻页时不会因为封面判定再挑一次。
+  String? _recommendAreaId;
 
   @override
   Future<List<LiveCategory>> getCategores(int page, int pageSize) async {
@@ -343,8 +349,57 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
     if (areas.isEmpty) {
       return const <LiveRoom>[];
     }
-    final LiveArea selected = areas.firstWhere(_isHotArea, orElse: () => areas.first);
-    return getCategoryRooms(selected, page: page, pageSize: pageSize);
+    return _recommendRoomsFromAreas(areas, page: page, pageSize: pageSize);
+  }
+
+  /// 热门页回退到插件分区时，挑一个「真的看得见画面」的分区。
+  ///
+  /// 小雅直播这类聚合插件既没有 `getHomeFeed`，又把「TW直播」排在最前面：六个
+  /// 电视频道，插件没给台标（`logo` 为空、统一套一张默认封面，而那张默认图
+  /// 现在已经 404），于是整页热门只剩占位图，看起来像「预览图全挂了」。宿主
+  /// 变不出台标，但可以在回退时跳过这种「整页同一张脸」的分区，让热门落在真正
+  /// 有主播画面的列表上。
+  ///
+  /// 试探上限 [maxRecommendAreaProbes]：都是封面同款的平台最后仍用原来的第一个
+  /// 分区，行为与改造前一致。选中的分区在实例内记住，翻页不会来回换。
+  Future<List<LiveRoom>> _recommendRoomsFromAreas(List<LiveArea> areas, {required int page, required int pageSize}) async {
+    final String? pinnedId = _recommendAreaId;
+    if (pinnedId != null && pinnedId.isNotEmpty) {
+      for (final LiveArea area in areas) {
+        if ((area.areaId ?? '').trim() == pinnedId) {
+          return getCategoryRooms(area, page: page, pageSize: pageSize);
+        }
+      }
+      // 目录刷新后原来选中的分区没了，重新挑一次。
+      _recommendAreaId = null;
+    }
+
+    final List<LiveArea> candidates = <LiveArea>[
+      for (final LiveArea area in areas)
+        if (_isHotArea(area)) area,
+      for (final LiveArea area in areas)
+        if (!_isHotArea(area)) area,
+    ];
+
+    List<LiveRoom> firstRooms = const <LiveRoom>[];
+    final int probes = candidates.length < maxRecommendAreaProbes ? candidates.length : maxRecommendAreaProbes;
+    for (int i = 0; i < probes; i++) {
+      final LiveArea area = candidates[i];
+      final List<LiveRoom> rooms = await getCategoryRooms(area, page: page, pageSize: pageSize);
+      if (i == 0) firstRooms = rooms;
+      if (recommendRoomsWorthShowing(rooms.map((LiveRoom room) => room.cover))) {
+        _recommendAreaId = (area.areaId ?? '').trim();
+        return rooms;
+      }
+    }
+
+    // 没有更合适的候选：保持老行为，热门用插件的第一个分区。
+    final LiveArea fallback = candidates.first;
+    _recommendAreaId = (fallback.areaId ?? '').trim();
+    if (page == 1 && firstRooms.isNotEmpty) {
+      return firstRooms;
+    }
+    return getCategoryRooms(fallback, page: page, pageSize: pageSize);
   }
 
   List<PluginRoomDto> _homeFeedRooms(Object? feed) {
@@ -761,16 +816,20 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
         if (!line.hasPlayableUrl) {
           continue;
         }
+        // 插件可能把真地址包在自己的 HLS 代理里（`https://<worker>/hls?url=…`）。
+        // 代理下线时那条地址压根打不开，播放器只会报「播放已中断 / 解码失败」，
+        // 所以这里先按已知的代理状态决定用包装还是直连。
+        final String playUrl = PluginProxyUrl.playable(line.url);
         final String label = _qualityLabel(group, line, playback.length);
         qualities.add(
           LivePlayQuality(
             quality: label,
-            id: '${group.cdn}|${line.qn}|${line.url.hashCode}',
+            id: '${group.cdn}|${line.qn}|${playUrl.hashCode}',
             sort: line.qn,
             data: <String, Object?>{
               'cdn': group.cdn,
               'qn': line.qn,
-              'url': line.url,
+              'url': playUrl,
               'headers': line.headers,
               'userAgent': line.userAgent,
               'liveCodeType': line.liveCodeType,
@@ -1598,6 +1657,32 @@ String? _stateOf(Object? value) {
   if (value is String) return value;
   if (value is num || value is bool) return value.toString();
   return null;
+}
+
+/// 热门页最多试探几个分区来找「有画面的列表」。
+///
+/// 每次试探是一次插件 `getRooms`，老插件里就是一次 HTTP；三次已经能覆盖
+/// 「前面是电视频道列表、后面才是主播列表」这种常见排布，再往上就只是拖慢首屏。
+const int maxRecommendAreaProbes = 3;
+
+/// 这组封面能不能直接当「热门」展示。
+///
+/// 三种情况分开看：
+/// - 没有房间：不值得展示，换个分区。
+/// - 整页共用同一张非空封面（插件没给台标时的默认封面就是这种）：看着像「预览图
+///   全挂了」，换个分区；小雅直播的「TW直播」就是六个频道共用一张默认图。
+/// - 封面一个都没有：平台本身就不提供封面，换分区也是白探，直接用。
+bool recommendRoomsWorthShowing(Iterable<String?> covers) {
+  final Set<String> distinct = <String>{};
+  int total = 0;
+  for (final String? cover in covers) {
+    total++;
+    final String value = normalizeNetworkImageUrl(cover);
+    if (value.isNotEmpty) distinct.add(value);
+  }
+  if (total == 0) return false;
+  if (distinct.isEmpty) return true;
+  return distinct.length > 1 || total == 1;
 }
 
 Map<String, Object?> _asMap(Object? json) {

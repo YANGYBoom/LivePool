@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:livepool/core/network/network_image_url.dart';
+import 'package:livepool/core/network/plugin_proxy_url.dart';
 
 /// 图片代理地址的拆包规则。
 ///
@@ -8,6 +9,8 @@ import 'package:livepool/core/network/network_image_url.dart';
 /// 全部变成占位图，而原图其实好好的。宿主不修插件，只在图片加载失败后回源，
 /// 所以这里的规则必须「只拆确定是包装的地址」，不能动带签名/缩放参数的 CDN 链接。
 void main() {
+  setUp(PluginProxyUrl.resetForTesting);
+
   group('wrapImageProxy · 只拆确定是包装的地址', () {
     test('标准包装：路径为空、唯一参数是 url', () {
       const inner = 'https://fnah.example.com/7701/live/images/973e265c';
@@ -68,6 +71,33 @@ void main() {
     test('空地址没有候选', () {
       expect(networkImageCandidates(''), isEmpty);
       expect(networkImageCandidates(null), isEmpty);
+    });
+  });
+
+  group('死代理只回源 · 不再先等一轮超时', () {
+    const String inner = 'https://fnah.example.com/7701/live/images/973e265c';
+
+    test('内置黑名单里的代理直接跳过（小雅 xiaoya 的 Worker）', () {
+      final wrapped = 'https://xiaoye.6h8jr4dgcb.workers.dev/?url=${Uri.encodeComponent(inner)}';
+      expect(isDeadImageProxyUrl(wrapped), isTrue);
+      expect(networkImageCandidates(wrapped), <String>[inner]);
+    });
+
+    test('普通代理第一次仍然先试代理，连续失败两次后只给原图', () {
+      final wrapped = 'https://proxy.example.com/?url=${Uri.encodeComponent(inner)}';
+      expect(networkImageCandidates(wrapped), <String>[wrapped, inner]);
+
+      markImageProxyFailure(wrapped);
+      expect(networkImageCandidates(wrapped), <String>[wrapped, inner], reason: '失败一次还不能下结论');
+
+      markImageProxyFailure(wrapped);
+      expect(isDeadImageProxyUrl(wrapped), isTrue);
+      expect(networkImageCandidates(wrapped), <String>[inner]);
+    });
+
+    test('记录失败不影响普通图片地址', () {
+      markImageProxyFailure('https://cdn.example.com/a.jpg');
+      expect(networkImageCandidates('https://cdn.example.com/a.jpg'), <String>['https://cdn.example.com/a.jpg']);
     });
   });
 }

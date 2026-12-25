@@ -115,10 +115,25 @@ class RoomCard extends StatelessWidget {
     );
   }
 
+  /// 封面彻底拿不到时的占位。
+  ///
+  /// 用主播名首字而不是一个「加载失败」图标：插件没给台标的分区（小雅直播的
+  /// TW 频道就是这样，六个频道共用一张已经不存在的默认封面）整页都会落到这里，
+  /// 破图图标看着像功能坏了，首字方块至少读得出是哪个房间。
   Widget _coverFallback(BuildContext context) {
+    final String nick = room.nick?.trim() ?? '';
+    final String title = room.title?.trim() ?? '';
+    final String name = nick.isNotEmpty ? nick : title;
+    final String initial = name.isEmpty ? '·' : String.fromCharCode(name.runes.first);
+    final scheme = Theme.of(context).colorScheme;
     return Container(
-      color: Theme.of(context).colorScheme.surfaceContainerHighest,
-      child: AppStatusView(type: AppStatusType.error, title: "", subtitle: "", isMini: true),
+      key: const ValueKey('room-card-cover-fallback'),
+      color: scheme.surfaceContainerHighest,
+      alignment: Alignment.center,
+      child: Text(
+        initial,
+        style: AppTextStyles.t20.copyWith(fontWeight: FontWeight.w700, color: scheme.primary),
+      ),
     );
   }
 

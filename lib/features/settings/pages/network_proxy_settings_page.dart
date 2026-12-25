@@ -147,7 +147,12 @@ class _NetworkProxySettingsPageState extends State<NetworkProxySettingsPage> {
                 value: proxyCtrl.enableAppProxy.v,
                 onChanged: (val) => proxyCtrl.enableAppProxy.v = val,
               ),
-              if (proxyCtrl.enableAppProxy.v) ...[
+              // 插件代理沿用这组主机与端口，所以「插件请求走代理」开着时也要显示，
+              // 否则用户开着插件代理却无处填写地址。
+              if (showAppProxyEndpoint(
+                appProxyEnabled: proxyCtrl.enableAppProxy.v,
+                pluginProxyEnabled: proxyCtrl.enableAngelProxy.v,
+              )) ...[
                 _buildEndpointFields(
                   keyPrefix: 'app-proxy',
                   hostController: _appHostController,
@@ -157,7 +162,38 @@ class _NetworkProxySettingsPageState extends State<NetworkProxySettingsPage> {
                   onPortChanged: (value) => _updatePort(value, isAppProxy: true),
                   portHint: '7890',
                 ),
+                // 应用层代理关着、只靠插件代理时，说明这组字段是给插件代理用的。
+                if (!proxyCtrl.enableAppProxy.v)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                    child: Text(
+                      i18n("app_proxy_endpoint_shared_hint"),
+                      style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                    ),
+                  ),
               ],
+            ]),
+
+            const SizedBox(height: 24),
+            context.buildGroupTitle(i18n("plugin_proxy_group_title")),
+            context.buildModernCard([
+              SwitchListTile(
+                secondary: Icon(Remix.puzzle_line, color: theme.colorScheme.primary),
+                title: Text(i18n("enable_plugin_proxy")),
+                subtitle: Text(i18n("enable_plugin_proxy_desc")),
+                value: proxyCtrl.enableAngelProxy.v,
+                onChanged: (val) => proxyCtrl.enableAngelProxy.v = val,
+              ),
+              // 插件代理没有自己的地址：应用代理地址为空时开关不会生效，
+              // 直接说清楚，别让用户以为插件请求已经走代理了。
+              if (proxyCtrl.enableAngelProxy.v && proxyCtrl.appProxyHost.v.trim().isEmpty)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: Text(
+                    i18n("plugin_proxy_missing_host"),
+                    style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
+                  ),
+                ),
             ]),
 
             const SizedBox(height: 24),

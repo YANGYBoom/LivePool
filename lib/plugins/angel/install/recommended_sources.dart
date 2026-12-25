@@ -2,11 +2,13 @@
 ///
 /// 官方源 `https://plugins.carsonn.works` 已下线（2026-12 起 SSL 握手失败），
 /// 这里收录社区仍在维护、实测可访问的替代源。原始地址统一写
-/// `raw.githubusercontent.com`，`AngelRemoteSource.load` 会自动尝试
-/// jsDelivr → gh-proxy 系列镜像（`ghfast.top` 已失效，不再使用）；个别自带
-/// 分发域名（如 GitHub Pages）的源在 [AngelRecommendedSource.mirrors] 里给镜像。
+/// `raw.githubusercontent.com`，`AngelRemoteSource.load` 会并发展开 jsDelivr 与
+/// gh-proxy 系列镜像（`ghfast.top` 已失效，不再使用）；个别自带分发域名
+/// （如 GitHub Pages）的源在 [AngelRecommendedSource.mirrors] 里给镜像。
 ///
-/// 2026-12-23 实测：以下 10 条在直连被挡时都能经 jsDelivr / gh-proxy 读到数据。
+/// 2026-12-24 逐条实测：以下 10 条都能读到 `plugins` 数据（1~5 个），
+/// jsDelivr 全量可用；`willrao.github.io` 的 GitHub Pages 直连 15 秒超时，
+/// 所以这两条的首选直接写 jsDelivr，Pages 地址留作镜像（旧配置仍能匹配到名称）。
 /// Stripchat / 来秀改用内置插件包（assets/angellive_plugins），twitcher 不再推荐，
 /// 都不在推荐源中。
 class AngelRecommendedSource {
@@ -56,13 +58,13 @@ abstract final class AngelRecommendedSources {
     ),
     AngelRecommendedSource(
       label: '花椒直播（WillRao）',
-      url: 'https://willrao.github.io/AngelLive-huajiao-plugin/index.json',
-      mirrors: <String>['https://cdn.jsdelivr.net/gh/WillRao/AngelLive-huajiao-plugin@main/docs/index.json'],
+      url: 'https://cdn.jsdelivr.net/gh/WillRao/AngelLive-huajiao-plugin@main/docs/index.json',
+      mirrors: <String>['https://willrao.github.io/AngelLive-huajiao-plugin/index.json'],
     ),
     AngelRecommendedSource(
       label: '17LIVE（WillRao）',
-      url: 'https://willrao.github.io/AngelLive-17live-plugin/index.json',
-      mirrors: <String>['https://cdn.jsdelivr.net/gh/WillRao/AngelLive-17live-plugin@main/docs/index.json'],
+      url: 'https://cdn.jsdelivr.net/gh/WillRao/AngelLive-17live-plugin@main/docs/index.json',
+      mirrors: <String>['https://willrao.github.io/AngelLive-17live-plugin/index.json'],
     ),
     AngelRecommendedSource(
       label: 'SinParty（asicv）',

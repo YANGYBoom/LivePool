@@ -11,17 +11,27 @@ import 'host_contract.dart';
 /// `Host.http.request` 的 Dart 实现。
 ///
 /// 设计要点：
-/// - 使用共享的 [HttpClient] 实例，沿用现有的代理和证书策略；
+/// - 使用插件专用出口 [HttpClient.pluginDio]：跟随「插件代理」开关，地址沿用
+///   应用代理的主机和端口。插件覆盖的境外平台需要代理，而宿主内置的境内平台
+///   不需要，所以不能和 `HttpClient.dio`（应用代理）共用一份出口；
 /// - 强制 `ResponseType.plain`，插件要的是原始文本，不是宿主解析后的对象；
 /// - 不禁用非 2xx：插件经常靠 412/403 判断风控，宿主不能提前抛异常；
 /// - 不自动注入 Cookie，除非调用方给出 [cookieHeaderProvider]。Angel Live 的
 ///   语义是「插件自己决定带不带、带哪些」，宿主只在登录事务里回灌。
 class AngelHttpTransport {
   AngelHttpTransport({Dio? dio, this.cookieHeaderProvider, AngelTransactionJar? transactionJar, this.defaultPlatformId})
-    : _dio = dio ?? HttpClient.instance.dio,
+    : _injectedDio = dio,
       transactionJar = transactionJar ?? AngelTransactionJar();
 
-  final Dio _dio;
+  final Dio? _injectedDio;
+
+  /// 每次请求都重新读出口：用户在设置里打开「插件代理」后，`rebuildDio` 会换掉
+  /// 整个 dio（丢弃旧的直连连接池）。会话是长生命周期的，构造时就抓住旧实例
+  /// 会让开关只对下次启动的插件会话生效。
+  Dio get _dio => _injectedDio ?? HttpClient.instance.pluginDio;
+
+  /// 当前出口 dio：默认是插件专用出口，测试可注入 fake 适配器。
+  Dio get dio => _dio;
 
   /// 插件没有在请求里写 `platformId` 时，用所在插件的 id 查登录 Cookie。
   final String? defaultPlatformId;

@@ -108,9 +108,16 @@ WebView 自行推进 Promise 微任务；插件脚本仍在入口调用前按 ma
 
 ## 在线插件源（2026-12 更新）
 
-官方源 `https://plugins.carsonn.works` 已下线（SSL 握手失败 / 超时），当前改用社区
-仍在维护的替代源，内置清单见
-`lib/plugins/angel/install/recommended_sources.dart`（管理页「推荐插件源」直接点选）。
+官方源 `https://plugins.carsonn.works` 已下线：域名 `carsonn.works` 于 2026-12-08 到期，
+`plugins` / `www` / `api` / `cdn` 各子域现在统一解析到 `91.195.240.94`（Sedo 域名停放），
+安装源与 `/api/plugins` 目录接口一起失效，没有可用的新地址。当前改用社区仍在维护的替代源，
+内置清单见 `lib/plugins/angel/install/recommended_sources.dart`（管理页「推荐插件源」直接点选）。
+
+- 下线源按域名识别，清单在 `lib/plugins/angel/install/retired_sources.dart`：已配置的
+  旧地址在「已配置的插件源」里显示为「官方源 · carsonn.works（已下线）」并附下线原因，
+  点它只给提示、不再发请求；手动把该域名填进输入框时，「读取」按钮直接禁用。
+  命中判定只看域名（含子域），覆盖当年 `/s/<key>.json` 与站点根两种入口；只写 key 的裸短链
+  和 `angellive://install-source?source=<key>` 深链也一并按失效处理（短链要靠官方站点展开）。
 
 - 源 JSON 统一为 `plugins[].zipURL / zipURLs` 结构：`zipURL` / `zipURLs` 是安装包
   直链，`sha256` 用于下载后校验。

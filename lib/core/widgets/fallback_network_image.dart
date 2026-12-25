@@ -101,6 +101,9 @@ class _FallbackNetworkImageState extends State<FallbackNetworkImage> {
       useOldImageOnUrlChange: widget.useOldImageOnUrlChange,
       placeholder: (BuildContext context, String _) => widget.placeholder(context),
       errorWidget: (BuildContext context, String url, Object error) {
+        // 记录这次失败：插件自建图片代理连续挂两次就被判死，之后同代理的图片
+        // 直接用拆包后的原图，不再每张都先等一轮超时。
+        markImageProxyFailure(url);
         // 在下一帧再切候选，避免在 build/layout 过程中同步 setState。
         WidgetsBinding.instance.addPostFrameCallback((_) => _tryNextCandidate());
         return widget.errorWidget(context);

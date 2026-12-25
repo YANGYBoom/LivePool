@@ -19,8 +19,9 @@ import 'package:livepool/features/settings/pages/video_settings_page.dart';
 /// 设置项分级。
 ///
 /// 「基础」是日常最常用的入口，进入设置页即可见；「高级」是内核、网络、显示
-/// 这类调参入口，默认折叠在一个分组里，避免把常用项推到屏幕之外。
-enum SettingsTier { basic, advanced }
+/// 这类调参入口，默认折叠在一个分组里，避免把常用项推到屏幕之外；「页脚」是
+/// 「关于」这类不需要常驻首屏、但要始终可点到的入口，固定排在整页最后。
+enum SettingsTier { basic, advanced, footer }
 
 /// 设置页上的一条入口。
 ///
@@ -197,20 +198,22 @@ List<SettingsEntry> buildSettingsCatalog() {
       onTap: () => Get.to(() => const BackupPage()),
     ),
     // 「关于」页是检查更新、版本历史与开源许可的唯一入口。这几个页面只挂在
-    // /about 路由上，路由本身没有其它导航点，所以这一项必须留在设置页。
+    // /about 路由上，路由本身没有其它导航点，所以这一项必须留在设置页；
+    // 但它是"看一眼就走"的页面，排在「高级设置」下方做页脚，不占常用入口的位置。
     SettingsEntry(
       id: 'about',
       group: dataGroup,
       icon: Remix.information_line,
       title: i18n('about'),
       subtitle: i18n('about_desc'),
-      tier: SettingsTier.basic,
+      tier: SettingsTier.footer,
       onTap: () => Get.toNamed<void>(RoutePath.kAbout),
     ),
   ];
 }
 
 /// 按分组保持原始顺序把条目切开，供页面逐组渲染。
+///
 List<MapEntry<String, List<SettingsEntry>>> groupSettingsEntries(List<SettingsEntry> entries) {
   final List<MapEntry<String, List<SettingsEntry>>> groups = <MapEntry<String, List<SettingsEntry>>>[];
   for (final SettingsEntry entry in entries) {

@@ -60,6 +60,13 @@ ClassicFooter _buildFooter() => ClassicFooter(
   messageText: i18n("refresh_last_updated_at"),
   processedText: i18n("refresh_load_success"),
   pullIconBuilder: (context, state, animation) {
+    // 源没有下一页时，EasyRefresh 会把页脚按 triggerOffset 常驻展开（noMore
+    // 结果走的是 locator 定位，不需要用户再拉一次）。这时若照旧画上拉箭头，
+    // 列表底部就会多出一支没有文字的箭头，看着像一个多余的按钮；到底提示已经
+    // 由列表尾部（如 AreaRoomsListTail）或页脚文字负责，这里直接留空。
+    if (state.result == IndicatorResult.noMore) {
+      return const SizedBox.shrink();
+    }
     if (state.mode == IndicatorMode.processing || state.mode == IndicatorMode.ready) {
       return const AppStatusView(type: AppStatusType.loading, isMini: true);
     }

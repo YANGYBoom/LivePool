@@ -25,27 +25,47 @@ class HttpClient {
 
   HttpClient._();
   static final HttpClient instance = HttpClient._();
+
+  /// 宿主自身发起的请求（平台目录、房间详情、播放地址等）。
   late Dio dio = _createDio();
-  Dio _createDio() {
+
+  /// AngelLive 第三方插件平台发出的请求。
+  ///
+  /// 插件覆盖的平台大多是境外站点（Stripchat、17Live、LiveAll 里的国际站），
+  /// 而宿主内置的虎牙/斗鱼/B 站等境内平台不需要代理。共用一份 dio 只能把整个
+  /// 应用一起代理或一起直连，所以插件单独一个出口：用户只想让插件走代理时，
+  /// 境内请求仍然保持 DIRECT。
+  ///
+  /// 出口规则是「插件代理 或 应用代理」：新增开关之前插件请求跟随应用代理，
+  /// 不能因为拆了出口就让老用户升级后插件突然断网。地址沿用应用代理的主机和
+  /// 端口，因为对端始终是同一台本机代理。
+  late Dio pluginDio = _createDio(pluginTraffic: true);
+
+  Dio _createDio({bool pluginTraffic = false}) {
+    bool proxyEnabled() {
+      final proxyCtrl = SettingsService.to.proxy;
+      if (pluginTraffic) {
+        return proxyCtrl.enableAngelProxy.value || proxyCtrl.enableAppProxy.value;
+      }
+      return proxyCtrl.enableAppProxy.value;
+    }
+
     return Dio(BaseOptions(connectTimeout: _connectTimeout, receiveTimeout: _receiveTimeout, sendTimeout: _sendTimeout))
       ..transformer = CustomTransformer()
       ..httpClientAdapter = IOHttpClientAdapter(
         createHttpClient: () {
           final client = io.HttpClient();
           client.idleTimeout = const Duration(seconds: 30);
-          // When the app proxy is enabled, Clash (or similar) intercepts
-          // HTTPS traffic and re-signs TLS with its own CA. That certificate
-          // isn't in the system trust chain, so every request through the
-          // proxy would fail with HandshakeException. The user explicitly
-          // enabled the proxy, so we trust the proxy's certificate.
-          client.badCertificateCallback = (cert, host, port) {
-            final proxyCtrl = SettingsService.to.proxy;
-            return proxyCtrl.enableAppProxy.value;
-          };
+          // When the proxy is enabled, Clash (or similar) intercepts HTTPS
+          // traffic and re-signs TLS with its own CA. That certificate isn't in
+          // the system trust chain, so every request through the proxy would
+          // fail with HandshakeException. The user explicitly enabled the
+          // proxy, so we trust the proxy's certificate.
+          client.badCertificateCallback = (cert, host, port) => proxyEnabled();
           client.findProxy = (uri) {
             final proxyCtrl = SettingsService.to.proxy;
             return buildProxyDirective(
-              enabled: proxyCtrl.enableAppProxy.value,
+              enabled: proxyEnabled(),
               host: proxyCtrl.appProxyHost.value,
               port: proxyCtrl.appProxyPort.value,
             );
@@ -58,8 +78,11 @@ class HttpClient {
 
   void rebuildDio() {
     final oldDio = dio;
+    final oldPluginDio = pluginDio;
     dio = _createDio();
+    pluginDio = _createDio(pluginTraffic: true);
     oldDio.close(force: false);
+    oldPluginDio.close(force: false);
   }
 
   Future<String> getText(

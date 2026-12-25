@@ -1,6 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:dio/dio.dart';
+import 'package:livepool/core/network/http_client.dart';
 
 /// Angel Live 在线插件源里的一条记录。
 ///
@@ -130,9 +132,24 @@ class AngelRemotePlugin {
 class AngelRemoteSource {
   const AngelRemoteSource({required this.name, required this.url, required this.plugins});
 
+  /// GitHub raw 的 jsDelivr 接入点。
+  ///
+  /// 2026-12-24 无代理实测三个接入点都能读到索引；`cdn.jsdelivr.net` 在部分
+  /// 运营商上会被 DNS 污染，多写两个备用节点可以让第一轮并发里至少有一条通。
+  static const List<String> _jsdelivrPrefixes = <String>[
+    'https://cdn.jsdelivr.net/gh/',
+    'https://testingcf.jsdelivr.net/gh/',
+    'https://gcore.jsdelivr.net/gh/',
+  ];
+
   /// GitHub 原始地址的通用镜像前缀，按顺序尝试（ghfast.top 已失效，不再使用）。
+  ///
+  /// 2026-12-24 无代理实测可用：gh-proxy.com / ghproxy.net /
+  /// edgeone.gh-proxy.org / hk.gh-proxy.org；statically、moeyy、llkk、
+  /// ghproxy.cc、gitmirror 均不可达，不要加回来。
   static const List<String> _defaultMirrorPrefixes = <String>[
     'https://gh-proxy.com/',
+    'https://ghproxy.net/',
     'https://edgeone.gh-proxy.org/',
     'https://hk.gh-proxy.org/',
   ];
@@ -178,11 +195,13 @@ class AngelRemoteSource {
     if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) {
       return result;
     }
-    final String host = uri.host.toLowerCase();
+    String host = uri.host.toLowerCase();
     if (host == 'raw.githubusercontent.com' && uri.pathSegments.length >= 4) {
       final List<String> segments = uri.pathSegments;
       final String path = segments.sublist(3).join('/');
-      add('https://cdn.jsdelivr.net/gh/${segments[0]}/${segments[1]}@${segments[2]}/$path');
+      for (final String prefix in _jsdelivrPrefixes) {
+        add('$prefix${segments[0]}/${segments[1]}@${segments[2]}/$path');
+      }
       for (final String prefix in _defaultMirrorPrefixes) {
         add('$prefix$base');
       }
@@ -217,34 +236,94 @@ class AngelRemoteSource {
   /// - 目录接口：`https://…/api/plugins` 或站点根地址（会自动补 `/api/plugins`）
   /// - 深链：`angellive://install-source?source=<urlencoded URL>`
   ///
-  /// 读取失败时会自动尝试镜像：GitHub 原始地址依次尝试 jsDelivr 和
-  /// gh-proxy 系列前缀（`ghfast.top` 已失效，不再使用），[extraMirrors] 里的
-  /// 地址则按顺序追加在首选地址之后。
+  /// 读取失败时会自动尝试镜像：GitHub 原始地址并发展开 jsDelivr，
+  /// 直连类候选都失败后再并发展开 gh-proxy 系列前缀（`ghfast.top` 已失效，
+  /// 不再使用），[extraMirrors] 里的地址一并放进直连那一轮。
   static Future<AngelRemoteSource> load(String input, {Dio? dio, List<String> extraMirrors = const <String>[]}) async {
     final Uri uri = _resolveInput(input);
     final List<Uri> candidates = _candidateUris(uri, extraMirrors);
-    Object? lastError;
+    // 串行尝试会让「首选地址被墙」变成一次 8 秒白等：国内直连
+    // raw.githubusercontent.com / *.github.io 基本都是超时，而 jsDelivr 几百毫秒
+    // 就回来了。所以按「直连类」和「gh-proxy 类」分两轮，每轮内部并行：
+    // 正常网络只打 1~2 个请求，首选被挡时也不等它超时。
+    final List<Uri> direct = <Uri>[];
+    final List<Uri> proxied = <Uri>[];
     for (final Uri candidate in candidates) {
-      try {
-        return await _loadOne(candidate, dio, uri.toString());
-      } on Object catch (error) {
-        lastError = error;
-      }
+      (_isProxyCandidate(candidate) ? proxied : direct).add(candidate);
     }
-    throw lastError ?? const FormatException('插件源加载失败');
+    final ({AngelRemoteSource? source, Object? error}) first = await _firstSuccess(
+      direct,
+      dio,
+      uri.toString(),
+    );
+    if (first.source != null) return first.source!;
+    final ({AngelRemoteSource? source, Object? error}) second = await _firstSuccess(
+      proxied,
+      dio,
+      uri.toString(),
+    );
+    if (second.source != null) return second.source!;
+    throw second.error ?? first.error ?? const FormatException('插件源加载失败');
   }
 
-  static Future<AngelRemoteSource> _loadOne(Uri uri, Dio? dio, String displayUrl) async {
-    final Dio client = dio ?? Dio();
+  /// 一个 gh-proxy 中转包裹的地址（第二轮才试）。
+  static bool _isProxyCandidate(Uri uri) {
+    final String text = uri.toString();
+    return _defaultMirrorPrefixes.any(text.startsWith);
+  }
+
+  /// 并发跑一组候选，谁先解析成功就用谁，其余立刻取消。
+  ///
+  /// 取消不是可选项：gh-proxy 这类中转要排队回源，不取消会一直挂着占连接。
+  static Future<({AngelRemoteSource? source, Object? error})> _firstSuccess(
+    List<Uri> candidates,
+    Dio? dio,
+    String displayUrl,
+  ) async {
+    if (candidates.isEmpty) {
+      return (source: null, error: null);
+    }
+    final CancelToken cancel = CancelToken();
+    final Completer<({AngelRemoteSource? source, Object? error})> done =
+        Completer<({AngelRemoteSource? source, Object? error})>();
+    Object? lastError;
+    int pending = candidates.length;
+    for (final Uri candidate in candidates) {
+      unawaited(
+        _loadOne(candidate, dio, displayUrl, cancel).then(
+          (AngelRemoteSource source) {
+            if (done.isCompleted) return;
+            done.complete((source: source, error: null));
+            cancel.cancel('resolved');
+          },
+          onError: (Object error) {
+            lastError = error;
+            pending--;
+            if (pending == 0 && !done.isCompleted) {
+              done.complete((source: null, error: lastError));
+            }
+          },
+        ),
+      );
+    }
+    return done.future;
+  }
+
+  static Future<AngelRemoteSource> _loadOne(Uri uri, Dio? dio, String displayUrl, [CancelToken? cancel]) async {
+    // 插件源的索引基本都在 GitHub raw 上：没注入 client 时也要走插件出口，
+    // 裸 `Dio()` 会无视「插件代理」，源能列出插件却一装就失败。
+    final Dio client = dio ?? HttpClient.instance.pluginDio;
     final Response<dynamic> response = await client.get<dynamic>(
       uri.toString(),
+      cancelToken: cancel,
       options: Options(
         responseType: ResponseType.plain,
         followRedirects: true,
-        // 首选直连地址被网络挡住时不要傻等 20 秒，尽快落到下一个镜像。
-        connectTimeout: const Duration(seconds: 8),
-        receiveTimeout: const Duration(seconds: 12),
-        sendTimeout: const Duration(seconds: 8),
+        // 首选直连地址被网络挡住时不要傻等：这一轮还有一个并行的 jsDelivr
+        // 在跑，等太久只会拖慢整体的回退速度。
+        connectTimeout: const Duration(seconds: 5),
+        receiveTimeout: const Duration(seconds: 10),
+        sendTimeout: const Duration(seconds: 5),
         validateStatus: (int? status) => status != null && status >= 200 && status < 300,
       ),
     );
@@ -296,7 +375,9 @@ class AngelRemoteSource {
     if (host == 'raw.githubusercontent.com' && uri.pathSegments.length >= 4) {
       final List<String> segments = uri.pathSegments;
       final String path = segments.sublist(3).join('/');
-      add(Uri.tryParse('https://cdn.jsdelivr.net/gh/${segments[0]}/${segments[1]}@${segments[2]}/$path'));
+      for (final String prefix in _jsdelivrPrefixes) {
+        add(Uri.tryParse('$prefix${segments[0]}/${segments[1]}@${segments[2]}/$path'));
+      }
     }
     if (host == 'raw.githubusercontent.com' || host == 'github.com') {
       for (final String prefix in _defaultMirrorPrefixes) {

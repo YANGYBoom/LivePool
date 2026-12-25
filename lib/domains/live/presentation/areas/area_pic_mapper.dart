@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:livepool/domains/live/presentation/areas/area_cover_override_store.dart';
 import 'package:livepool/domains/live/domain/area_cover_pack.dart';
 import 'package:livepool/domains/live/presentation/areas/area_cover_pack_store.dart';
@@ -13,17 +15,93 @@ class AreaPicMapper {
   static bool _isLoaded = false;
 
   /// 平台没有给分类封面时的兜底封面：用该分类第一个直播间的封面。
-  /// 键是 `平台id:分类id`，只在本次运行内缓存，重启后重新取一次。
+  ///
+  /// 键是 `平台id:分类id`。这份映射会落盘（[autoCoverPrefKey]）：插件平台的
+  /// 分区大多没有 icon，每张卡片都要问一次插件才能拿到封面，重启后全部重来
+  /// 就是「每次进 App 都在重新加载分区图标」。写盘用 2 秒去抖，滚动时不会每张
+  /// 图都落一次盘。
   static final Map<String, String> _autoCovers = {};
+  static const String autoCoverPrefKey = 'cached_auto_area_covers';
+  static const int _autoCoverLimit = 1500;
+  static bool _autoCoversLoaded = false;
+  static Timer? _autoCoverFlushTimer;
+
+  static void _ensureAutoCoversLoaded() {
+    if (_autoCoversLoaded) return;
+    String? raw;
+    try {
+      raw = HivePrefUtil.getString(autoCoverPrefKey);
+    } catch (_) {
+      // Hive 还没初始化（启动早期）：保持未加载，下一次调用再试。
+      return;
+    }
+    _autoCoversLoaded = true;
+    if (raw == null || raw.isEmpty) return;
+    try {
+      final Object? decoded = jsonDecode(raw);
+      if (decoded is! Map) return;
+      decoded.forEach((Object? key, Object? value) {
+        final String cacheKey = '${key ?? ''}'.trim();
+        final String url = '${value ?? ''}'.trim();
+        if (cacheKey.isNotEmpty && url.isNotEmpty) _autoCovers[cacheKey] = url;
+      });
+    } catch (_) {
+      // 旧格式/损坏的缓存不影响启动，重新攒一份就好。
+    }
+  }
 
   static String? getAutoCover(String? platform, String? areaId) {
     if (platform == null || areaId == null || platform.isEmpty || areaId.isEmpty) return null;
+    _ensureAutoCoversLoaded();
     return _autoCovers['$platform:$areaId'];
   }
 
   static void setAutoCover(String? platform, String? areaId, String cover) {
     if (platform == null || areaId == null || platform.isEmpty || areaId.isEmpty || cover.isEmpty) return;
-    _autoCovers['$platform:$areaId'] = cover;
+    _ensureAutoCoversLoaded();
+    final String key = '$platform:$areaId';
+    if (_autoCovers[key] == cover) return;
+    _autoCovers[key] = cover;
+    _trimAutoCovers();
+    _scheduleAutoCoverFlush();
+  }
+
+  /// 超过上限时丢掉最早写入的一批（Dart Map 保持插入顺序），避免无限增长。
+  static void _trimAutoCovers() {
+    final int overflow = _autoCovers.length - _autoCoverLimit;
+    if (overflow <= 0) return;
+    for (final String key in _autoCovers.keys.take(overflow).toList(growable: false)) {
+      _autoCovers.remove(key);
+    }
+  }
+
+  static void _scheduleAutoCoverFlush() {
+    _autoCoverFlushTimer?.cancel();
+    _autoCoverFlushTimer = Timer(const Duration(seconds: 2), () {
+      _autoCoverFlushTimer = null;
+      unawaited(flushAutoCovers());
+    });
+  }
+
+  /// 把兜底封面写进本地设置；退出前/测试里可以直接 await。
+  static Future<void> flushAutoCovers() async {
+    _autoCoverFlushTimer?.cancel();
+    _autoCoverFlushTimer = null;
+    if (!_autoCoversLoaded) return;
+    try {
+      await HivePrefUtil.setString(autoCoverPrefKey, jsonEncode(_autoCovers));
+    } catch (_) {
+      // 写盘失败只影响下次启动的首次展示，不打断页面。
+    }
+  }
+
+  /// 测试用：清空内存与落盘状态，模拟一次冷启动。
+  @visibleForTesting
+  static void resetAutoCoversForTesting() {
+    _autoCoverFlushTimer?.cancel();
+    _autoCoverFlushTimer = null;
+    _autoCovers.clear();
+    _autoCoversLoaded = false;
   }
 
   /// 按板块名从当前启用的封面风格里挑封面。匹配不到返回空串。

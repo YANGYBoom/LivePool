@@ -71,7 +71,19 @@ class AreaCoverValidator {
     return ok;
   }
 
+  /// 探测一张封面：按 [networkImageCandidates] 的顺序试，任意一个能出图就算好。
+  ///
+  /// 插件自建图片代理下线时（小雅 xiaoya 的 Worker 就是这样），死代理已经被
+  /// 排到候选之外，这里只会探原图，不会为每张封面白等一次 5 秒超时。
   static Future<bool> _probe(String url) async {
+    final List<String> candidates = networkImageCandidates(url);
+    for (final String candidate in candidates) {
+      if (await _probeSingle(candidate)) return true;
+    }
+    return false;
+  }
+
+  static Future<bool> _probeSingle(String url) async {
     final String normalized = normalizeNetworkImageUrl(url);
     final Uri? uri = Uri.tryParse(normalized);
     if (uri == null || normalized.isEmpty) return false;

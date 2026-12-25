@@ -134,4 +134,49 @@ void main() {
 
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('「关于」排在高级设置下方，展开的高级项缩进显示为子级', (tester) async {
+    await pumpSettings(tester);
+
+    final Finder toggle = find.byKey(const ValueKey<String>('settings-advanced-toggle'));
+    final double toggleY = tester.getCenter(toggle).dy;
+    // 「关于」不再夹在「应用与数据」里，而是整页最后一个入口。
+    expect(
+      tester.getCenter(entry('about')).dy,
+      greaterThan(toggleY),
+      reason: '「关于」应排在高级设置下方',
+    );
+
+    // 末段两处间距要跟同组卡片一致，别一处 8 一处 12 看着不齐。
+    double gapBetween(String upper, String lower) =>
+        tester.getTopLeft(entry(lower)).dy - tester.getBottomLeft(entry(upper)).dy;
+    final double cardGap = gapBetween('cache', 'history');
+    final double gapAbove = tester.getTopLeft(toggle).dy - tester.getBottomLeft(entry('backup')).dy;
+    final double gapBelow = tester.getTopLeft(entry('about')).dy - tester.getBottomLeft(toggle).dy;
+    expect(gapAbove, closeTo(cardGap, 1), reason: '高级设置和上一节的间距与同组卡片不一致');
+    expect(gapBelow, closeTo(cardGap, 1), reason: '「关于」和高级设置的间距与同组卡片不一致');
+
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+
+    // 展开后的高级项整体右缩进，和上方标题卡不左对齐，避免看起来是同级入口。
+    expect(
+      tester.getTopLeft(entry('background')).dx,
+      greaterThan(tester.getTopLeft(toggle).dx),
+      reason: '高级项应缩进在标题卡右侧',
+    );
+    expect(
+      tester.getCenter(entry('background')).dy,
+      greaterThan(toggleY),
+      reason: '高级项应排在标题卡下方',
+    );
+    // 「关于」仍然在展开后的高级项之后。
+    expect(
+      tester.getCenter(entry('about')).dy,
+      greaterThan(tester.getCenter(entry('network_proxy')).dy),
+      reason: '展开后「关于」不能跑到高级项中间',
+    );
+
+    expect(tester.takeException(), isNull);
+  });
 }

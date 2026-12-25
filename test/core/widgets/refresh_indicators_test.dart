@@ -84,6 +84,51 @@ void main() {
     });
   });
 
+  group('footer pull icon', () {
+    testWidgets('no more leaves no arrow parked at the bottom', (tester) async {
+      final controller = EasyRefreshController(controlFinishLoad: true);
+      addTearDown(controller.dispose);
+      late ClassicFooter footer;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) {
+                footer = appRefreshIndicators(context).footer;
+                return EasyRefresh(
+                  controller: controller,
+                  footer: footer,
+                  onLoad: null,
+                  child: ListView(
+                    physics: const AlwaysScrollableScrollPhysics(),
+                    children: const [SizedBox(height: 200)],
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+
+      final context = tester.element(find.byType(EasyRefresh));
+      // 拉动时箭头仍要给：它告诉用户「再往上就有内容」。
+      final idleIcon = footer.pullIconBuilder!(context, controller.footerState!, 0);
+      expect(idleIcon, isA<RotationTransition>());
+
+      // 到底后页脚会按 triggerOffset 常驻展开，此时不能再画那支箭头，
+      // 否则列表末尾会多出一个看着像按钮的图标。
+      controller.finishLoad(IndicatorResult.noMore);
+      // 到底后的收尾动画与 linger 定时器要跑完，否则测试框架会在结尾报
+      // 「A Timer is still pending」。这里用长时 pump 把它们清掉。
+      await tester.pump(const Duration(seconds: 6));
+      final noMoreState = controller.footerState!;
+      expect(noMoreState.result, IndicatorResult.noMore);
+      final endIcon = footer.pullIconBuilder!(context, noMoreState, 0);
+      expect(endIcon, isA<SizedBox>());
+      expect((endIcon as SizedBox).child, isNull);
+    });
+  });
+
   group('horizontal strips inside a vertical refresh owner', () {
     testWidgets('favourite rail keeps its own bounded physics', (tester) async {
       await tester.pumpWidget(

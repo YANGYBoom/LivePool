@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:livepool/core/index.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:livepool/core/network/site_transport_failure.dart';
 import 'package:livepool/core/platform/platform_utils.dart';
 
 class BaseController extends GetxController {
@@ -50,8 +51,9 @@ class BaseController extends GetxController {
 
   void handleError(Object exception, {bool showPageError = false}) {
     var msg = exceptionToString(exception);
-    if (exception == "network_disconnected") {
-      msg = i18n("network_disconnected_msg");
+    final String? overrideKey = errorMessageKeyOverride(exception);
+    if (overrideKey != null) {
+      msg = i18n(overrideKey);
     }
     errorMsg.value = msg;
     final exceptionStr = exception.toString().toLowerCase();
@@ -67,6 +69,23 @@ class BaseController extends GetxController {
     if (!showPageError) {
       ToastUtil.show(msg);
     }
+  }
+
+  /// 哪些失败要换成固定文案而不是原样显示技术错误。
+  ///
+  /// 平台一次都没答上话（DNS 污染、直连超时、代理没开）时，原样抛出
+  /// `AngelPluginException(NETWORK: ...)` 或 `SocketException` 会让用户以为
+  /// 「这个分区没有房间」。AngelLive 覆盖的境外平台在国内网络下必然走到这里，
+  /// 所以统一换成可执行的提示。键名单独返回，纯函数便于测试。
+  @visibleForTesting
+  static String? errorMessageKeyOverride(Object exception) {
+    if (exception == 'network_disconnected') {
+      return 'network_disconnected_msg';
+    }
+    if (isUnreachableSiteFailure(exception)) {
+      return 'site_unreachable_hint';
+    }
+    return null;
   }
 
   String exceptionToString(Object exception) {

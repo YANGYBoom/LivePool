@@ -16,6 +16,11 @@ class ProxySettingsController extends GetxController {
   final RxBool enableAppProxy = hiveBool('enableAppProxy', false);
   final RxString appProxyHost = hiveString('appProxyHost', '');
   final RxInt appProxyPort = hiveInt('appProxyPort', defaultProxyPort);
+
+  // third-party plugin proxy settings：只控制 AngelLive 插件请求的出口，
+  // 主机和端口沿用应用代理（同一台本机代理）。
+  final RxBool enableAngelProxy = hiveBool('enableAngelProxy', false);
+
   @override
   void onInit() {
     super.onInit();
@@ -32,6 +37,7 @@ class ProxySettingsController extends GetxController {
     ever<bool>(enableAppProxy, (_) => _refreshDioConnections());
     ever<String>(appProxyHost, (_) => _refreshDioConnections());
     ever<int>(appProxyPort, (_) => _refreshDioConnections());
+    ever<bool>(enableAngelProxy, (_) => _refreshDioConnections());
 
     // Hosts are saved per keystroke; ask for local-network access once the
     // user has stopped typing, and at start-up for an existing LAN proxy.
@@ -42,6 +48,7 @@ class ProxySettingsController extends GetxController {
       debounce<String>(proxyHost, (_) => _ensureLocalNetworkAccess(), time: settle);
       debounce<bool>(enableAppProxy, (_) => _ensureLocalNetworkAccess(), time: settle);
       debounce<String>(appProxyHost, (_) => _ensureLocalNetworkAccess(), time: settle);
+      debounce<bool>(enableAngelProxy, (_) => _ensureLocalNetworkAccess(), time: settle);
       Future<void>.delayed(const Duration(seconds: 2), _ensureLocalNetworkAccess);
     }
   }
@@ -50,6 +57,8 @@ class ProxySettingsController extends GetxController {
     if (isClosed) return Future<void>.value();
     return LocalNetworkAccess.ensureForProxies([
       (enabled: enableAppProxy.v, host: appProxyHost.v),
+      // 插件代理没有自己的地址：沿用应用代理的主机，开关独立。
+      (enabled: enableAngelProxy.v, host: appProxyHost.v),
       (enabled: enableProxy.v, host: proxyHost.v),
     ]);
   }
@@ -68,6 +77,7 @@ class ProxySettingsController extends GetxController {
       'enableAppProxy': enableAppProxy.v,
       'appProxyHost': proxy_routing.normalizeProxyHost(appProxyHost.v),
       'appProxyPort': proxy_routing.normalizeStoredProxyPort(appProxyPort.v),
+      'enableAngelProxy': enableAngelProxy.v,
     };
   }
 
@@ -80,6 +90,8 @@ class ProxySettingsController extends GetxController {
       'enableAppProxy': (json['enableAppProxy'] ?? false) as bool,
       'appProxyHost': proxy_routing.normalizeProxyHost((json['appProxyHost'] ?? '') as String),
       'appProxyPort': proxy_routing.normalizeStoredProxyPort((json['appProxyPort'] ?? defaultProxyPort) as int),
+      // 旧备份里没有这一项：默认关闭，插件请求保持直连。
+      'enableAngelProxy': (json['enableAngelProxy'] ?? false) as bool,
     };
   }
 
@@ -91,6 +103,7 @@ class ProxySettingsController extends GetxController {
     enableAppProxy.v = parsed['enableAppProxy'];
     appProxyHost.v = parsed['appProxyHost'];
     appProxyPort.v = parsed['appProxyPort'];
+    enableAngelProxy.v = parsed['enableAngelProxy'];
   }
 
   static Map<String, dynamic> extractConfig(Map<String, dynamic>? rootConfig) {
@@ -102,6 +115,7 @@ class ProxySettingsController extends GetxController {
       'enableAppProxy': proxy['enableAppProxy'] ?? false,
       'appProxyHost': proxy_routing.normalizeProxyHost((proxy['appProxyHost'] ?? '') as String),
       'appProxyPort': proxy_routing.normalizeStoredProxyPort((proxy['appProxyPort'] ?? defaultProxyPort) as int),
+      'enableAngelProxy': proxy['enableAngelProxy'] ?? false,
     };
   }
 

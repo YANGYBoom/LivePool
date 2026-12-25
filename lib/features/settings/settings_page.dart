@@ -484,6 +484,9 @@ class _SettingsPageState extends State<SettingsPage> {
     final List<SettingsEntry> advancedEntries = entries
         .where((SettingsEntry entry) => entry.tier == SettingsTier.advanced)
         .toList(growable: false);
+    final List<SettingsEntry> footerEntries = entries
+        .where((SettingsEntry entry) => entry.tier == SettingsTier.footer)
+        .toList(growable: false);
 
     return Scaffold(
       appBar: LivePoolAppBar(
@@ -517,8 +520,14 @@ class _SettingsPageState extends State<SettingsPage> {
             ..._buildSearchResults(context, matches)
           else ...[
             ..._buildGroupedTiles(context, basicEntries),
-            const SizedBox(height: 4),
+            // 高级设置、页脚「关于」都按一级卡片处理，间距与同组卡片一致（8）：
+            // 4 会被上一张卡粘住，12/20 又和页面其它卡片对不上。
+            const SizedBox(height: 8),
             _buildAdvancedSection(context, advancedEntries),
+            if (footerEntries.isNotEmpty) ...<Widget>[
+              const SizedBox(height: 8),
+              _buildFooterTiles(context, footerEntries),
+            ],
           ],
           const SizedBox(height: 32),
         ],
@@ -625,9 +634,35 @@ class _SettingsPageState extends State<SettingsPage> {
         ),
         if (_advancedExpanded) ...[
           const SizedBox(height: 10),
-          context.buildModernCard(<Widget>[
-            for (final SettingsEntry entry in entries) _buildEntryTile(context, entry),
-          ]),
+          // 层级靠两点表达：整体向右缩进，让子项不再与上方标题卡左右对齐；
+          // 子项共用一张卡、内部用细分隔线，而不是各自一张独立卡片——后者和
+          // 一级入口长得一模一样，看起来就没有上下级关系。
+          Padding(
+            padding: const EdgeInsets.only(left: 16),
+            child: Material(
+              clipBehavior: Clip.antiAlias,
+              color: theme.cardTheme.color ?? colors.surfaceContainerLow,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(16),
+                side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.5), width: 0.6),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  for (int index = 0; index < entries.length; index++) ...<Widget>[
+                    if (index > 0)
+                      Divider(
+                        height: 1,
+                        thickness: 0.6,
+                        indent: 56,
+                        color: colors.outlineVariant.withValues(alpha: 0.45),
+                      ),
+                    _buildEntryTile(context, entries[index], dense: true),
+                  ],
+                ],
+              ),
+            ),
+          ),
         ],
       ],
     );
@@ -688,13 +723,22 @@ class _SettingsPageState extends State<SettingsPage> {
     return widgets;
   }
 
-  Widget _buildEntryTile(BuildContext context, SettingsEntry entry) {
+  Widget _buildEntryTile(BuildContext context, SettingsEntry entry, {bool dense = false}) {
     return context.buildTile(
       key: ValueKey('settings-entry-${entry.id}'),
       icon: entry.icon,
       title: entry.title,
       subtitle: entry.subtitle,
+      dense: dense,
       onTap: entry.onTap,
     );
+  }
+
+  /// 页脚入口（目前只有「关于」）：固定在「高级设置」之后，样式仍是一级入口的
+  /// 卡片，位置本身说明它不属于上面任何分组。
+  Widget _buildFooterTiles(BuildContext context, List<SettingsEntry> entries) {
+    return context.buildModernCard(<Widget>[
+      for (final SettingsEntry entry in entries) _buildEntryTile(context, entry),
+    ]);
   }
 }

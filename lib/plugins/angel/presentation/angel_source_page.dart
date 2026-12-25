@@ -1,3 +1,4 @@
+import 'package:dio/dio.dart' show DioException, DioExceptionType;
 import 'package:flutter/services.dart' show ByteData, rootBundle;
 import 'package:livepool/core/index.dart';
 import 'package:livepool/core/network/http_client.dart';
@@ -5,6 +6,7 @@ import 'package:livepool/domains/live/data/favorite_room_controller.dart';
 import 'package:livepool/plugins/angel/install/bundled_plugins.dart';
 import 'package:livepool/plugins/angel/install/plugin_sources.dart';
 import 'package:livepool/plugins/angel/install/recommended_sources.dart';
+import 'package:livepool/plugins/angel/install/retired_sources.dart';
 import 'package:livepool/plugins/angel/install/source_cache.dart';
 import 'package:livepool/plugins/angel/model/loaded_plugin.dart';
 import 'package:livepool/plugins/angel/model/remote_source.dart';
@@ -178,22 +180,44 @@ class _AngelSourcePageState extends State<AngelSourcePage> {
 
   /// 「已配置的插件源」条目：显示与推荐源一致的图标和名称，避免只看到
   /// 一长串 URL 认不出自己添加的是哪一个。
+  ///
+  /// 已下线的官方源（`carsonn.works`）单独标出来：副标题说明下线原因，
+  /// 点击不再发起请求，而是提示到下方「推荐插件源」里换一条。
   Widget _buildSavedSourceTile(BuildContext context, String url) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    final AngelRetiredSource? retired = AngelRetiredSources.matchUrl(url);
     final Map<String, String>? meta = AngelPluginSourceStore.metaFor(url);
     final AngelRecommendedSource? recommended = AngelRecommendedSources.matchUrl(url);
     final String title =
+        retired?.label ??
         recommended?.label ??
         meta?['name'] ??
         AngelPluginSourceStore.labelFor(url);
     final String iconHint = '${meta?['icon'] ?? ''} $title $url';
     final String? brandAsset = angelPluginBrandIconForText(iconHint);
-    final Widget leading = brandAsset != null
-        ? _brandIcon(brandAsset, size: 36)
-        : const Icon(Icons.bookmark_outline_rounded);
+    final Widget bodyUrl = Text(url, maxLines: 1, overflow: TextOverflow.ellipsis);
+    final Widget leading;
+    final Widget subtitle;
+    if (retired != null) {
+      leading = Icon(Icons.link_off_rounded, color: colors.error);
+      subtitle = Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: <Widget>[
+          bodyUrl,
+          Text(
+            i18n('angel_plugin_source_retired_hint'),
+            style: AppTextStyles.t12.copyWith(color: colors.error),
+          ),
+        ],
+      );
+    } else {
+      leading = brandAsset != null ? _brandIcon(brandAsset, size: 36) : const Icon(Icons.bookmark_outline_rounded);
+      subtitle = bodyUrl;
+    }
     return ListTile(
       leading: leading,
       title: Text(title, maxLines: 2),
-      subtitle: Text(url, maxLines: 1, overflow: TextOverflow.ellipsis),
+      subtitle: subtitle,
       trailing: _buildTrailingWithLoading(
         url,
         IconButton(
@@ -205,10 +229,19 @@ class _AngelSourcePageState extends State<AngelSourcePage> {
       onTap: _loading || _refreshing
           ? null
           : () {
+              if (retired != null) {
+                _notifyRetired(retired);
+                return;
+              }
               // 直接读取该源，不回填输入框：输入框只用于用户手填地址。
               _loadUrl(url, listItem: true);
             },
     );
+  }
+
+  /// 下线源只提示、不发请求：整站已停，重试只会再等一次超时。
+  void _notifyRetired(AngelRetiredSource retired) {
+    SnackBarUtil.error('${retired.reason}；${i18n('angel_plugin_source_retired_hint')}');
   }
 
   /// 已读取的插件源标题行：名称与数量 + 手动刷新。
@@ -257,6 +290,8 @@ class _AngelSourcePageState extends State<AngelSourcePage> {
   Widget _buildSourceInputCard(BuildContext context) {
     final ColorScheme colors = Theme.of(context).colorScheme;
     final bool hasText = _controller.text.trim().isNotEmpty;
+    // 输入框里填的是已下线的官方域名：立即提示，不用等点了「读取」再超时一次。
+    final AngelRetiredSource? retiredInput = AngelRetiredSources.matchUrl(_controller.text);
     // 只有输入框触发的读取才在这里显示 loading；点列表项时 loading 在那一行。
     final bool inputLoading = _loading && _loadingUrl == null;
     final OutlineInputBorder baseBorder = OutlineInputBorder(
@@ -322,11 +357,27 @@ class _AngelSourcePageState extends State<AngelSourcePage> {
               ),
             ),
           ),
+          if (retiredInput != null) ...<Widget>[
+            const SizedBox(height: 8),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: <Widget>[
+                Icon(Icons.link_off_rounded, size: 16, color: colors.error),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    '${retiredInput.reason}；${i18n('angel_plugin_source_retired_hint')}',
+                    style: AppTextStyles.t12.copyWith(color: colors.error),
+                  ),
+                ),
+              ],
+            ),
+          ],
           const SizedBox(height: 10),
           SizedBox(
             height: 44,
             child: FilledButton.icon(
-              onPressed: _loading || _refreshing ? null : _load,
+              onPressed: _loading || _refreshing || retiredInput != null ? null : _load,
               icon: inputLoading
                   ? SizedBox(
                       width: 18,
@@ -424,8 +475,9 @@ class _AngelSourcePageState extends State<AngelSourcePage> {
   /// 输入框保持用户自己填写的内容，loading 显示在被点击的那一行。
   /// [fromHeader] 表示插件列表标题行里的刷新，loading 显示在刷新按钮的位置。
   ///
-  /// 已经有缓存时直接展示上次读到的插件列表，不再请求网络（插件源大多要科学
-  /// 上网，重复请求很慢）；[forceRefresh] 由用户显式刷新时才走网络。
+  /// 已经有缓存时直接展示上次读到的插件列表，不再请求网络（插件源索引在境外
+  /// 主机上，重复请求既慢又容易撞上被挡的节点）；[forceRefresh] 由用户显式
+  /// 刷新时才走网络。
   Future<void> _loadUrl(
     String input, {
     bool listItem = false,
@@ -434,6 +486,17 @@ class _AngelSourcePageState extends State<AngelSourcePage> {
   }) async {
     final String trimmed = input.trim();
     if (trimmed.isEmpty || _loading || _refreshing) {
+      return;
+    }
+    // 已下线的官方源：直接给结论，不再等一次超时。
+    final AngelRetiredSource? retired = AngelRetiredSources.matchUrl(trimmed);
+    if (retired != null) {
+      final String message = '${retired.reason}；${i18n('angel_plugin_source_retired_hint')}';
+      setState(() {
+        _error = message;
+        _source = null;
+      });
+      _notifyRetired(retired);
       return;
     }
     final String key = _cacheKey(trimmed);
@@ -459,7 +522,7 @@ class _AngelSourcePageState extends State<AngelSourcePage> {
     try {
       final AngelRemoteSource source = await AngelRemoteSource.load(
         trimmed,
-        dio: HttpClient.instance.dio,
+        dio: HttpClient.instance.pluginDio,
         extraMirrors: _mirrorsFor(trimmed),
       );
       final AngelRecommendedSource? recommended = AngelRecommendedSources.matchUrl(trimmed);
@@ -489,16 +552,32 @@ class _AngelSourcePageState extends State<AngelSourcePage> {
         return;
       }
       setState(() {
-        _error = '$error';
+        _error = _errorText(error);
         _loading = false;
         _loadingUrl = null;
         _refreshing = false;
       });
       if (listItem || fromHeader) {
         // 列表项触发的读取失败时页面底部提示可能不在视野内，用浮层补一条。
-        SnackBarUtil.error('$error');
+        SnackBarUtil.error(_errorText(error));
       }
     }
+  }
+
+  String _errorText(Object error) {
+    // 首选地址和镜像全部连不上时，原始 DioException 文案对用户没有意义。
+    if (error is DioException) {
+      switch (error.type) {
+        case DioExceptionType.connectionTimeout:
+        case DioExceptionType.sendTimeout:
+        case DioExceptionType.receiveTimeout:
+        case DioExceptionType.connectionError:
+          return i18n('plugin_source_unreachable');
+        default:
+          break;
+      }
+    }
+    return '$error';
   }
 
   Future<void> _removeSource(String url) async {

@@ -95,10 +95,14 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('缺少封面时使用统一错误占位，标题和主播信息仍可见', (tester) async {
+  testWidgets('缺少封面时使用主播名首字占位，标题和主播信息仍可见', (tester) async {
     await _pump(tester, forceCoverPlatformBadge: true);
 
-    expect(find.byType(AppStatusView), findsOneWidget);
+    // 封面拿不到时不再画「加载失败」图标，改用主播名首字，避免整页看着像坏了。
+    final Finder coverFallback = find.byKey(const ValueKey('room-card-cover-fallback'));
+    expect(coverFallback, findsOneWidget);
+    expect(find.descendant(of: coverFallback, matching: find.text('主')), findsOneWidget, reason: '占位用主播名首字');
+    expect(find.byType(AppStatusView), findsNothing);
     expect(find.byKey(const ValueKey('room-card-title')), findsOneWidget);
     expect(find.byKey(const ValueKey('room-card-anchor-name')), findsOneWidget);
     expect(find.byKey(const ValueKey('room-card-cover-platform-badge')), findsOneWidget);

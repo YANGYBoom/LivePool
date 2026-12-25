@@ -52,6 +52,15 @@ String buildProxyDirective({required bool enabled, required String host, require
   return 'PROXY $endpointHost:$port';
 }
 
+/// 「软件应用层代理」卡片里的主机/端口字段是否要显示。
+///
+/// 插件代理没有自己的地址，沿用应用代理的主机与端口，所以两个开关只要有一个是开的，
+/// 这组字段就必须出现在页面上：否则用户开了「插件请求走代理」却无处填写地址，
+/// 页面还会提示「尚未填写应用层代理地址」。
+bool showAppProxyEndpoint({required bool appProxyEnabled, required bool pluginProxyEnabled}) {
+  return appProxyEnabled || pluginProxyEnabled;
+}
+
 /// Whether a proxy host is on the local network (a Clash instance on the PC,
 /// a soft router), which Android 17 gates behind ACCESS_LOCAL_NETWORK for apps
 /// targeting API 37. Loopback is the device itself and is not gated.

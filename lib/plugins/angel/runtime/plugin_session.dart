@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart' show rootBundle;
+import 'package:livepool/core/network/site_transport_failure.dart';
 
 // 模块内部相对导入。
 import '../model/loaded_plugin.dart';
@@ -12,7 +13,11 @@ import 'host_contract.dart';
 ///
 /// 插件用 `Host.raise(code, message, context)` 表达业务失败（例如未登录、
 /// 平台限流）。这类错误要在界面上原样呈现，不能当成「插件坏了」。
-class AngelPluginException implements Exception {
+///
+/// 实现 [SiteTransportFailure]：插件把接口失败报成 `NETWORK`/`TIMEOUT` 时，
+/// 平台根本没答上话（境外站直连超时、DNS 被污染、代理没开）。列表页据此提示
+/// 「连不上平台 / 检查代理」，而不是把网络失败显示成「该分区没有房间」。
+class AngelPluginException implements Exception, SiteTransportFailure {
   AngelPluginException({required this.code, required this.message, this.context = const <String, Object?>{}});
 
   final String code;
@@ -20,6 +25,17 @@ class AngelPluginException implements Exception {
   final Map<String, Object?> context;
 
   bool get isUnsupported => code == 'UNSUPPORTED';
+
+  /// 插件自己的网络失败码，以及宿主侧的单次调用超时。
+  ///
+  /// `TIMEOUT` 也可能是插件逻辑慢，但用户看到的结果一样：这次没拿到数据，
+  /// 提示网络/代理比显示一串技术错误有用。社区插件的 code 大小写不统一
+  /// （`NETWORK` / `network`），这里统一按大写比较。
+  @override
+  bool get isSiteUnreachable {
+    final String normalized = code.trim().toUpperCase();
+    return normalized == 'NETWORK' || normalized == 'TIMEOUT';
+  }
 
   @override
   String toString() => 'AngelPluginException($code: $message)';
