@@ -4,6 +4,8 @@ import 'dart:async';
 
 import 'package:remixicon/remixicon.dart';
 import 'package:livepool/core/index.dart';
+import 'package:livepool/core/logging/core_log.dart';
+import 'package:livepool/core/player/presentation/pip_failure_message.dart';
 import 'package:media_core_ui/media_core_ui.dart';
 import 'package:livepool/core/consts/app_consts.dart';
 import 'package:media_core/media_core.dart' show MediaPlayerView;
@@ -630,8 +632,9 @@ class _RecordingVideoFace extends StatelessWidget {
 Future<void> _enterRecordingPip(LocalVideoPlayerController controller) async {
   try {
     await controller.enterPip();
-  } catch (_) {
-    ToastUtil.show(i18n('pip_enter_failed'));
+  } catch (error, stackTrace) {
+    CoreLog.e('pip: recording enter failed: $error', stackTrace);
+    ToastUtil.show(i18n(pipFailureMessageKey(error)));
   }
 }
 

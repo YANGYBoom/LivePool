@@ -131,6 +131,13 @@ final class PipDriver implements KernelPresentationDriver {
   int _videoHeight = 0;
   Rect? _videoRect;
 
+  /// Whether the host has asked the platform to shrink on the next leave.
+  ///
+  /// Kept apart from [_isPip] on purpose: arming is a standing permission, not
+  /// a transition. The app is still full-screen, no lifecycle hook fired, and
+  /// the room must keep its normal layout until the platform actually shrinks.
+  bool _autoEnterArmed = false;
+
   /// Whether this driver has been initialized.
   bool get initialized => _initialized;
 
@@ -139,6 +146,9 @@ final class PipDriver implements KernelPresentationDriver {
 
   /// Picture-in-picture state changes, including system-initiated ones.
   Stream<bool> get onPipChanged => _pipChanges.stream;
+
+  /// Whether the platform is armed to shrink the app on the next leave.
+  bool get autoEnterArmed => _autoEnterArmed;
 
   /// Video width fed through [onVideoSize], for the small window's shape.
   int get videoWidth => _videoWidth;
@@ -244,6 +254,82 @@ final class PipDriver implements KernelPresentationDriver {
           'PipDriver serves picture-in-picture only; mode "${request.mode.name}" '
           'belongs to another driver (see PresentationDriverChain).',
         );
+    }
+  }
+
+  /// Arms "shrink when the viewer leaves" without shrinking now.
+  ///
+  /// This is the mobile counterpart of the app's own "background plays in a
+  /// small window" preference. It deliberately does **not** go through
+  /// [apply]: no presentation transition happens here, [isPip] stays false and
+  /// no lifecycle hook fires. The platform shrinks the app on its own (Android
+  /// `setAutoEnterEnabled`) and reports it through [onPipChanged] like any
+  /// other system-initiated change.
+  ///
+  /// Returns false when the host cannot arm it — desktop platforms, a device
+  /// without PiP, or Android below 12 (the API does not exist there), which is
+  /// the caller's cue to keep relying on an explicit PiP gesture.
+  Future<bool> armAutoEnterOnLeave({int? width, int? height}) async {
+    if (_disposed || platform != PipPlatform.mobile) {
+      return false;
+    }
+    final int w = width ?? _videoWidth;
+    final int h = height ?? _videoHeight;
+    if (w <= 0 || h <= 0) {
+      // Mobile PiP refuses to enter without a ratio; arming would be accepted
+      // but the window would come out at the platform default.
+      _log.debug('auto pip arm skipped: no video size reported yet');
+      return false;
+    }
+    final pip = _systemPip ??= FloatingSystemPip();
+    if (!await pip.isAvailable) {
+      return false;
+    }
+    try {
+      final status = await pip.enable(
+        width: w,
+        height: h,
+        trigger: SystemPipTrigger.onLeaveApp,
+      );
+      if (status == SystemPipStatus.unavailable) {
+        return false;
+      }
+      _autoEnterArmed = true;
+      _log.info(
+        'auto pip armed',
+        fields: <String, Object?>{'videoSize': '${w}x$h'},
+      );
+      return true;
+    } catch (error) {
+      // Android below 12 answers with an error instead of refusing politely;
+      // a host preference that cannot be served must not become an exception
+      // on the playback path.
+      _log.debug(
+        'auto pip arm failed',
+        fields: <String, Object?>{'error': '$error'},
+      );
+      return false;
+    }
+  }
+
+  /// Withdraws [armAutoEnterOnLeave]. Safe to call when nothing is armed.
+  Future<void> disarmAutoEnterOnLeave() async {
+    if (_disposed || !_autoEnterArmed) {
+      return;
+    }
+    _autoEnterArmed = false;
+    final pip = _systemPip;
+    if (pip == null) {
+      return;
+    }
+    try {
+      await pip.cancelAutoEnter();
+      _log.info('auto pip disarmed');
+    } catch (error) {
+      _log.debug(
+        'auto pip disarm failed',
+        fields: <String, Object?>{'error': '$error'},
+      );
     }
   }
 
@@ -470,6 +556,11 @@ final class PipDriver implements KernelPresentationDriver {
           : null,
     );
 
+    // The platform plugin replaces the whole PiP parameter set on every
+    // `enable`, so an explicit shrink consumes the on-leave arming. Forgetting
+    // it here is what lets the host arm again once the viewer comes back.
+    _autoEnterArmed = false;
+
     if (status == SystemPipStatus.unavailable) {
       _log.error('the platform refused to enter pip');
       throw UnsupportedError(
@@ -485,9 +576,10 @@ final class PipDriver implements KernelPresentationDriver {
   // ---------------------------------------------------------------------------
 
   Future<void> _handleSystemStatus(SystemPipStatus status) async {
-    final active =
-        status == SystemPipStatus.enabled ||
-        status == SystemPipStatus.automatic;
+    // [SystemPipStatus.automatic] means "armed to shrink on the next leave",
+    // not "a window is on screen": the app is still full-screen and must keep
+    // its own layout. Only `enabled` is a real floating window.
+    final active = status == SystemPipStatus.enabled;
     // The platform also ends picture-in-picture on its own (the viewer returned
     // to the app or closed the window); recording the raw status is what shows
     // a state that changed without the app asking for it.

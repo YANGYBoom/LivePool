@@ -3,6 +3,8 @@ import 'dart:async';
 
 import 'package:remixicon/remixicon.dart';
 import 'package:livepool/core/index.dart';
+import 'package:livepool/core/logging/core_log.dart';
+import 'package:livepool/core/player/presentation/pip_failure_message.dart';
 import 'package:livepool/core/platform/platform_utils.dart';
 import 'package:livepool/core/utils/live_quality_label.dart';
 import 'package:livepool/domains/live/data/platforms/sites.dart';
@@ -736,8 +738,9 @@ class PIPButton extends StatelessWidget {
             : () async {
                 try {
                   await controller.livePlayController.enterPipPresentation();
-                } catch (_) {
-                  ToastUtil.show(i18n('pip_enter_failed'));
+                } catch (error, stackTrace) {
+                  CoreLog.e('pip: live room enter failed: $error', stackTrace);
+                  ToastUtil.show(i18n(pipFailureMessageKey(error)));
                 }
               },
         icon: const Icon(CustomIcons.float_window),

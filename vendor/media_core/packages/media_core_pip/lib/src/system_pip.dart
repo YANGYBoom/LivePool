@@ -124,6 +124,15 @@ abstract interface class SystemPip {
     SystemPipTrigger trigger,
   });
 
+  /// Takes back an armed [SystemPipTrigger.onLeaveApp] request.
+  ///
+  /// Arming is a standing permission, not a transition: once the app has told
+  /// the platform to shrink it the next time the viewer leaves, it has to be
+  /// able to withdraw that when playback stops — otherwise the app keeps
+  /// shrinking into a window that shows a paused room. A platform without the
+  /// notion (or without anything armed) treats this as a no-op.
+  Future<void> cancelAutoEnter();
+
   /// Releases subscriptions and platform resources.
   Future<void> dispose();
 }

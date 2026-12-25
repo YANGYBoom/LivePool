@@ -499,6 +499,17 @@ class _LivePlayContentState extends State<LivePlayContent> {
     final manager = GlobalPlayerService.instance.player;
 
     if (isInPip) {
+      // 网页播放房间没有原生画面可以交给 PiP 覆盖层：系统小窗缩的是整个应用
+      // 窗口，内嵌网页会跟着缩进去。这里必须继续挂同一个视频区（同一个
+      // GlobalKey），否则每次进出小窗都会重建 WebView —— 网页重载、直播断流、
+      // 分屏状态也一起丢。Android 的自动小窗只有这条路才画得出网页房间。
+      if (controller.hasWebPlayback) {
+        return ColoredBox(
+          key: const ValueKey('pip-web'),
+          color: Colors.black,
+          child: LivePlayVideo(key: _videoKey, controller: controller, expandToParent: true),
+        );
+      }
       return Theme(
         data: ThemeData.dark(),
         child: Container(

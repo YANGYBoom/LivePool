@@ -224,8 +224,19 @@ class _VideoSettingsPageState extends State<VideoSettingsPage> {
             ),
             if (_isOhos)
               context.buildSwitchTile(
-                title: i18n('ohos_pip_auto'),
-                subtitle: i18n('ohos_pip_auto_subtitle'),
+                title: i18n('pip_auto_background'),
+                subtitle: i18n('pip_auto_background_subtitle'),
+                isLong: true,
+                value: SettingsService.to.player.ohosPipOnBackground,
+                icon: Remix.picture_in_picture_line,
+              ),
+            // 安卓的系统小窗缩的是整个应用窗口，登记「离开时自动缩窗」就能覆盖
+            // 网页播放房间（小心心这类没有媒体地址的平台）。Android 12 以下没有
+            // 这条系统 API，登记会被静默忽略，手动小窗按钮仍然可用。
+            if (_isAndroid)
+              context.buildSwitchTile(
+                title: i18n('pip_auto_background'),
+                subtitle: i18n('pip_auto_background_subtitle_android'),
                 isLong: true,
                 value: SettingsService.to.player.ohosPipOnBackground,
                 icon: Remix.picture_in_picture_line,

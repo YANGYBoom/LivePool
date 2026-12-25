@@ -5,6 +5,7 @@ import 'dart:developer' as developer;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:livepool/core/index.dart';
+import 'package:livepool/domains/live/domain/global_player_service.dart';
 import 'package:livepool/domains/live/presentation/playback/widgets/video_player/web_split_controller.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -57,6 +58,9 @@ class _WebPlaybackViewState extends State<WebPlaybackView> {
     // window.__plSplit 的调用。
     _split?.delegate = _splitDelegate;
     _muteSub = SettingsService.to.vol.globalVolumeMute.stream.listen((_) => unawaited(_applyWebAudioMute()));
+    // 网页房间没有内核句柄：告诉全局播放器「网页有画面在播」，退到后台自动小窗、
+    // 后台播放策略才有判断依据。
+    _reportPlaybackActive(true);
     // 仅 Debug 包开放 ArkWeb 远程调试，方便排查网页播放问题；Release 不开。
     if (kDebugMode) {
       unawaited(InAppWebViewController.setWebContentsDebuggingEnabled(true));
@@ -65,6 +69,7 @@ class _WebPlaybackViewState extends State<WebPlaybackView> {
 
   @override
   void dispose() {
+    _reportPlaybackActive(false);
     _autoplayRetry?.cancel();
     unawaited(_muteSub?.cancel());
     _muteSub = null;
@@ -277,6 +282,15 @@ class _WebPlaybackViewState extends State<WebPlaybackView> {
   }
 
   String _webAudioMuteCall() => 'window.__plSetAudioMuted && window.__plSetAudioMuted(${SettingsService.to.vol.forceMute});';
+
+  /// 上报网页播放面的存活状态。
+  ///
+  /// 原生播放的「在播」由内核 transport 事件驱动；网页播放没有内核句柄，全局
+  /// 播放器只能靠这条上报判断该不该为它登记退到后台自动小窗。
+  void _reportPlaybackActive(bool active) {
+    if (!GlobalPlayerService.instance.initialized) return;
+    GlobalPlayerService.instance.player.setWebPlaybackActive(active);
+  }
 }
 
 /// 分屏（PK / 连麦）控制脚本。

@@ -89,9 +89,11 @@ final class _FakeSystemPip implements SystemPip {
 
   int enableCount = 0;
   int disposeCount = 0;
+  int cancelAutoEnterCount = 0;
   int? lastWidth;
   int? lastHeight;
   SystemPipSourceRect? lastSourceRect;
+  SystemPipTrigger? lastTrigger;
 
   final StreamController<SystemPipStatus> _statusController =
       StreamController<SystemPipStatus>.broadcast();
@@ -118,9 +120,17 @@ final class _FakeSystemPip implements SystemPip {
     lastWidth = width;
     lastHeight = height;
     lastSourceRect = sourceRect;
+    lastTrigger = trigger;
     final error = enableError;
     if (error != null) throw error;
-    return enableResult;
+    return trigger == SystemPipTrigger.onLeaveApp
+        ? SystemPipStatus.automatic
+        : enableResult;
+  }
+
+  @override
+  Future<void> cancelAutoEnter() async {
+    cancelAutoEnterCount++;
   }
 
   @override
@@ -453,6 +463,87 @@ void main() {
 
       expect(driver.isPip, isFalse);
       expect(reported, <bool>[true, false]);
+    });
+
+    test('arming asks the platform to shrink on leave, not now', () async {
+      await driver.initialize();
+      driver.onVideoSize(1280, 720);
+
+      final armed = await driver.armAutoEnterOnLeave();
+
+      expect(armed, isTrue);
+      expect(systemPip.lastTrigger, SystemPipTrigger.onLeaveApp);
+      expect(systemPip.lastWidth, 1280);
+      expect(systemPip.lastHeight, 720);
+      expect(driver.isPip, isFalse, reason: '登记自动起窗不等于已经进了小窗');
+      expect(driver.autoEnterArmed, isTrue);
+    });
+
+    test('arming without a video size is refused instead of guessed', () async {
+      await driver.initialize();
+
+      expect(await driver.armAutoEnterOnLeave(), isFalse);
+      expect(systemPip.enableCount, 0);
+    });
+
+    test('a platform that cannot arm reports false instead of throwing', () async {
+      systemPip.enableError = StateError('OnLeavePiP not available');
+      await driver.initialize();
+      driver.onVideoSize(1280, 720);
+
+      expect(await driver.armAutoEnterOnLeave(), isFalse);
+      expect(driver.autoEnterArmed, isFalse);
+    });
+
+    test('disarming withdraws the arming once', () async {
+      await driver.initialize();
+      driver.onVideoSize(1280, 720);
+      await driver.armAutoEnterOnLeave();
+
+      await driver.disarmAutoEnterOnLeave();
+      await driver.disarmAutoEnterOnLeave();
+
+      expect(systemPip.cancelAutoEnterCount, 1);
+      expect(driver.autoEnterArmed, isFalse);
+    });
+
+    test('an automatic shrink reported by the system becomes a real PiP', () async {
+      await driver.initialize();
+      driver.onVideoSize(1280, 720);
+      await driver.armAutoEnterOnLeave();
+      final reported = <bool>[];
+      driver.onPipChanged.listen(reported.add);
+
+      systemPip.emitStatus(SystemPipStatus.enabled);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(driver.isPip, isTrue);
+      expect(reported, <bool>[true]);
+    });
+
+    test('an armed status alone is not a small window', () async {
+      await driver.initialize();
+      driver.onVideoSize(1280, 720);
+      await driver.armAutoEnterOnLeave();
+      final reported = <bool>[];
+      driver.onPipChanged.listen(reported.add);
+
+      systemPip.emitStatus(SystemPipStatus.automatic);
+      await Future<void>.delayed(Duration.zero);
+
+      expect(driver.isPip, isFalse);
+      expect(reported, isEmpty);
+    });
+
+    test('an explicit shrink consumes the arming so the host can arm again', () async {
+      await driver.initialize();
+      driver.onVideoSize(1280, 720);
+      await driver.armAutoEnterOnLeave();
+
+      await driver.apply(_player(), PresentationRequest.pip());
+
+      expect(driver.autoEnterArmed, isFalse);
+      expect(systemPip.lastTrigger, SystemPipTrigger.immediate);
     });
 
     test(

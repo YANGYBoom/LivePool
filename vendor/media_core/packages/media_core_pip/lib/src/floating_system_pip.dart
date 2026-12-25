@@ -45,7 +45,7 @@ final class FloatingSystemPip implements SystemPip {
   @override
   Future<SystemPipStatus> get status async {
     try {
-      return _map(await _floating.pipStatus);
+      return _mapStatus(await _floating.pipStatus);
     } catch (_) {
       return SystemPipStatus.unavailable;
     }
@@ -54,7 +54,7 @@ final class FloatingSystemPip implements SystemPip {
   @override
   Stream<SystemPipStatus> get statusStream {
     try {
-      return _floating.pipStatusStream.map(_map);
+      return _floating.pipStatusStream.map(_mapStatus);
     } catch (_) {
       return const Stream<SystemPipStatus>.empty();
     }
@@ -100,7 +100,19 @@ final class FloatingSystemPip implements SystemPip {
       ),
     };
 
-    return _map(await _floating.enable(arguments));
+    return _mapEnable(await _floating.enable(arguments), trigger);
+  }
+
+  @override
+  Future<void> cancelAutoEnter() async {
+    if (_disposed) {
+      return;
+    }
+    try {
+      await _floating.cancelOnLeavePiP();
+    } catch (_) {
+      // A platform without the plugin (iOS) has nothing armed to withdraw.
+    }
   }
 
   @override
@@ -128,7 +140,18 @@ final class FloatingSystemPip implements SystemPip {
     return Rational(width, height);
   }
 
-  SystemPipStatus _map(PiPStatus status) {
+  SystemPipStatus _mapEnable(PiPStatus status, SystemPipTrigger trigger) {
+    // Arming answers `true` right away (the plugin registered the parameters),
+    // but nothing shrank yet. Reporting that as [SystemPipStatus.enabled] made
+    // the driver believe a window existed while the viewer was still in the
+    // app, which flipped the room into its PiP layout on the spot.
+    if (trigger == SystemPipTrigger.onLeaveApp && status == PiPStatus.enabled) {
+      return SystemPipStatus.automatic;
+    }
+    return _mapStatus(status);
+  }
+
+  SystemPipStatus _mapStatus(PiPStatus status) {
     return switch (status) {
       PiPStatus.enabled => SystemPipStatus.enabled,
       PiPStatus.disabled => SystemPipStatus.disabled,
