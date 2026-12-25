@@ -37,14 +37,30 @@ export class PipBridge {
   private player: media.AVPlayer | null = null;
   private surfacePollTimer: number = -1;
   private starting: boolean = false;
-  /** 前台预备好的流地址：系统自动起窗时用它起播。 */
-  private pendingUrl: string = '';
+  /**
+   * 最近一次请求要播的地址（prepare / start 同步写入）。
+   *
+   * 必须同步落地：切房间时前后两次 prepare 可能同时在飞，而系统随时可能在
+   * 中途把窗口起起来。以前这个值在 `await ensureController()` 之后才写，
+   * 慢的那次会覆盖快的那次，结果小窗里出的是上一个主播的流。
+   */
+  private desiredUrl: string = '';
   /** 小窗播放器当前实际在播的地址，用来判断窗口里的画面是不是上一个房间的流。 */
   private playingUrl: string = '';
+  /** 播放器已经设好 url 的地址；预载过的播放器不用再 reset 重开一遍。 */
+  private loadedUrl: string = '';
   /** 起播串行队列：同一个 AVPlayer 不能并发设 url / prepare / play。 */
   private playTask: Promise<void> | null = null;
+  /** 预备请求的序号：只有最后一次请求有权改状态，过期请求直接放弃。 */
+  private prepareSeq: number = 0;
+  /** 预备请求串行队列，避免两次 prepare 交叉改 player / controller。 */
+  private prepareChain: Promise<void> = Promise.resolve();
+  /** 当前正在跑的预备请求，系统起窗时要等它落地再决定播哪条流。 */
+  private inflightPrepare: Promise<void> | null = null;
   /** 控制器已建好、等待系统在切后台时自动起窗。 */
   private prepared: boolean = false;
+  /** 小窗是否已经由系统起窗并在出画。 */
+  private started: boolean = false;
   private autoStart: boolean = false;
   /** 应用级「固定静音」：小窗是另一条 AVPlayer，音量要由 Flutter 侧带过来。 */
   private muted: boolean = false;
@@ -186,10 +202,11 @@ export class PipBridge {
     }
 
     this.starting = true;
+    // 手动起窗优先：让还在跑的预备请求立刻过期，并同步写入本次地址，
+    // 保证 STARTED 回调看到的永远是这一条。
+    this.prepareSeq++;
+    this.desiredUrl = url;
     try {
-      // 这次要播的地址就是 STARTED 回调的统一来源：切房间后不能还留着上一次
-      // prepare 存下的地址，否则窗口里出的是上一个主播的流。
-      this.pendingUrl = url;
       this.prepared = false;
       await this.ensureController(width, height, false);
       await this.startWindow();
@@ -221,31 +238,150 @@ export class PipBridge {
    * 前台把 controller 备好，`setAutoStartEnabled(true)` 交给系统在后台时自己起窗，
    * 所以这里只备份、不 `startPiP()`。
    */
-  private async prepare(url: string, width: number, height: number): Promise<Record<string, Object>> {
+  private prepare(url: string, width: number, height: number): Promise<Record<string, Object>> {
     if (url.length === 0) {
-      return this.failedPayload('empty-url');
+      return Promise.resolve(this.failedPayload('empty-url'));
     }
     if (!this.supported()) {
-      return this.failedPayload('unsupported');
+      return Promise.resolve(this.failedPayload('unsupported'));
     }
-    try {
-      // 上一次小窗的播放器还挂在同一个 surface 上时，绝不能带着旧流进入下一次
-      // 自动起窗：系统起窗后只会看 pendingUrl，旧 player 会让窗口一直出上一个
-      // 房间的画面。地址变了就先彻底收掉，再按新地址重新预备。
-      if (this.player !== null && this.playingUrl !== url) {
-        await this.stop();
+    // 同步落地最新地址与序号：慢的那次 prepare 不能覆盖这一次。
+    const seq: number = ++this.prepareSeq;
+    this.desiredUrl = url;
+    const run: Promise<number> = this.prepareChain.then(() => this.applyPrepare(seq, url, width, height));
+    // 队列自己吞掉异常，避免一次失败把后面的预备全堵住。
+    this.prepareChain = run.then(() => {
+    }, () => {
+    });
+    this.inflightPrepare = this.prepareChain;
+    return run.then((mine: number): Record<string, Object> => {
+      if (mine !== this.prepareSeq) {
+        // 期间又来了更新的地址：这次结果没有意义，下一次请求会接手。
+        return this.failedPayload('superseded');
       }
-      await this.ensureController(width, height, true);
-      this.pendingUrl = url;
-      this.prepared = true;
-      hilog.info(DOMAIN, TAG, 'pip prepared (auto start on background)');
+      hilog.info(DOMAIN, TAG, 'pip prepared (auto start on background) url=%{public}s', PipBridge.tail(url));
       return this.startedPayload();
-    } catch (error) {
-      const err = error as BusinessError;
-      hilog.error(DOMAIN, TAG, 'pip prepare failed code=%{public}d reason=%{public}s', err.code, err.message);
-      await this.stop();
+    }).catch((error: BusinessError): Record<string, Object> => {
+      hilog.error(DOMAIN, TAG, 'pip prepare failed code=%{public}d reason=%{public}s', error.code, error.message);
       return this.failedPayload('prepare-error');
+    });
+  }
+
+  /** 返回本次请求最终持有的序号：调用方据此判断自己是否已被更新的请求取代。 */
+  private async applyPrepare(seq: number, url: string, width: number, height: number): Promise<number> {
+    let mine: number = seq;
+    if (mine !== this.prepareSeq) {
+      return mine;
     }
+    // 上一次小窗的播放器还挂在同一个 surface 上时，绝不能带着旧流进入下一次
+    // 自动起窗：系统起窗后只会看 desiredUrl，旧 player 会让窗口一直出上一个
+    // 房间的画面。地址变了就先彻底收掉，再按新地址重新预备。
+    if (this.player !== null && this.playingUrl !== url) {
+      await this.stop();
+      // stop() 会推进序号、清空地址：这一步之后由本次请求重新接管。
+      mine = ++this.prepareSeq;
+      this.desiredUrl = url;
+    }
+    if (mine !== this.prepareSeq) {
+      return mine;
+    }
+    await this.ensureController(width, height, true);
+    if (mine !== this.prepareSeq) {
+      return mine;
+    }
+    this.desiredUrl = url;
+    this.prepared = true;
+    if (this.started && this.playingUrl !== url) {
+      // 系统已经把窗口起起来了（切后台比这次预备还快）：窗口里的画面必须
+      // 当场换成当前房间，否则它会一直停在旧房间里，直到用户回到前台。
+      hilog.info(DOMAIN, TAG, 'pip already started, switching stream to %{public}s', PipBridge.tail(url));
+      await this.playIntoPipSurface(url);
+      return mine;
+    }
+    // 前台预载：把播放器先开到 initialized，起窗那一拍只差 surfaceId + prepare。
+    await this.preload(url);
+    return mine;
+  }
+
+  /**
+   * 前台静音预载一路流。
+   *
+   * 起窗到出画原本要等「surface 就绪 → 建 AVPlayer → 设 url → initialized →
+   * prepare → play」，真机上这段黑窗 0.7–3.2s。前台还在播的时候先把 AVPlayer
+   * 开到 initialized（DNS/TLS/播放列表解析都在这一步），起窗后就少一大截。
+   *
+   * 做成纯加法：surfaceId 前台拿不到就只开到 initialized，下一步照样能接上；
+   * 任何失败都只记日志，不影响「预备好了、切后台能起窗」这个结论。
+   */
+  private async preload(url: string): Promise<void> {
+    if (url.length === 0 || this.started) {
+      return;
+    }
+    const t0: number = Date.now();
+    try {
+      if (this.player === null) {
+        this.player = await media.createAVPlayer();
+        this.bindPlayerEvents(this.player);
+      }
+      const player = this.player;
+      if (player === null) {
+        return;
+      }
+      if (this.loadedUrl !== url) {
+        if (player.state !== 'idle') {
+          this.loadedUrl = '';
+          await player.reset();
+        }
+        player.url = url;
+        this.loadedUrl = url;
+      }
+      await this.waitForState(player, 'initialized');
+      // 预载阶段不能带音量操作：initialized 上调 setVolume 会抛
+      // 「Operate Not Permit」，那个异常会冒成 player error。
+      hilog.info(DOMAIN, TAG, 'pip preloaded after %{public}d ms url=%{public}s',
+        Date.now() - t0, PipBridge.tail(url));
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, 'pip preload failed: %{public}s', (error as BusinessError).message);
+    }
+  }
+
+  /**
+   * 播放器事件统一绑定：错误之外还要盯「第一帧」和「缓冲」。
+   *
+   * 起窗后画面会静止 1–3s 才动，是这条流的第一帧来得晚（native 侧重新连流、
+   * 等首个关键帧），还是系统起窗后还盖着快照窗？只有 first frame 的落点能分辨：
+   * 它早于可见的静止结束，就说明卡在系统合成；晚于静止结束，就是等在缓冲。
+   */
+  private bindPlayerEvents(player: media.AVPlayer): void {
+    const born: number = Date.now();
+    player.on('error', (error: BusinessError) => {
+      hilog.error(DOMAIN, TAG, 'player error: %{public}s', error.message);
+      this.emitState(false, 'player-error');
+    });
+    player.on('startRenderFrame', () => {
+      hilog.info(DOMAIN, TAG, 'pip first frame after %{public}d ms url=%{public}s',
+        Date.now() - born, PipBridge.tail(this.playingUrl.length > 0 ? this.playingUrl : this.loadedUrl));
+    });
+    // bufferingUpdate 里 BUFFERING_PERCENT 是每隔几毫秒刷一次的高频事件，
+    // 逐条打日志本身就会把起播这几百毫秒搅慢，只在「进/出缓冲」这种状态切换上打。
+    let lastStall: boolean = false;
+    player.on('bufferingUpdate', (infoType: media.BufferingInfoType, value: number) => {
+      if (infoType !== media.BufferingInfoType.BUFFERING_END &&
+        infoType !== media.BufferingInfoType.BUFFERING_START) {
+        return;
+      }
+      const stalled: boolean = infoType === media.BufferingInfoType.BUFFERING_START;
+      if (stalled === lastStall) {
+        return;
+      }
+      lastStall = stalled;
+      hilog.info(DOMAIN, TAG, 'pip %{public}s buffering', stalled ? 'enter' : 'leave');
+    });
+  }
+
+  /** 日志里只打地址尾部：完整签名地址又长又敏感。 */
+  private static tail(url: string): string {
+    return url.length <= 24 ? url : `...${url.substring(url.length - 24)}`;
   }
 
   /** 建节点 + 控制器；autoStart 决定切后台时是否由系统自动起窗。 */
@@ -325,24 +461,9 @@ export class PipBridge {
     controller.on('stateChange', (state: PiPWindow.PiPState, reason: string) => {
       hilog.info(DOMAIN, TAG, 'pip state=%{public}d reason=%{public}s', state, reason);
       if (state === PiPWindow.PiPState.STARTED) {
-        // 系统自动起窗时（切后台）这里才拿到 STARTED：把小窗的 surface 交给
-        // 原生播放器起播，否则小窗里只有一张静止帧。
-        //
-        // 判据是「窗口里的流是不是当前这条」而不是「有没有播放器」：上一次小窗
-        // 留下的播放器仍在出画时，只在 playingUrl === pendingUrl 的短路上直接
-        // 报 started，其余情况一律按 pendingUrl 重新起播，窗口才不会停在旧房间。
-        const url: string = this.pendingUrl;
+        this.started = true;
         this.prepared = false;
-        if (url.length > 0 && (this.player === null || this.playingUrl !== url)) {
-          this.playIntoPipSurface(url).then(() => {
-            this.emitState(true, 'started');
-          }).catch((error: BusinessError) => {
-            hilog.error(DOMAIN, TAG, 'auto pip play failed: %{public}s', error.message);
-            this.emitState(false, 'player-error');
-          });
-          return;
-        }
-        this.emitState(true, 'started');
+        this.handleStarted();
         return;
       }
       if (state === PiPWindow.PiPState.STOPPED) {
@@ -369,6 +490,43 @@ export class PipBridge {
         this.setMuted(muted);
       }
     });
+  }
+
+  /**
+   * 系统把小窗起起来了：把 surface 交给原生播放器出画。
+   *
+   * 关键在「先等在飞的预备落地，再决定播哪条流」：切房间之后用户可能立刻
+   * 上滑退后台，这时系统起窗比 Dart 侧那次 prepare 还早，窗口里只有上一个
+   * 主播的旧流。等 prepare 收尾后 desiredUrl 已是当前房间，这里再换流，
+   * 小窗就不会停在旧画面上。
+   */
+  private async handleStarted(): Promise<void> {
+    const pending = this.inflightPrepare;
+    if (pending !== null) {
+      try {
+        await pending;
+      } catch (error) {
+        hilog.warn(DOMAIN, TAG, 'wait prepare before play failed: %{public}s', (error as BusinessError).message);
+      }
+    }
+    const url: string = this.desiredUrl;
+    hilog.info(DOMAIN, TAG, 'pip started, desired=%{public}s playing=%{public}s',
+      PipBridge.tail(url), PipBridge.tail(this.playingUrl));
+    if (url.length === 0) {
+      this.emitState(true, 'started-no-url');
+      return;
+    }
+    if (this.player !== null && this.playingUrl === url) {
+      this.emitState(true, 'started');
+      return;
+    }
+    try {
+      await this.playIntoPipSurface(url);
+      this.emitState(true, 'started');
+    } catch (error) {
+      hilog.error(DOMAIN, TAG, 'auto pip play failed: %{public}s', (error as BusinessError).message);
+      this.emitState(false, 'player-error');
+    }
   }
 
   private setMuted(muted: boolean): void {
@@ -449,31 +607,45 @@ export class PipBridge {
     if (surfaceId.length === 0) {
       throw new Error('surface-not-ready');
     }
+    // 等 surface 的这一段里地址可能又变了（切房间）：换流以最新地址为准，
+    // 否则刚拿到 surface 就把旧房间的流播进去了。
+    if (url !== this.desiredUrl) {
+      hilog.info(DOMAIN, TAG, 'pip drop stale play request %{public}s', PipBridge.tail(url));
+      return;
+    }
     if (this.player === null) {
       this.player = await media.createAVPlayer();
-      this.player.on('error', (error: BusinessError) => {
-        hilog.error(DOMAIN, TAG, 'player error: %{public}s', error.message);
-        this.emitState(false, 'player-error');
-      });
+      this.bindPlayerEvents(this.player);
     }
     const player = this.player;
     if (player === null) {
       return;
     }
-    if (player.state !== 'idle') {
-      this.playingUrl = '';
-      await player.reset();
+    // 预载过的播放器（url 已设好、已到 initialized）直接接上 surface，
+    // 不再 reset 重开一遍，这一段正是起窗黑窗的主要来源。
+    if (this.loadedUrl !== url) {
+      if (player.state !== 'idle') {
+        this.playingUrl = '';
+        this.loadedUrl = '';
+        await player.reset();
+      }
+      // 顺序有硬约束：surfaceId 只能在 initialized 状态赋值，而 idle → initialized
+      // 是设置 url 之后由系统异步推进的，必须等状态真正到位再赋值。
+      player.url = url;
+      this.loadedUrl = url;
+      await this.waitForState(player, 'initialized');
     }
-    // 顺序有硬约束：surfaceId 只能在 initialized 状态赋值，而 idle → initialized
-    // 是设置 url 之后由系统异步推进的，必须等状态真正到位再赋值。
-    player.url = url;
-    await this.waitForState(player, 'initialized');
     hilog.info(DOMAIN, TAG, 'pip initialized after %{public}d ms', Date.now() - t0);
-    player.surfaceId = surfaceId;
-    await player.prepare();
-    // prepare 也是异步推进到 prepared；不等就直接 play 会报
-    // 「current state is initialized, play only supports prepared」。
-    await this.waitForState(player, 'prepared');
+    if (player.state === 'prepared') {
+      // 预载阶段已经把播放器 prepare 好了（surface 先到的情况）。
+      this.player.surfaceId = surfaceId;
+    } else {
+      player.surfaceId = surfaceId;
+      await player.prepare();
+      // prepare 也是异步推进到 prepared；不等就直接 play 会报
+      // 「current state is initialized, play only supports prepared」。
+      await this.waitForState(player, 'prepared');
+    }
     hilog.info(DOMAIN, TAG, 'pip prepared after %{public}d ms', Date.now() - t0);
     if (player.state !== 'prepared') {
       throw new Error(`player not prepared, state=${player.state}`);
@@ -591,10 +763,14 @@ export class PipBridge {
       }
     }
     // 预备态一并清空：留着上一次的地址，下一轮自动起窗就会拿它去起播。
-    this.pendingUrl = '';
+    // 序号也要推进：正在飞的预备请求从这一刻起就算过期，不能再把地址写回来。
+    this.prepareSeq++;
+    this.desiredUrl = '';
     this.prepared = false;
+    this.started = false;
     this.autoStart = false;
     this.playingUrl = '';
+    this.loadedUrl = '';
     this.lastEmittedActive = null;
     this.releaseWindow();
   }

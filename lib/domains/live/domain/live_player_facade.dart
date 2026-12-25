@@ -1091,6 +1091,7 @@ final class LivePlayerFacade {
     if (isInPip.value || isPipPreparing.value) return;
     final double ratio = currentPresentationAspectRatio;
     const int height = 1280;
+    plTrace('[pip] prepare request room=${_room?.roomId} url=${_tailUrl(url)}');
     final String? failure = await PipBridge.prepare(
       url: url,
       width: (height * ratio).round().clamp(1, 4096),
@@ -1099,10 +1100,10 @@ final class LivePlayerFacade {
       muted: SettingsService.to.vol.forceMute,
     );
     if (failure != null) {
-      plTrace('[pip] prepare failed: $failure room=${_room?.roomId}');
+      plTrace('[pip] prepare failed: $failure room=${_room?.roomId} url=${_tailUrl(url)}');
       return;
     }
-    plTrace('[pip] prepared for background auto start room=${_room?.roomId}');
+    plTrace('[pip] prepared for background auto start room=${_room?.roomId} url=${_tailUrl(url)}');
   }
 
   /// 原生小窗状态回调：手动按钮与「切后台自动起窗」两条路共用。
@@ -1169,6 +1170,9 @@ final class LivePlayerFacade {
     pictureCover: pictureCover,
     danmaku: _activeVideoController != null ? CompactDanmakuOverlay(controller: _activeVideoController) : null,
   );
+
+  /// 日志里只留地址尾部：完整播放地址很长，还会带签名。
+  String _tailUrl(String url) => url.length <= 20 ? url : '...${url.substring(url.length - 20)}';
 
   double get currentPresentationAspectRatio {
     final size = handle?.combinedSnapshot.geometry.videoSize;
