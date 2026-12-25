@@ -1987,6 +1987,17 @@ class OhosInAppWebViewController extends PlatformInAppWebViewController
     await channel?.invokeMethod('stopLoading', args);
   }
 
+  /// 内核级整页静音（ArkWeb `setAudioMuted`）。
+  ///
+  /// 网页房间的「固定静音」不能只靠页面脚本：页面可以随时重建 <video>、
+  /// 新建 AudioContext，甚至把播放器放进跨域 iframe。内核静音对所有帧、
+  /// 所有音频路径一次性生效，是唯一兜得住的手段。
+  Future<void> setAudioMuted(bool mute) async {
+    Map<String, dynamic> args = <String, dynamic>{};
+    args.putIfAbsent('mute', () => mute);
+    await channel?.invokeMethod('setAudioMuted', args);
+  }
+
   @override
   Future<dynamic> evaluateJavascript(
       {required String source, ContentWorld? contentWorld}) async {

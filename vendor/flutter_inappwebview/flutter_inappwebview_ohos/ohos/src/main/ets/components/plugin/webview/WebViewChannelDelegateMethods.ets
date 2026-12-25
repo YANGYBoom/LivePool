@@ -33,6 +33,7 @@ export enum WebViewChannelDelegateMethods {
   goBackOrForward,
   canGoBackOrForward,
   stopLoading,
+  setAudioMuted,
   isLoading,
   takeScreenshot,
   setSettings,

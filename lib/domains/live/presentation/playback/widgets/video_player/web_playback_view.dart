@@ -5,6 +5,8 @@ import 'dart:developer' as developer;
 import 'package:flutter/foundation.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:livepool/core/index.dart';
+import 'package:livepool/core/perf/trace_log.dart';
+import 'package:livepool/core/platform/platform_utils.dart';
 import 'package:livepool/domains/live/domain/global_player_service.dart';
 import 'package:livepool/domains/live/presentation/playback/widgets/video_player/web_split_controller.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -57,7 +59,7 @@ class _WebPlaybackViewState extends State<WebPlaybackView> {
     // 本视图是「切到某一格」的执行出口：控制行点下去，最终由这里转成
     // window.__plSplit 的调用。
     _split?.delegate = _splitDelegate;
-    _muteSub = SettingsService.to.vol.globalVolumeMute.stream.listen((_) => unawaited(_applyWebAudioMute()));
+    _muteSub = SettingsService.to.vol.globalVolumeMute.stream.listen((_) => unawaited(_applyWebAudioMuteAndTrace()));
     // 网页房间没有内核句柄：告诉全局播放器「网页有画面在播」，退到后台自动小窗、
     // 后台播放策略才有判断依据。
     _reportPlaybackActive(true);
@@ -127,7 +129,9 @@ class _WebPlaybackViewState extends State<WebPlaybackView> {
           ),
           onWebViewCreated: (controller) {
             _webView = controller;
-            // 页面脚本可能先跑一步，挂完控制器立刻把静音状态对齐一次。
+            // 页面脚本可能先跑一步，挂完控制器立刻把静音状态对齐一次
+            // （内核静音 + 页面闸门各来一遍，前者兜底、后者即时）。
+            unawaited(_applyNativeAudioMute());
             unawaited(_applyWebAudioMute());
             controller.addJavaScriptHandler(
               handlerName: 'plWebState',
@@ -137,6 +141,9 @@ class _WebPlaybackViewState extends State<WebPlaybackView> {
                 final _WebHint next = state == 'verify'
                     ? _WebHint.verify
                     : (state == 'cover' ? _WebHint.tapToPlay : _WebHint.none);
+                // 真正开始出声的这一刻才是闸门的关键时刻：这里探一次，能看出
+                // 页面在播时元素还压不压得住、声音是不是改走了 Web Audio。
+                if (state == 'playing') unawaited(_traceWebAudioGate('playing'));
                 if (next == _hint) return null;
                 setState(() => _hint = next);
                 // 停在封面或被验证挡住时，脚本里的合成点击都点不动页面（合成事件
@@ -163,11 +170,12 @@ class _WebPlaybackViewState extends State<WebPlaybackView> {
           // 往返要早：组件挂载的那一刻就能点掉遮罩，少等 0.3~0.5 秒。
           initialUserScripts: UnmodifiableListView<UserScript>(<UserScript>[
             // 声音闸门要第一个装：页面脚本一跑就会建 AudioContext 与媒体元素，
-            // 装晚了第一次出声就已经漏过去了。
+            // 装晚了第一次出声就已经漏过去了。播放器可能整个跑在 iframe 里，
+            // 所以这条脚本不限定主框架。
             UserScript(
               source: _audioGateScriptFor(SettingsService.to.vol.forceMute),
               injectionTime: UserScriptInjectionTime.AT_DOCUMENT_START,
-              forMainFrameOnly: true,
+              forMainFrameOnly: false,
             ),
             UserScript(
               source: _bootstrapScript,
@@ -183,8 +191,15 @@ class _WebPlaybackViewState extends State<WebPlaybackView> {
             ),
           ]),
           onLoadStop: (controller, _) {
+            // 每次导航落定都重新落一次内核静音：换页/重定向之后不能回到有声。
+            unawaited(_applyNativeAudioMute());
             unawaited(_startPlayback(controller));
             _scheduleRetry();
+            // 页面组件与播放器都是异步长出来的，隔几秒各探一次闸门状态。
+            unawaited(_traceWebAudioGate('load'));
+            for (final int seconds in <int>[4, 10]) {
+              unawaited(Future<void>.delayed(Duration(seconds: seconds), () => _traceWebAudioGate('load+${seconds}s')));
+            }
           },
         ),
         if (_hint != _WebHint.none) _buildHintBar(context),
@@ -281,7 +296,51 @@ class _WebPlaybackViewState extends State<WebPlaybackView> {
     }
   }
 
+  /// 开关翻转后：先推状态，再把落点记一行日志。
+  Future<void> _applyWebAudioMuteAndTrace() async {
+    await _applyNativeAudioMute();
+    await _applyWebAudioMute();
+    await _traceWebAudioGate('toggle');
+  }
+
+  /// ArkWeb 内核级整页静音。
+  ///
+  /// 页面闸门压得住 `<video>` 与 Web Audio 的直连，但页面随时能重建媒体元素、
+  /// 也可能把播放器塞进跨域 iframe（脚本进不去）。固定静音是用户的硬约束，
+  /// 这里再叠一层内核静音：对整页所有帧、所有音频路径一次性生效。
+  /// 插件没有公开这个能力，走它自己通道上新增的 `setAudioMuted`。
+  Future<void> _applyNativeAudioMute() async {
+    if (!PlatformUtils.isOhos) return;
+    final InAppWebViewController? controller = _webView;
+    if (controller == null) return;
+    final bool muted = SettingsService.to.vol.forceMute;
+    try {
+      await (controller.platform as dynamic).setAudioMuted(muted);
+      plTrace('[web] native mute applied muted=$muted');
+    } on Object catch (error) {
+      // 插件旧版没有这个方法时不能把固定静音整体打死：页面闸门那层还在。
+      plTrace('[web] native mute failed: $error');
+    }
+  }
+
   String _webAudioMuteCall() => 'window.__plSetAudioMuted && window.__plSetAudioMuted(${SettingsService.to.vol.forceMute});';
+
+  /// 把页面里声音闸门的状态回传成一行日志。
+  ///
+  /// 真机 release 包没有 ArkWeb 远程调试，`固定静音开着页面却还在出声` 只能靠
+  /// 这一行分辨：闸门没装上、元素没压住、还是声音根本走了 Web Audio（`audioGates`）。
+  Future<void> _traceWebAudioGate(String reason) async {
+    final InAppWebViewController? controller = _webView;
+    if (!mounted || controller == null) return;
+    try {
+      final Object? result = await controller.evaluateJavascript(
+        source: 'window.__plGateReport ? window.__plGateReport() : ""',
+      );
+      plTrace('[web] audio gate $reason forceMute=${SettingsService.to.vol.forceMute} report=$result');
+    } on Object catch (error) {
+      plTrace('[web] audio gate $reason probe failed: $error');
+    }
+  }
 
   /// 上报网页播放面的存活状态。
   ///
@@ -1124,13 +1183,58 @@ const String _audioGateScript = r'''
     };
   }
 
-  window.__plSetAudioMuted = function (muted) {
+  function applyMuted(muted) {
     MUTED = muted === true;
     for (var i = 0; i < GATES.length; i++) {
       try { GATES[i].gain.value = MUTED ? 0 : 1; } catch (error) {}
     }
     enforceElements();
     syncTimer();
+  }
+
+  /* 播放器可能整个跑在 iframe 里（跨域也常见）：主框架的开关要往每个子框架
+     广播一次，子框架里装的是同一个闸门，收到消息自己压自己的媒体元素与
+     AudioContext。直接调 contentWindow 只对同源框架有效，跨域靠 postMessage。 */
+  function broadcast(muted) {
+    var frames = window.frames;
+    for (var i = 0; i < frames.length; i++) {
+      try { frames[i].postMessage({ __plMute: muted }, '*'); } catch (error) {}
+    }
+    var list = document.querySelectorAll('iframe');
+    for (var j = 0; j < list.length; j++) {
+      try { list[j].contentWindow.postMessage({ __plMute: muted }, '*'); } catch (error) {}
+    }
+  }
+
+  window.addEventListener('message', function (event) {
+    var data = event && event.data;
+    if (!data || typeof data !== 'object') return;
+    if (typeof data.__plMute === 'boolean') applyMuted(data.__plMute);
+  });
+
+  window.__plSetAudioMuted = function (muted) {
+    applyMuted(muted);
+    broadcast(MUTED);
+  };
+
+  /* 诊断出口：真机上没有远程调试，只能把闸门自己的状态回传给 Dart 侧打日志。 */
+  window.__plGateReport = function () {
+    var list = document.querySelectorAll('video, audio');
+    var mutedCount = 0;
+    var playingCount = 0;
+    for (var i = 0; i < list.length; i++) {
+      var el = list[i];
+      if (el.muted === true || el.volume === 0) mutedCount += 1;
+      if (!el.paused && el.readyState > 2) playingCount += 1;
+    }
+    return JSON.stringify({
+      muted: MUTED,
+      elements: list.length,
+      mutedElements: mutedCount,
+      playingElements: playingCount,
+      audioGates: GATES.length,
+      frames: window.frames.length
+    });
   };
 
   document.addEventListener('play', enforceElements, true);

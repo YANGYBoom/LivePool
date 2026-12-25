@@ -228,6 +228,15 @@ export default class WebViewChannelDelegate extends ChannelDelegateImpl {
       case WebViewChannelDelegateMethods.canGoBackOrForward:
         result.success((this.webView != null) && this.webView!.canGoBackOrForward(call.argument('steps') as number));
         break;
+      case WebViewChannelDelegateMethods.setAudioMuted:
+        if (this.webView != null) {
+          let mute: boolean = call.argument('mute');
+          this.webView!.setAudioMuted(mute);
+          result.success(true);
+        } else {
+          result.success(null);
+        }
+        break;
       case WebViewChannelDelegateMethods.stopLoading:
         if (this.webView != null)
           this.webView!.stopLoading();

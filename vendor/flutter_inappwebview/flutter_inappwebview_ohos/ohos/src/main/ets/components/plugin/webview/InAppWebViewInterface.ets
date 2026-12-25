@@ -110,6 +110,8 @@ export default interface InAppWebViewInterface {
 
   stopLoading(): void
 
+  setAudioMuted(mute: boolean): void
+
   getLoading(): boolean
 
   clearSslPreferences(): void

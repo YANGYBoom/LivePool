@@ -2647,6 +2647,16 @@ export default class InAppWebView implements InAppWebViewInterface {
     }
   }
 
+  /** 内核级整页静音：页面自建的 <video> / AudioContext / WebRTC 音频都被压住，
+   * 这是网页播放面唯一不依赖页面脚本的静音手段（固定静音要它兜底）。 */
+  setAudioMuted(mute: boolean): void {
+    try {
+      this.requireController().setAudioMuted(mute);
+    } catch (e) {
+      Log.e(TAG, 'setAudioMuted failed', e);
+    }
+  }
+
   clearSslPreferences(): void {
     try {
       this.requireController().clearSslCache()
