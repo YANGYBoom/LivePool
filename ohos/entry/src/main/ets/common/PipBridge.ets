@@ -39,9 +39,17 @@ export class PipBridge {
   private starting: boolean = false;
   /** 前台预备好的流地址：系统自动起窗时用它起播。 */
   private pendingUrl: string = '';
+  /** 小窗播放器当前实际在播的地址，用来判断窗口里的画面是不是上一个房间的流。 */
+  private playingUrl: string = '';
+  /** 起播串行队列：同一个 AVPlayer 不能并发设 url / prepare / play。 */
+  private playTask: Promise<void> | null = null;
   /** 控制器已建好、等待系统在切后台时自动起窗。 */
   private prepared: boolean = false;
   private autoStart: boolean = false;
+  /** 应用级「固定静音」：小窗是另一条 AVPlayer，音量要由 Flutter 侧带过来。 */
+  private muted: boolean = false;
+  /** 上一次推给 Dart 的小窗状态：STARTED 与 start() 两路都会推，去重避免重复回调。 */
+  private lastEmittedActive: boolean | null = null;
 
   static getInstance(): PipBridge {
     if (PipBridge.instance === null) {
@@ -91,6 +99,10 @@ export class PipBridge {
     return typeof value === 'number' && (value as number) > 0 ? value as number : fallback;
   }
 
+  private argBool(call: MethodCall, key: string): boolean {
+    return this.argOf(call, key) === true;
+  }
+
   private dispatch(call: MethodCall, result: MethodResult): void {
     if (call.method === 'isSupported') {
       result.success(this.supported());
@@ -100,6 +112,7 @@ export class PipBridge {
       const url: string = this.argString(call, 'url');
       const width: number = this.argNumber(call, 'width', 1280);
       const height: number = this.argNumber(call, 'height', 720);
+      this.muted = this.argBool(call, 'muted');
       this.start(url, width, height).then((payload: Record<string, Object>) => {
         result.success(payload);
       }).catch((error: BusinessError) => {
@@ -112,12 +125,19 @@ export class PipBridge {
       const url: string = this.argString(call, 'url');
       const width: number = this.argNumber(call, 'width', 1280);
       const height: number = this.argNumber(call, 'height', 720);
+      this.muted = this.argBool(call, 'muted');
       this.prepare(url, width, height).then((payload: Record<string, Object>) => {
         result.success(payload);
       }).catch((error: BusinessError) => {
         hilog.error(DOMAIN, TAG, 'prepare failed: %{public}s', error.message);
         result.success(this.failedPayload('prepare-error'));
       });
+      return;
+    }
+    if (call.method === 'setMuted') {
+      this.muted = this.argBool(call, 'muted');
+      this.applyVolume();
+      result.success(true);
       return;
     }
     if (call.method === 'stop') {
@@ -167,11 +187,19 @@ export class PipBridge {
 
     this.starting = true;
     try {
+      // 这次要播的地址就是 STARTED 回调的统一来源：切房间后不能还留着上一次
+      // prepare 存下的地址，否则窗口里出的是上一个主播的流。
+      this.pendingUrl = url;
+      this.prepared = false;
       await this.ensureController(width, height, false);
       await this.startWindow();
       hilog.info(DOMAIN, TAG, 'pip window started');
       await this.playIntoPipSurface(url);
       this.emitState(true, 'started');
+      // 手动点「小窗」按钮起窗后要把应用让出去：鸿蒙的 startPiP() 只建窗，
+      // 不负责把应用收到后台（真机上小窗会盖在房间页上、房间画面还停在让声的
+      // 暂停帧上）。这里主动收后台，效果与用户自己上滑一致。
+      await this.moveAppToBackground();
       return this.startedPayload();
     } catch (error) {
       const err = error as BusinessError;
@@ -201,6 +229,12 @@ export class PipBridge {
       return this.failedPayload('unsupported');
     }
     try {
+      // 上一次小窗的播放器还挂在同一个 surface 上时，绝不能带着旧流进入下一次
+      // 自动起窗：系统起窗后只会看 pendingUrl，旧 player 会让窗口一直出上一个
+      // 房间的画面。地址变了就先彻底收掉，再按新地址重新预备。
+      if (this.player !== null && this.playingUrl !== url) {
+        await this.stop();
+      }
       await this.ensureController(width, height, true);
       this.pendingUrl = url;
       this.prepared = true;
@@ -257,6 +291,20 @@ export class PipBridge {
       }
   }
 
+  /** 把小窗起窗后的应用收进后台，让桌面 + 小窗接管画面。 */
+  private async moveAppToBackground(): Promise<void> {
+    const context = this.context;
+    if (context === null) {
+      return;
+    }
+    try {
+      await context.moveAbilityToBackground();
+      hilog.info(DOMAIN, TAG, 'app moved to background for pip');
+    } catch (error) {
+      hilog.warn(DOMAIN, TAG, 'moveAbilityToBackground failed: %{public}s', (error as BusinessError).message);
+    }
+  }
+
   /** 主动起窗（用户点画中画按钮）：必须在前台调用，后台调用会返回 1300013。 */
   private async startWindow(): Promise<void> {
     const controller = this.pipController;
@@ -279,9 +327,14 @@ export class PipBridge {
       if (state === PiPWindow.PiPState.STARTED) {
         // 系统自动起窗时（切后台）这里才拿到 STARTED：把小窗的 surface 交给
         // 原生播放器起播，否则小窗里只有一张静止帧。
-        if (this.player === null && this.pendingUrl.length > 0) {
-          this.prepared = false;
-          this.playIntoPipSurface(this.pendingUrl).then(() => {
+        //
+        // 判据是「窗口里的流是不是当前这条」而不是「有没有播放器」：上一次小窗
+        // 留下的播放器仍在出画时，只在 playingUrl === pendingUrl 的短路上直接
+        // 报 started，其余情况一律按 pendingUrl 重新起播，窗口才不会停在旧房间。
+        const url: string = this.pendingUrl;
+        this.prepared = false;
+        if (url.length > 0 && (this.player === null || this.playingUrl !== url)) {
+          this.playIntoPipSurface(url).then(() => {
             this.emitState(true, 'started');
           }).catch((error: BusinessError) => {
             hilog.error(DOMAIN, TAG, 'auto pip play failed: %{public}s', error.message);
@@ -319,12 +372,26 @@ export class PipBridge {
   }
 
   private setMuted(muted: boolean): void {
+    this.muted = muted;
+    this.applyVolume();
+  }
+
+  /** 把「固定静音」落到小窗播放器：音量直接给 0，不动系统媒体音量。 */
+  private applyVolume(): void {
     const player = this.player;
     if (player === null) {
       return;
     }
+    // AVPlayer 只在 prepared 之后才接受音量：在 idle/initialized 上调会抛
+    // 「Operate Not Permit」，那个异常还会按 player error 冒到 stateChange 上，
+    // 看起来就像小窗起窗失败。
+    const state: string = player.state;
+    if (state !== 'prepared' && state !== 'playing' && state !== 'paused' && state !== 'completed') {
+      return;
+    }
     try {
-      player.setVolume(muted ? 0 : 1);
+      player.setVolume(this.muted ? 0 : 1);
+      hilog.info(DOMAIN, TAG, 'pip volume muted=%{public}s', this.muted ? 'true' : 'false');
     } catch (error) {
       hilog.warn(DOMAIN, TAG, 'setVolume failed: %{public}s', (error as BusinessError).message);
     }
@@ -348,9 +415,37 @@ export class PipBridge {
     }
   }
 
+  /** 把画面交给小窗 AVPlayer。
+   *
+   * 串行化：STARTED 回调与 `start()` 的兜底可能在同一拍都要求起播，对同一个
+   * AVPlayer 并发「设 url → prepare → play」会撞上
+   * 「current state is initialized, unsupport set url」。这里排成一条队列，
+   * 后到的请求等前一条跑完再决定要不要换流。
+   */
+  private playIntoPipSurface(url: string): Promise<void> {
+    if (url.length === 0) {
+      return Promise.resolve();
+    }
+    const previous: Promise<void> = this.playTask === null ? Promise.resolve() : this.playTask;
+    const next: Promise<void> = previous.then(() => this.playUrlIntoSurface(url));
+    // 队列自身不吞错，但也不让一次失败挡住下一条：调用方各自处理 rejection。
+    this.playTask = next.then(() => {
+    }, () => {
+    });
+    return next;
+  }
+
   /** 等小窗 surface 就绪后再把画面交给 AVPlayer；系统起窗是异步的。 */
-  private async playIntoPipSurface(url: string): Promise<void> {
+  private async playUrlIntoSurface(url: string): Promise<void> {
+    const t0: number = Date.now();
+    const current = this.player;
+    if (current !== null && this.playingUrl === url &&
+        (current.state === 'playing' || current.state === 'prepared' || current.state === 'initialized')) {
+      // 已经在播同一条流：重复设 url 只会报错，也没有换流的必要。
+      return;
+    }
     const surfaceId: string = await this.waitSurfaceId();
+    hilog.info(DOMAIN, TAG, 'pip surface ready after %{public}d ms', Date.now() - t0);
     if (surfaceId.length === 0) {
       throw new Error('surface-not-ready');
     }
@@ -366,22 +461,30 @@ export class PipBridge {
       return;
     }
     if (player.state !== 'idle') {
+      this.playingUrl = '';
       await player.reset();
     }
     // 顺序有硬约束：surfaceId 只能在 initialized 状态赋值，而 idle → initialized
     // 是设置 url 之后由系统异步推进的，必须等状态真正到位再赋值。
     player.url = url;
     await this.waitForState(player, 'initialized');
+    hilog.info(DOMAIN, TAG, 'pip initialized after %{public}d ms', Date.now() - t0);
     player.surfaceId = surfaceId;
     await player.prepare();
     // prepare 也是异步推进到 prepared；不等就直接 play 会报
     // 「current state is initialized, play only supports prepared」。
     await this.waitForState(player, 'prepared');
+    hilog.info(DOMAIN, TAG, 'pip prepared after %{public}d ms', Date.now() - t0);
     if (player.state !== 'prepared') {
       throw new Error(`player not prepared, state=${player.state}`);
     }
+    // prepared 之后才允许调音量：固定静音要从第一拍就成立，不能等 play() 返回。
+    this.applyVolume();
     await player.play();
-    hilog.info(DOMAIN, TAG, 'pip player playing');
+    this.playingUrl = url;
+    // 部分机型在 play() 之后会把音量重置回 1，起播后再落一次。
+    this.applyVolume();
+    hilog.info(DOMAIN, TAG, 'pip player playing after %{public}d ms', Date.now() - t0);
   }
 
   /** AVPlayer 的状态推进是异步的；surfaceId 只能在 initialized 之后赋值。 */
@@ -450,6 +553,14 @@ export class PipBridge {
   private async stop(): Promise<void> {
     const controller = this.pipController;
     if (controller !== null) {
+      // 先关「切后台自动起窗」再关窗：只 stopPiP 不关这个开关，系统在后台
+      // 仍会自己起一个没有内容的空窗口（白屏），退出直播间后切后台就是它。
+      try {
+        controller.setAutoStartEnabled(false);
+        this.autoStart = false;
+      } catch (error) {
+        hilog.warn(DOMAIN, TAG, 'setAutoStartEnabled(false) failed: %{public}s', (error as BusinessError).message);
+      }
       try {
         await controller.stopPiP();
       } catch (error) {
@@ -467,12 +578,24 @@ export class PipBridge {
     this.pipController = null;
     if (controller !== null) {
       try {
+        // 引用丢掉之后这个开关就没机会关掉了，下一次系统起窗也拦不住。
+        controller.setAutoStartEnabled(false);
+      } catch (error) {
+        hilog.warn(DOMAIN, TAG, 'reset auto start failed: %{public}s', (error as BusinessError).message);
+      }
+      try {
         controller.off('stateChange');
         controller.off('controlEvent');
       } catch (error) {
         hilog.warn(DOMAIN, TAG, 'off event failed: %{public}s', (error as BusinessError).message);
       }
     }
+    // 预备态一并清空：留着上一次的地址，下一轮自动起窗就会拿它去起播。
+    this.pendingUrl = '';
+    this.prepared = false;
+    this.autoStart = false;
+    this.playingUrl = '';
+    this.lastEmittedActive = null;
     this.releaseWindow();
   }
 
@@ -505,6 +628,11 @@ export class PipBridge {
     if (channel === null) {
       return;
     }
+    if (this.lastEmittedActive === active) {
+      // STARTED 回调与 start() 的兜底会各推一次同一个状态，Dart 侧要的是「变化」。
+      return;
+    }
+    this.lastEmittedActive = active;
     const payload: Record<string, Object> = {};
     payload['active'] = active;
     payload['reason'] = reason;

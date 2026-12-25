@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart';
+import 'package:livepool/core/perf/trace_log.dart';
 import 'package:livepool/core/platform/platform_utils.dart';
 
 /// 鸿蒙系统画中画（PiP）桥。
@@ -32,6 +33,7 @@ class PipBridge {
       if (call.method != 'onStateChange') return null;
       final Map<Object?, Object?> args = (call.arguments as Map<Object?, Object?>?) ?? const {};
       final bool active = args['active'] == true;
+      plTrace('[pip] channel onStateChange active=$active');
       if (!_stateController.isClosed) _stateController.add(active);
       return null;
     });
@@ -50,19 +52,23 @@ class PipBridge {
 
   /// 小窗起窗。`width` / `height` 只用来告诉系统首帧比例。
   ///
+  /// `muted` 是应用级「固定静音」的当前状态：小窗里是另一条原生 AVPlayer，
+  /// 不带上这个开关它会按默认音量出声，回到应用内才又静下来。
+  ///
   /// 返回 `null` 表示成功；否则是失败原因（`unsupported` / `empty-url` 等）。
   static Future<String?> start({
     required String url,
     required String title,
     required int width,
     required int height,
+    bool muted = false,
   }) async {
     if (!PlatformUtils.isOhos) return 'unsupported';
     _ensureHandler();
     try {
       final Map<Object?, Object?>? payload = await _channel.invokeMapMethod<Object?, Object?>(
         'start',
-        <String, dynamic>{'url': url, 'title': title, 'width': width, 'height': height},
+        <String, dynamic>{'url': url, 'title': title, 'width': width, 'height': height, 'muted': muted},
       );
       if (payload == null) return 'no-payload';
       if (payload['started'] == true) return null;
@@ -78,13 +84,18 @@ class PipBridge {
   /// 鸿蒙的 `startPiP()` 必须在应用还在前台时调用，应用已经退到后台再起窗会
   /// 直接失败（1300013），所以后台入口走系统自动起窗：这里只备份，等系统在
   /// 切后台那一拍自己起窗，原生再用 `onStateChange(active: true)` 告知。
-  static Future<String?> prepare({required String url, required int width, required int height}) async {
+  static Future<String?> prepare({
+    required String url,
+    required int width,
+    required int height,
+    bool muted = false,
+  }) async {
     if (!PlatformUtils.isOhos) return 'unsupported';
     _ensureHandler();
     try {
       final Map<Object?, Object?>? payload = await _channel.invokeMapMethod<Object?, Object?>(
         'prepare',
-        <String, dynamic>{'url': url, 'width': width, 'height': height},
+        <String, dynamic>{'url': url, 'width': width, 'height': height, 'muted': muted},
       );
       if (payload == null) return 'no-payload';
       if (payload['started'] == true) return null;
@@ -101,6 +112,16 @@ class PipBridge {
       await _channel.invokeMethod<bool>('stop');
     } catch (_) {
       // 关窗失败不影响 Flutter 侧复原：原生在小窗消失时会自己释放播放器。
+    }
+  }
+
+  /// 小窗已在出画时同步「固定静音」：开关翻转不能等到下次起窗才生效。
+  static Future<void> setMuted(bool muted) async {
+    if (!PlatformUtils.isOhos) return;
+    try {
+      await _channel.invokeMethod<bool>('setMuted', <String, dynamic>{'muted': muted});
+    } catch (_) {
+      // 小窗没建起来时这条通道没有接收方，忽略即可。
     }
   }
 }

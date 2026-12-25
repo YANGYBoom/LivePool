@@ -1,4 +1,5 @@
 import 'package:livepool/core/index.dart';
+import 'package:livepool/core/platform/platform_utils.dart';
 import 'package:livepool/domains/live/domain/global_player_service.dart';
 import 'package:livepool/core/player/presentation/player_back_scope.dart';
 import 'package:livepool/domains/live/presentation/playback/states/ui_state.dart';
@@ -14,7 +15,12 @@ class LivePlayPage extends GetView<LivePlayController> {
   Widget build(BuildContext context) {
     return Obx(() {
       final manager = GlobalPlayerService.instance.player;
-      final isInPip = manager.isInPip.value || manager.isPipPreparing.value;
+      // 「进小窗就换布局」只对「系统把应用窗口本身缩成小窗」的平台成立（Android）。
+      // 鸿蒙的小窗是另开的系统窗口，应用页并没有变小：这时还按 isInPip 切成小窗版，
+      // 前台会整页变成一块黑底加一个小窗画面（真机实测，从播放页小窗按钮触发时
+      // 直接看到这画面）。鸿蒙只把 isInPip 当作「系统小窗在出画」的状态标记。
+      final bool pipShrinksApp = pipShrinksAppWindow(isOhos: PlatformUtils.isOhos);
+      final isInPip = pipShrinksApp && (manager.isInPip.value || manager.isPipPreparing.value);
 
       final state = controller.state.value;
       final mode = state.ui.screenMode;
@@ -108,3 +114,10 @@ class LivePlayPage extends GetView<LivePlayController> {
     );
   }
 }
+
+/// 系统画中画是否会把「应用窗口本身」缩成小窗。
+///
+/// Android 走系统 PiP，应用窗口被缩小，页面要跟着切成小窗版布局；
+/// 鸿蒙的 PiP 是另开的系统窗口，应用页尺寸不变，只能把 isInPip 当状态标记，
+/// 否则前台会出现「整页黑底 + 小窗画面」的错误布局。
+bool pipShrinksAppWindow({required bool isOhos}) => !isOhos;

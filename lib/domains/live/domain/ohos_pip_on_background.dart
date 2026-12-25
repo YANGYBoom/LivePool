@@ -71,10 +71,12 @@ class OhosPipOnBackground with WidgetsBindingObserver {
             pausedForPip: facade.isOhosPipPaused,
             lifecycle: WidgetsBinding.instance.lifecycleState,
           )) {
+        plTrace('[pip] release prepared: playing=false inPip=${facade.isInPip.value}');
         await PipBridge.stop();
       }
       return;
     }
+    plTrace('[pip] preparing for background auto start');
     await facade.prepareOhosPip();
   }
 

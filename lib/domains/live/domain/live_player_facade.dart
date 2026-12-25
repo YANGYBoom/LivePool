@@ -601,6 +601,11 @@ final class LivePlayerFacade {
     _muteLockSub = SettingsService.to.vol.globalVolumeMute.stream.listen((_) {
       if (_disposed) return;
       final room = _room;
+      // 小窗里是另一条原生 AVPlayer：开关翻转时它也得跟着锁，否则直播间静了、
+      // 桌面小窗还在响。
+      if (_ohosPipActive || isInPip.value) {
+        unawaited(PipBridge.setMuted(SettingsService.to.vol.forceMute));
+      }
       if (room == null) return;
       unawaited(setVolume(_openVolumeFor(room)));
     });
@@ -658,6 +663,12 @@ final class LivePlayerFacade {
 
   bool get isAudioOnlyMode => _audioOnlyMode.value;
   bool get desiredAudioOnlyMode => _audioOnlyMode.value;
+
+  /// 音频模式的切换流。
+  ///
+  /// 「退到后台自动小窗」只对有画面的播放登记，必须能听见这个开关的变化，
+  /// 否则进了只听声音的模式还会照旧缩出一个停帧小窗。
+  Stream<bool> get onAudioOnlyChanged => _audioOnlyMode.stream;
 
   /// 内核实际是否关掉了视频轨。后台省电会绕过门面直接下发，开新流时必须
   /// 读这个真实值，否则门面显示普通模式、内核却还在有声无画。
@@ -854,6 +865,30 @@ final class LivePlayerFacade {
   final RxInt videoPresentationRevision = 0.obs;
   StreamSubscription<bool>? _pipStateSub;
 
+  /// 网页播放（小心心这类只有 RTC 网页的房间）当前是否有画面在播。
+  ///
+  /// 原生播放靠内核的 transport 事件判断「在不在播」；网页播放既没有内核
+  /// 句柄也没有 commit 地址，只能由内嵌网页视图自己上报。缺了这个信号，
+  /// 「退到后台自动小窗」这类按播放状态决定的能力在网页房间会永远不生效。
+  final RxBool isWebPlaybackActive = false.obs;
+
+  /// 网页播放视图的存活计数。
+  ///
+  /// 视图被替换时新视图的 `initState` 先于旧视图的 `dispose` 执行，用布尔量
+  /// 会被后到的 `false` 抹掉（网页换房间、进出小窗都会走到这条替换路径），
+  /// 计数才稳。
+  int _webPlaybackViews = 0;
+
+  void setWebPlaybackActive(bool active) {
+    if (active) {
+      _webPlaybackViews++;
+    } else if (_webPlaybackViews > 0) {
+      _webPlaybackViews--;
+    }
+    final bool next = _webPlaybackViews > 0;
+    if (isWebPlaybackActive.value != next) isWebPlaybackActive.value = next;
+  }
+
   /// System fullscreen — immersive + orientation lock on mobile, window
   /// fullscreen on desktop. Mirrored from the fullscreen driver, which every
   /// presentation transition routes through; the mirror replaces the deleted
@@ -1036,6 +1071,8 @@ final class LivePlayerFacade {
         title: _room?.title ?? '',
         width: (height * ratio).round().clamp(1, 4096),
         height: height,
+        // 固定静音是小窗里最容易漏的一处：那里是另一条原生 AVPlayer。
+        muted: SettingsService.to.vol.forceMute,
       );
       if (failure != null) {
         throw StateError('pip: $failure');
@@ -1058,12 +1095,14 @@ final class LivePlayerFacade {
       url: url,
       width: (height * ratio).round().clamp(1, 4096),
       height: height,
+      // 切后台那一拍系统会自己起窗，这条路径没有机会再问一次静音状态。
+      muted: SettingsService.to.vol.forceMute,
     );
     if (failure != null) {
-      plTrace('[pip] prepare failed: $failure');
+      plTrace('[pip] prepare failed: $failure room=${_room?.roomId}');
       return;
     }
-    plTrace('[pip] prepared for background auto start');
+    plTrace('[pip] prepared for background auto start room=${_room?.roomId}');
   }
 
   /// 原生小窗状态回调：手动按钮与「切后台自动起窗」两条路共用。
@@ -1071,6 +1110,7 @@ final class LivePlayerFacade {
   /// `active=true` 表示系统小窗已经在出画，Flutter 播放器要让出声音；
   /// `active=false` 表示小窗被用户关掉或被系统回收，回到应用内播放。
   Future<void> handleOhosPipState(bool active) async {
+    plTrace('[pip] native state active=$active inPip=$_ohosPipActive lifecycle=${WidgetsBinding.instance.lifecycleState}');
     if (active) {
       if (_ohosPipActive) return;
       _ohosPipActive = true;
@@ -1114,6 +1154,7 @@ final class LivePlayerFacade {
   /// 已经在后台被关掉、当时没能恢复的，这里补一次。
   Future<void> restoreAfterOhosPip() async {
     if (!pure_platform.PlatformUtils.isOhos) return;
+    plTrace('[pip] restore: isInPip=${isInPip.value} pausedForPip=$_ohosPipPaused');
     if (isInPip.value) {
       await exitPip();
       return;
@@ -1220,6 +1261,18 @@ final class LivePlayerFacade {
 
   Future<void> close() async {
     _recovery.cancelForUserAction();
+    // 鸿蒙的系统小窗是原生另一条播放道，「前台预备好的自动起窗」挂在原生侧而
+    // 不是 Flutter 播放器上：这里不显式收掉，退出直播间或换房间之后切后台，
+    // 系统还会照旧起窗，而这时候既没有当前房间的地址也没有让声约定，窗口就是
+    // 一片空（白屏），或者停在上一个主播的流上。
+    if (pure_platform.PlatformUtils.isOhos) {
+      await PipBridge.stop();
+      if (_ohosPipActive || isInPip.value) {
+        _ohosPipActive = false;
+        _ohosPipPaused = false;
+        isInPip.value = false;
+      }
+    }
     await _sourceInterceptor?.release();
     await _controller.close();
   }
