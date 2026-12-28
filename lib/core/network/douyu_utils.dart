@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:meta/meta.dart';
@@ -36,6 +37,10 @@ enum DouyuSessionState {
 class DouyuUtils {
   static const String defaultDeviceId = '10000000000000000000000000001501';
   static const String _apiDouyuEnc = 'https://www.douyu.com/wgapi/livenc/liveweb/websec/getEncryption';
+
+  /// 诊断日志里保留的原文长度：够看出是 JSON、风控页还是空响应。
+  static const int _diagnosticBodyLength = 512;
+
   static const int _expirySafetySeconds = 30;
   static const int _maximumCacheAgeSeconds = 5 * 60;
   static const String userAgent =
@@ -166,22 +171,53 @@ class DouyuUtils {
     // Cookie: Douyu issues the descriptor to a device and rejects a signature
     // presented by another one (a plain 403 from its edge, with no API error).
     final did = effectiveDeviceId();
-    final response = await HttpClient.instance.getJson(
-      _apiDouyuEnc,
-      queryParameters: {'did': did},
-      header: requestHeaders(),
-    );
+    dynamic response;
+    try {
+      response = await HttpClient.instance.getJson(
+        _apiDouyuEnc,
+        queryParameters: {'did': did},
+        header: requestHeaders(),
+      );
+    } catch (error) {
+      // 「response is! Map」和「拿到风控/HTML 页」报的是同一句，光看异常分不出
+      // 是接口真的没给 data，还是请求在设备上被改写。抓一次原文再抛。
+      await _logEncryptionDiagnostics('request failed: $error', did);
+      rethrow;
+    }
     final rawData = response is Map ? response['data'] : null;
     if (rawData is! Map) {
+      await _logEncryptionDiagnostics('unexpected body for ${response.runtimeType}', did);
       throw const FormatException('Douyu encryption response is missing data');
     }
     final data = Map<String, dynamic>.from(rawData);
     if (!isEncryptionKeyUsable(data, nowSeconds: _nowSeconds())) {
+      await _logEncryptionDiagnostics('descriptor incomplete or expired: $data', did);
       throw const FormatException('Douyu encryption descriptor is incomplete or expired');
     }
     _encKey = data;
     _encKeyFetchedAtSeconds = _nowSeconds();
     _encKeyDeviceId = did;
+  }
+
+  /// Logs what the encryption endpoint actually answered, with the first
+  /// [_diagnosticBodyLength] characters of the raw body.
+  ///
+  /// Debug builds only: the extra request exists to explain a failure, never to
+  /// serve playback, so release builds keep the single-request path.
+  static Future<void> _logEncryptionDiagnostics(String reason, String did) async {
+    if (!kDebugMode) return;
+    String raw;
+    try {
+      final body = await HttpClient.instance.getText(
+        _apiDouyuEnc,
+        queryParameters: {'did': did},
+        header: requestHeaders(),
+      );
+      raw = body.length <= _diagnosticBodyLength ? body : '${body.substring(0, _diagnosticBodyLength)}…';
+    } catch (error) {
+      raw = 'retry failed: $error';
+    }
+    CoreLog.d('Douyu encryption $reason | did=$did | raw=$raw');
   }
 
   /// Creates the browser DID used by a single app process.
