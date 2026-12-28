@@ -215,6 +215,28 @@ class _PickerCard extends StatelessWidget {
   }
 }
 
+/// 把缩略图限制在屏幕高度的一个合理份额内。
+///
+/// 缩略图必须保持真实画面比例（格子位置要能和画面对上），但比例一拿到手就
+/// 只能按宽度铺开：竖屏连麦（9:16）、2 格上下排布时算出来的高度会超过面板
+/// 可用高度，底部「恢复整幅画面」按钮被顶出屏幕，debug 下是一条黄黑条纹，
+/// release 下是按钮直接看不见。所以这里给它一个上限，再由 [AspectRatio]
+/// 自己按比例缩到框里 —— 比例不变，只是变小。
+double _thumbMaxHeight(BuildContext context) {
+  final double screenHeight = MediaQuery.sizeOf(context).height;
+  return (screenHeight * 0.42).clamp(160.0, 360.0);
+}
+
+Widget _boundedThumbnail(BuildContext context, Widget thumbnail) {
+  return Align(
+    alignment: Alignment.center,
+    child: ConstrainedBox(
+      constraints: BoxConstraints(maxHeight: _thumbMaxHeight(context)),
+      child: thumbnail,
+    ),
+  );
+}
+
 /// 把识别出的格子按真实排布画成一块小图，用户直接点。
 ///
 /// 用缩略图而不是一排文字胶囊：三格队长布局里「中间」这个词说不清是哪一块
@@ -241,32 +263,35 @@ class _DetectedCells extends StatelessWidget {
     // 缩略图跟着真实画面走：格子整体铺满画幅，外框比例一旦和画面不一致，
     // 每一格都会被拉扁或拉长，用户按缩略图上的位置去点就会点错。
     final safeAspect = (aspectRatio.isFinite && aspectRatio >= 0.2 && aspectRatio <= 5) ? aspectRatio : 16 / 9;
-    return AspectRatio(
-      aspectRatio: safeAspect,
-      child: LayoutBuilder(
-        builder: (BuildContext context, BoxConstraints constraints) {
-          return Stack(
-            children: <Widget>[
-              for (final SplitCell cell in cells)
-                Positioned(
-                  left: cell.left * constraints.maxWidth,
-                  top: cell.top * constraints.maxHeight,
-                  width: cell.width * constraints.maxWidth,
-                  height: cell.height * constraints.maxHeight,
-                  child: _CellTile(
-                    cell: cell,
-                    selected: _regionOf(cell) == selected,
-                    primary: cell.index == primary?.index,
-                    colors: colors,
-                    onTap: () {
-                      final SplitRegion region = _regionOf(cell);
-                      onSelected(selected == region ? null : region);
-                    },
+    return _boundedThumbnail(
+      context,
+      AspectRatio(
+        aspectRatio: safeAspect,
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            return Stack(
+              children: <Widget>[
+                for (final SplitCell cell in cells)
+                  Positioned(
+                    left: cell.left * constraints.maxWidth,
+                    top: cell.top * constraints.maxHeight,
+                    width: cell.width * constraints.maxWidth,
+                    height: cell.height * constraints.maxHeight,
+                    child: _CellTile(
+                      cell: cell,
+                      selected: _regionOf(cell) == selected,
+                      primary: cell.index == primary?.index,
+                      colors: colors,
+                      onTap: () {
+                        final SplitRegion region = _regionOf(cell);
+                        onSelected(selected == region ? null : region);
+                      },
+                    ),
                   ),
-                ),
-            ],
-          );
-        },
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -345,29 +370,32 @@ class _WebDetectedCells extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final double safeAspect = (aspectRatio.isFinite && aspectRatio >= 0.2 && aspectRatio <= 5) ? aspectRatio : 16 / 9;
-    return AspectRatio(
-      aspectRatio: safeAspect,
-      child: LayoutBuilder(
-        builder: (BuildContext context, BoxConstraints constraints) {
-          return Stack(
-            children: <Widget>[
-              for (int index = 0; index < cells.length; index++)
-                Positioned(
-                  left: cells[index].left * constraints.maxWidth,
-                  top: cells[index].top * constraints.maxHeight,
-                  width: cells[index].width * constraints.maxWidth,
-                  height: cells[index].height * constraints.maxHeight,
-                  child: _WebCellTile(
-                    index: index,
-                    label: _cellLabel(index),
-                    selected: focused == index,
-                    colors: colors,
-                    onTap: () => onSelected(index),
+    return _boundedThumbnail(
+      context,
+      AspectRatio(
+        aspectRatio: safeAspect,
+        child: LayoutBuilder(
+          builder: (BuildContext context, BoxConstraints constraints) {
+            return Stack(
+              children: <Widget>[
+                for (int index = 0; index < cells.length; index++)
+                  Positioned(
+                    left: cells[index].left * constraints.maxWidth,
+                    top: cells[index].top * constraints.maxHeight,
+                    width: cells[index].width * constraints.maxWidth,
+                    height: cells[index].height * constraints.maxHeight,
+                    child: _WebCellTile(
+                      index: index,
+                      label: _cellLabel(index),
+                      selected: focused == index,
+                      colors: colors,
+                      onTap: () => onSelected(index),
+                    ),
                   ),
-                ),
-            ],
-          );
-        },
+              ],
+            );
+          },
+        ),
       ),
     );
   }

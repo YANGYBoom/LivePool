@@ -175,4 +175,41 @@ void main() {
 
     expect(find.text('主播'), findsOneWidget);
   });
+
+  // 真机（HUAWEI Pura X View，1320×2232）上碰到的：识别出两块上下排布的格子、
+  // 画面又是竖屏比例时，缩略图按宽度铺开算出来的高度超过面板可用高度，底部
+  // 「恢复整幅画面」被顶出屏幕（debug 是黄黑条纹，release 是按钮看不见）。
+  // 缩略图必须按比例缩到上限里，而不是按宽度硬铺。
+  testWidgets('竖屏比例 + 上下两格时缩略图不把面板顶出屏幕', (WidgetTester tester) async {
+    tester.view.physicalSize = const Size(1320, 2232);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+
+    const List<SplitRegion> stacked = <SplitRegion>[
+      SplitRegion(left: 0, top: 0, width: 1, height: 0.54),
+      SplitRegion(left: 0, top: 0.54, width: 1, height: 0.46),
+    ];
+    await pumpPicker(
+      tester,
+      WebSplitPicker(
+        names: const <String>['A', 'B'],
+        cells: stacked,
+        focused: -1,
+        // 竖屏画面的宽高比：宽度铺开时高度会是宽度的近两倍。
+        aspectRatio: 0.56,
+        onSelected: (_) {},
+        onShowAll: () {},
+      ),
+    );
+
+    // 布局溢出在测试里会以异常形式抛出来，走到这里说明没有被顶出屏幕。
+    expect(tester.takeException(), isNull);
+    final Rect panel = tester.getRect(find.byKey(const ValueKey('web-split-panel')));
+    final Rect button = tester.getRect(find.byKey(const ValueKey('web-split-show-all')));
+    expect(panel.contains(button.center), isTrue);
+    final Rect cell0 = tester.getRect(find.byKey(const ValueKey('web-split-cell-0')));
+    final Rect cell1 = tester.getRect(find.byKey(const ValueKey('web-split-cell-1')));
+    // 缩略图变小了，但两格的上下关系与真实画面一致。
+    expect(cell1.top, greaterThan(cell0.center.dy));
+  });
 }

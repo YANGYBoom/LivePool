@@ -284,6 +284,7 @@ class VideoController with ChangeNotifier implements DanmakuSettingsSource, Play
       // 连着两次就把入口收起来了。
       final probe = SplitLayoutProbe(capture: _captureSplitFrame, maxAnalysisWidth: 480);
       final result = await probe.run();
+      _diag('splitRecheck $result');
       if (_isDisposed || splitProbe.value.status != SplitProbeStatus.split) return;
       if (result.isSplit) {
         _splitSingleChecks = 0;
