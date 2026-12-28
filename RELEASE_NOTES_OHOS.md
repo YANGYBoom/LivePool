@@ -17,7 +17,7 @@
 
 - 受影响改动定向测试通过；`flutter analyze` 改动文件 0 issues。
 - release HAP 构建成功（`BUILD_MODE=release bash tool/build_hap.sh`，versionName `1.4.0` / versionCode `9`）。
-- 发布包：`LivePool-1.4.0.hap`，57,948,764 字节，SHA-256 `f757353bba93e5d2dd134b51954bb9333213ad6f846b4c62d3925ce49ba42327`。
+- 归档：`build/release_assets/LivePool-1.4.0-unsigned.hap`，57,532,765 字节，SHA-256：`73a35f5fc3859de8b59866c34132ef78ffaab7628796ff88da3d5c2033be9628`。
 
 ## v1.3.0
 
