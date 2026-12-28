@@ -90,3 +90,6 @@ build_community.log
 
 # CodeGenie 本地索引（自带独立 .git，不入库）
 /ohos/.codegenie/
+
+# 原生构建缓存（vendor 插件 Android CMake 产物）
+**/android/.cxx/
