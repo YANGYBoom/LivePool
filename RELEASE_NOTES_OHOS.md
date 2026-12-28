@@ -2,6 +2,23 @@
 
 本文件只记录 HarmonyOS NEXT 分支的版本。上游各平台（Windows / Android / Linux / macOS）的版本说明见 [RELEASE_NOTES.md](RELEASE_NOTES.md)。
 
+## v1.4.0
+
+### 新增
+
+- **播放页固定静音开关**：播放页菜单内可直接开关固定静音，不必再进设置页；与全局「固定静音」共享同一状态，进入房间即生效。
+
+### 修复
+
+- **网页直播间静音兜底**：网页房间的固定静音改由 ArkWeb 内核静音接管，页面内切换或重载后也不会漏音。
+- **小窗回前台追直播**：小窗回到前台后重新开流并对齐直播最新画面，避免前台播放落后于小窗进度。
+
+### 验证
+
+- 受影响改动定向测试通过；`flutter analyze` 改动文件 0 issues。
+- release HAP 构建成功（`BUILD_MODE=release bash tool/build_hap.sh`，versionName `1.4.0` / versionCode `9`）。
+- 发布包：`LivePool-1.4.0.hap`，57,948,764 字节，SHA-256 `f757353bba93e5d2dd134b51954bb9333213ad6f846b4c62d3925ce49ba42327`。
+
 ## v1.3.0
 
 ### 新增
