@@ -539,6 +539,12 @@ class MultiviewController extends GetxController {
           _updateCell(index, cells[index].copyWith(status: status));
         case MultiviewCellStatus.error:
           final failure = wallCell.failure;
+          if (failure?.message != null && cells[index].errorDetail != failure!.message) {
+            developer.log(
+              'MultiviewController: cell $index error (${failure.kind.name}): ${failure.message}',
+              name: 'MultiviewController',
+            );
+          }
           _updateCell(
             index,
             cells[index].copyWith(
@@ -1229,6 +1235,10 @@ class MultiviewController extends GetxController {
   void _failCell(int cellIndex, MultiviewCellErrorKind kind, String detail) {
     if (_closed || isClosed) return;
     if (cellIndex >= cells.length) return;
+    developer.log(
+      'MultiviewController: cell $cellIndex failed (${kind.name}): $detail',
+      name: 'MultiviewController',
+    );
     _updateCell(
       cellIndex,
       cells[cellIndex].copyWith(

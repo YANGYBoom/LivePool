@@ -13,6 +13,8 @@ import 'package:livepool/core/platform/platform_utils.dart';
 import 'package:livepool/domains/live/presentation/multiview/multiview_controller.dart';
 import 'package:livepool/core/player/kernel/player_kernel_service.dart';
 import 'package:livepool/domains/live/presentation/multiview/models/multiview_models.dart';
+import 'package:livepool/domains/live/presentation/multiview/multiview_error_reason.dart';
+import 'package:livepool/domains/live/presentation/multiview/widgets/multiview_cell_header.dart';
 import 'package:livepool/domains/live/presentation/multiview/widgets/video_output_viewport_sizer.dart';
 import 'package:livepool/domains/live/presentation/playback/pages/danmaku_settings_page.dart';
 import 'package:livepool/domains/live/presentation/playback/widgets/danmaku/portrait_danmaku_policy.dart';
@@ -21,8 +23,6 @@ import 'package:livepool/domains/live/presentation/multiview/widgets/multiview_r
 import 'package:livepool/domains/live/presentation/multiview/widgets/multiview_fullscreen_surface.dart';
 import 'package:livepool/domains/live/presentation/multiview/danmaku/multiview_danmaku_settings_source.dart';
 import 'package:livepool/domains/live/domain/global_player_service.dart';
-import 'package:livepool/domains/live/data/platforms/sites.dart';
-import 'package:livepool/domains/live/presentation/widgets/platform_tab.dart';
 import 'package:livepool/core/config/danmaku_settings_controller.dart';
 
 enum _DisplayMode { normal, immersive, fullscreen }
@@ -1003,10 +1003,10 @@ class _MultiviewCellView extends StatelessWidget {
             left: 8,
             right: 8,
             child: Row(
-              mainAxisSize: MainAxisSize.min,
+              mainAxisSize: MainAxisSize.max,
               children: [
-                _RoomNameChip(state: state),
-                if (isAudioFocus) ...[const SizedBox(width: 6), const _AudioFocusBadge()],
+                Flexible(child: MultiviewRoomNameChip(state: state)),
+                if (isAudioFocus) ...[const SizedBox(width: 6), const Flexible(child: MultiviewAudioFocusBadge())],
               ],
             ),
           ),
@@ -1147,7 +1147,7 @@ class _MultiviewCellView extends StatelessWidget {
               MultiviewCellErrorKind.resolveFailure => 'multiview_error_resolve',
               MultiviewCellErrorKind.startFailure => 'multiview_error_start',
             },
-            args: {'detail': state.errorDetail ?? ''},
+            args: {'reason': i18n(multiviewErrorReasonKey(state.errorDetail))},
           );
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -1186,61 +1186,6 @@ String _multiviewRoomLabel(LiveRoom? liveroom) {
     if (value.isNotEmpty) return value;
   }
   return '';
-}
-
-class _RoomNameChip extends StatelessWidget {
-  const _RoomNameChip({required this.state});
-
-  final MultiviewCellState state;
-
-  @override
-  Widget build(BuildContext context) {
-    final nick = state.room?.nick ?? '';
-    final platform = state.room?.platform?.trim().toLowerCase() ?? '';
-    final hasLogo = Sites.isSupported(platform);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(color: Colors.black.withValues(alpha: 0.55), borderRadius: BorderRadius.circular(10)),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          if (hasLogo) ...[PlatformLogoAsset(asset: Sites.logoForId(platform), size: 13), const SizedBox(width: 5)],
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 120),
-            child: Text(
-              nick,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: AppTextStyles.t11.copyWith(color: Colors.white, fontWeight: FontWeight.w600),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _AudioFocusBadge extends StatelessWidget {
-  const _AudioFocusBadge();
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(color: Theme.of(context).colorScheme.primary, borderRadius: BorderRadius.circular(10)),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const Icon(Remix.volume_up_line, size: 13, color: Colors.white),
-          const SizedBox(width: 4),
-          Text(
-            i18n('multiview_audio_focus_badge'),
-            style: AppTextStyles.t11.copyWith(color: Colors.white, fontWeight: FontWeight.w700),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 class _MultiviewDanmakuLayer extends StatelessWidget {
