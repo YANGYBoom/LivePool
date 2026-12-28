@@ -203,6 +203,8 @@ class LivePlayMenuButton extends StatelessWidget {
 
       _item(value: 4, icon: Remix.volume_up_line, text: i18n('room_volume')),
 
+      _fixedMuteItem(context),
+
       _item(value: 5, icon: Remix.link_m, text: i18n('toolbox_get_direct_link')),
 
       _item(value: 6, icon: RemixIcons.share_forward_line, text: i18n('share')),
@@ -214,11 +216,71 @@ class LivePlayMenuButton extends StatelessWidget {
     ];
   }
 
+  /// 固定静音开关就放在菜单里。
+  ///
+  /// 「只看画面不出声」是播放页最常见的临时动作，专门跑一趟设置页太重。
+  /// 这一项 `enabled: false`，所以不参与 `onSelected`：拨开关时菜单不会关，
+  /// 用户可以接着点别的入口（关掉菜单再回来重开一次才是真的别扭）。
+  PopupMenuEntry<int> _fixedMuteItem(BuildContext context) {
+    return PopupMenuItem<int>(
+      key: const ValueKey('play-fixed-mute-item'),
+      enabled: false,
+      padding: const EdgeInsets.symmetric(horizontal: 12),
+      child: Obx(
+        () => FixedMuteMenuTile(
+          muted: SettingsService.to.vol.globalVolumeMute.v,
+          onChanged: (bool value) => SettingsService.to.vol.globalVolumeMute.v = value,
+        ),
+      ),
+    );
+  }
+
   PopupMenuItem<int> _item({required int value, required IconData icon, required String text}) {
     return PopupMenuItem<int>(
       value: value,
       padding: const EdgeInsets.symmetric(horizontal: 12),
       child: MenuListTile(leading: Icon(icon, size: 20), text: text),
+    );
+  }
+}
+
+/// 菜单里的「固定静音」一行。
+///
+/// 单独抽出来是为了能直接测「拨开关就回调、菜单不参与选中」这条交互：
+/// 外面那层 `PopupMenuItem` 是 disabled 的，菜单不会因为拨开关而关掉，
+/// 行本身的样式与其它菜单项对齐（20dp 图标 + labelMedium 文字）。
+@visibleForTesting
+class FixedMuteMenuTile extends StatelessWidget {
+  const FixedMuteMenuTile({super.key, required this.muted, required this.onChanged});
+
+  final bool muted;
+  final ValueChanged<bool> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    return Row(
+      children: [
+        Icon(
+          muted ? Remix.volume_mute_line : Remix.volume_up_line,
+          size: 20,
+          color: muted ? colors.error : colors.onSurfaceVariant,
+        ),
+        const SizedBox(width: 12),
+        Text(i18n('global_mute'), style: Theme.of(context).textTheme.labelMedium?.copyWith(color: colors.onSurface)),
+        const Spacer(),
+        // 菜单行高只有 48dp，默认 48dp 的开关会把它顶出去。
+        SizedBox(
+          height: 36,
+          child: FittedBox(
+            child: Switch.adaptive(
+              key: const ValueKey('play-fixed-mute-switch'),
+              value: muted,
+              onChanged: onChanged,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
