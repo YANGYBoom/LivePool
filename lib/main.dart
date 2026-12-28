@@ -1,4 +1,5 @@
 import 'dart:io';
+
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
@@ -19,6 +20,8 @@ import 'package:livepool/core/player/kernel/player_consts.dart';
 import 'package:livepool/core/player/models/player_engine.dart';
 import 'package:livepool/core/platform/share_command_handler.dart';
 import 'package:livepool/core/config/player_settings_controller.dart';
+import 'package:livepool/core/platform/system_text_scale.dart';
+import 'package:livepool/core/ui/text_scale.dart';
 import 'package:livepool/domains/live/domain/global_player_service.dart';
 import 'package:livepool/core/player/presentation/popup_route_tracker.dart';
 import 'package:livepool/domains/wallpaper/presentation/app_background.dart';
@@ -46,6 +49,10 @@ void main(List<String> args) async {
 
   // 帧耗时采样（默认关闭，见 lib/core/perf/frame_stats.dart）。
   FrameStats.start();
+
+  // 系统字号：只有「跟随系统」用到，但要在首帧之前读好，否则第一帧会按
+  // 1.0 排版再跳一次。读失败按 1.0 处理，不影响启动。
+  unawaited(SystemTextScale.initialize());
 
   runApp(
     EasyLocalization(
@@ -262,6 +269,17 @@ class _MyAppState extends State<MyApp> with DesktopWindowMixin {
 
         return Obx(() {
           final currentFactor = SettingsService.to.font.textScaleFactor.v;
+          final followSystem = SettingsService.to.font.followSystemTextScale.v;
+          // BUG-J: this MediaQuery used to pin the scaler to the in-app factor,
+          // so a larger system font size had no effect anywhere in the app.
+          // When the user opts in, the system factor multiplies the in-app one
+          // and the product is clamped: the system may go up to ~3.2x, which
+          // blows out compact layouts such as 3x3 cells and badges.
+          final resolvedFactor = resolveTextScaleFactor(
+            inAppFactor: currentFactor,
+            systemFactor: SystemTextScale.factor.v,
+            followSystem: followSystem,
+          );
 
           // A wallpaper is painted behind the navigator by [AppBackgroundLayer].
           // The pages are made transparent by [WallpaperCanvasTransparency] in
@@ -323,7 +341,7 @@ class _MyAppState extends State<MyApp> with DesktopWindowMixin {
                   resultWidget = MacosTrafficLightInset(child: resultWidget);
                 }
                 return MediaQuery(
-                  data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(currentFactor)),
+                  data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(resolvedFactor)),
                   child: resultWidget,
                 );
               },

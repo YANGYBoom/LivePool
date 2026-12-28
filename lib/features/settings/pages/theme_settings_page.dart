@@ -304,11 +304,20 @@ class ThemeSettingsPage extends GetView<SettingsService> {
             ),
             const SizedBox(height: 20),
 
+            context.buildSwitchTile(
+              icon: Remix.smartphone_line,
+              title: i18n("follow_system_text_scale"),
+              subtitle: i18n("follow_system_text_scale_desc"),
+              value: SettingsService.to.font.followSystemTextScale,
+            ),
             Obx(
               () => context.buildSliderTile(
                 context,
                 icon: Remix.text_spacing,
                 title: i18n("text_size_title"),
+                subtitle: SettingsService.to.font.followSystemTextScale.v
+                    ? "${i18n("text_size_effective")} ×${MediaQuery.textScalerOf(context).scale(1).toStringAsFixed(2)}"
+                    : null,
                 value: SettingsService.to.font.textScaleFactor.v,
                 min: FontSettingsController.minTextScaleFactor,
                 max: FontSettingsController.maxTextScaleFactor,

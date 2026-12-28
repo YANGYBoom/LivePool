@@ -1,6 +1,6 @@
 
 import { FlutterAbility, FlutterEngine } from '@ohos/flutter_ohos';
-import { AbilityConstant, Want } from '@kit.AbilityKit';
+import { AbilityConstant, Configuration, Want } from '@kit.AbilityKit';
 import { GeneratedPluginRegistrant } from '../plugins/GeneratedPluginRegistrant';
 import { GlassNavBridge } from '../common/GlassNavBridge';
 import { UrlOpenBridge } from '../common/UrlOpenBridge';
@@ -13,6 +13,7 @@ import { FileSystemBridge } from '../common/FileSystemBridge';
 import { DisplayModeBridge } from '../common/DisplayModeBridge';
 import { LocalNotificationBridge } from '../common/LocalNotificationBridge';
 import { PipBridge } from '../common/PipBridge';
+import { SystemFontBridge } from '../common/SystemFontBridge';
 
 export default class EntryAbility extends FlutterAbility {
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
@@ -23,6 +24,16 @@ export default class EntryAbility extends FlutterAbility {
   onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     LocalNotificationBridge.getInstance().handleNewWant(want);
     super.onNewWant(want, launchParam);
+  }
+
+  /**
+   * 系统字号（以及深浅色等）变化时，把新的倍率推给 Dart。
+   * 引擎的 settings channel 在部分鸿蒙版本上没让 Dart 侧看到更新，
+   * 所以这里由原生直接推一份。
+   */
+  onConfigurationUpdate(newConfig: Configuration): void {
+    super.onConfigurationUpdate(newConfig);
+    SystemFontBridge.getInstance().notifyChanged();
   }
 
   configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -50,5 +61,7 @@ export default class EntryAbility extends FlutterAbility {
     LocalNotificationBridge.getInstance().attach(flutterEngine, this.context)
     // 画中画：原生另建 SURFACE + AVPlayer 的渲染道，Flutter 侧只负责下流地址。
     PipBridge.getInstance().attach(flutterEngine, this.context)
+    // 系统字号：应用默认忽略系统字号，「跟随系统」开启后由这里提供倍率。
+    SystemFontBridge.getInstance().attach(flutterEngine, this.context)
   }
 }

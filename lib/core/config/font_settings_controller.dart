@@ -18,6 +18,14 @@ class FontSettingsController extends GetxController {
   static const defaultTextScaleFactor = 1.0;
   static const minTextScaleFactor = 0.5;
   static const maxTextScaleFactor = 2.0;
+
+  /// 应用内倍率与系统字号叠加后的最终倍率上限。系统字号最大可到 3.2×，
+  /// 不封顶会让小格、徽标这类紧凑布局整片溢出。
+  static const maxCombinedTextScaleFactor = 3.0;
+
+  /// 是否跟随系统字号。默认关闭：应用一直用固定倍率渲染，打开后才读
+  /// 系统字号并与应用内倍率相乘，避免老用户升级后字号突变。
+  static const defaultFollowSystemTextScale = false;
   static const defaultFontSizeBodySmall = 12.0;
   static const minFontSizeBodySmall = 9.0;
   static const maxFontSizeBodySmall = 15.0;
@@ -39,6 +47,7 @@ class FontSettingsController extends GetxController {
   DateTime? _lastFontDiskSizeRefresh;
   Worker? _themeWorker;
   final RxDouble textScaleFactor = hiveDouble('textScaleFactor', defaultTextScaleFactor);
+  final RxBool followSystemTextScale = hiveBool('followSystemTextScale', defaultFollowSystemTextScale);
   final RxDouble fontSizeBodySmall = hiveDouble('fontSizeBodySmall', defaultFontSizeBodySmall);
   final RxDouble fontSizeBodyMedium = hiveDouble('fontSizeBodyMedium', defaultFontSizeBodyMedium);
   final RxDouble fontSizeBodyLarge = hiveDouble('fontSizeBodyLarge', defaultFontSizeBodyLarge);
@@ -352,6 +361,7 @@ class FontSettingsController extends GetxController {
   Map<String, dynamic> toJson() {
     return {
       'textScaleFactor': textScaleFactor.v,
+      'followSystemTextScale': followSystemTextScale.v,
       'fontSizeBodySmall': fontSizeBodySmall.v,
       'fontSizeBodyMedium': fontSizeBodyMedium.v,
       'fontSizeBodyLarge': fontSizeBodyLarge.v,
@@ -372,6 +382,7 @@ class FontSettingsController extends GetxController {
         min: minTextScaleFactor,
         max: maxTextScaleFactor,
       ),
+      'followSystemTextScale': json['followSystemTextScale'] == true,
       'fontSizeBodySmall': _parseBoundedValue(
         json['fontSizeBodySmall'],
         fallback: defaultFontSizeBodySmall,
@@ -411,6 +422,7 @@ class FontSettingsController extends GetxController {
   void fromJson(Map<String, dynamic> json) {
     final parsed = parseConfig(json);
     textScaleFactor.v = parsed['textScaleFactor'];
+    followSystemTextScale.v = parsed['followSystemTextScale'] == true;
     fontSizeBodySmall.v = parsed['fontSizeBodySmall'];
     fontSizeBodyMedium.v = parsed['fontSizeBodyMedium'];
     fontSizeBodyLarge.v = parsed['fontSizeBodyLarge'];
