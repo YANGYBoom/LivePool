@@ -7,12 +7,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:livepool/domains/live/presentation/playback/widgets/video_player/split_region.dart';
 
 /// 视口 1000×1000、画面 1000×1000（正方形）时的显示区域。
-Rect squareViewport() => videoDisplayRect(
-      viewportWidth: 1000,
-      viewportHeight: 1000,
-      videoWidth: 1000,
-      videoHeight: 1000,
-    );
+Rect squareViewport() =>
+    videoDisplayRect(viewportWidth: 1000, viewportHeight: 1000, videoWidth: 1000, videoHeight: 1000);
 
 void main() {
   group('videoDisplayRect', () {
@@ -26,12 +22,7 @@ void main() {
 
     test('画面比视口更宽时宽度贴满、上下留边，且垂直居中', () {
       // 16:9 画面塞进 1:1 视口。
-      final Rect rect = videoDisplayRect(
-        viewportWidth: 1000,
-        viewportHeight: 1000,
-        videoWidth: 1600,
-        videoHeight: 900,
-      );
+      final Rect rect = videoDisplayRect(viewportWidth: 1000, viewportHeight: 1000, videoWidth: 1600, videoHeight: 900);
       expect(rect.width, 1000);
       expect(rect.height, closeTo(562.5, 0.001));
       expect(rect.left, 0);
@@ -40,12 +31,7 @@ void main() {
     });
 
     test('画面比视口更高时高度贴满、左右留边，且水平居中', () {
-      final Rect rect = videoDisplayRect(
-        viewportWidth: 1000,
-        viewportHeight: 1000,
-        videoWidth: 900,
-        videoHeight: 1600,
-      );
+      final Rect rect = videoDisplayRect(viewportWidth: 1000, viewportHeight: 1000, videoWidth: 900, videoHeight: 1600);
       expect(rect.height, 1000);
       expect(rect.width, closeTo(562.5, 0.001));
       expect(rect.top, 0);
@@ -53,26 +39,70 @@ void main() {
     });
 
     test('任何一边尺寸缺失/为零都返回空矩形，不猜', () {
-      expect(videoDisplayRect(viewportWidth: 0, viewportHeight: 100, videoWidth: 100, videoHeight: 100).isEmpty, isTrue);
-      expect(videoDisplayRect(viewportWidth: 100, viewportHeight: 100, videoWidth: 0, videoHeight: 100).isEmpty, isTrue);
-      expect(videoDisplayRect(viewportWidth: 100, viewportHeight: -1, videoWidth: 100, videoHeight: 100).isEmpty, isTrue);
+      expect(
+        videoDisplayRect(viewportWidth: 0, viewportHeight: 100, videoWidth: 100, videoHeight: 100).isEmpty,
+        isTrue,
+      );
+      expect(
+        videoDisplayRect(viewportWidth: 100, viewportHeight: 100, videoWidth: 0, videoHeight: 100).isEmpty,
+        isTrue,
+      );
+      expect(
+        videoDisplayRect(viewportWidth: 100, viewportHeight: -1, videoWidth: 100, videoHeight: 100).isEmpty,
+        isTrue,
+      );
     });
   });
 
   group('videoDisplayRectForFit', () {
     // 裁剪几何跟着播放器的适配档位走。用户把画面切到 cover 之后视口已经全是
     // 画面，这时再按 contain 减黑边会把位移整体算偏，所以这条必须钉住。
-    test('cover / fill / fitHeight / fitWidth 下显示区就是整个视口', () {
-      for (final BoxFit fit in <BoxFit>[BoxFit.cover, BoxFit.fill, BoxFit.fitHeight, BoxFit.fitWidth]) {
-        final Rect rect = videoDisplayRectForFit(
-          fit: fit,
-          viewportWidth: 1000,
-          viewportHeight: 1000,
-          videoWidth: 1600,
-          videoHeight: 900,
-        );
-        expect(rect, const Rect.fromLTWH(0, 0, 1000, 1000), reason: fit.name);
-      }
+    test('铺满类档位返回的是整幅画面在屏幕上的矩形，可以超出视口', () {
+      // 裁剪区域是相对**整幅画面**的归一化坐标，所以要的是「整幅画面铺在
+      // 屏幕上的哪块矩形」。cover / fitHeight 会把画面放大到铺满视口、左右
+      // 各裁掉一截，整幅画面因此比视口宽、left 为负 —— 按视口算的话，右半幅
+      // 会取到画面 0.6~0.9 那段，位置偏半格、倍数也多算，用户看到的就是
+      // 「切过去以后被放大拉伸、还糊」。
+      final Rect cover = videoDisplayRectForFit(
+        fit: BoxFit.cover,
+        viewportWidth: 1000,
+        viewportHeight: 1000,
+        videoWidth: 1600,
+        videoHeight: 900,
+      );
+      expect(cover.height, closeTo(1000, 0.001));
+      expect(cover.width, closeTo(1777.78, 0.01));
+      expect(cover.left, closeTo(-388.89, 0.01));
+
+      final Rect fitHeight = videoDisplayRectForFit(
+        fit: BoxFit.fitHeight,
+        viewportWidth: 1000,
+        viewportHeight: 1000,
+        videoWidth: 1600,
+        videoHeight: 900,
+      );
+      expect(fitHeight, cover);
+
+      // fitWidth 在这个比例下刚好是宽度贴满：上下留黑边，整幅画面不高过视口。
+      final Rect fitWidth = videoDisplayRectForFit(
+        fit: BoxFit.fitWidth,
+        viewportWidth: 1000,
+        viewportHeight: 1000,
+        videoWidth: 1600,
+        videoHeight: 900,
+      );
+      expect(fitWidth.width, closeTo(1000, 0.001));
+      expect(fitWidth.top, closeTo(218.75, 0.001));
+
+      // fill 是非等比拉伸：整幅画面正好等于视口，归一化坐标线性落位。
+      final Rect fill = videoDisplayRectForFit(
+        fit: BoxFit.fill,
+        viewportWidth: 1000,
+        viewportHeight: 1000,
+        videoWidth: 1600,
+        videoHeight: 900,
+      );
+      expect(fill, const Rect.fromLTWH(0, 0, 1000, 1000));
     });
 
     test('contain 留黑边，和旧行为一致', () {
@@ -301,61 +331,33 @@ void main() {
     });
   });
 
-
-    // 用「反推」而不是手工算期望值：把位移和缩放套回公式，区域中心必须正好
-    // 落在视口正中。这条不依赖任何人手算的中间量，任何一项漏乘都会让它失败。
-    test('不变量：任何区域、任何视口、任何适配档位，区域中心都落在视口正中', () {
-      const List<BoxFit> fits = <BoxFit>[
-        BoxFit.contain,
-        BoxFit.cover,
-        BoxFit.fill,
-        BoxFit.fitHeight,
-        BoxFit.fitWidth,
-        BoxFit.scaleDown,
-        BoxFit.none,
-      ];
-      // 覆盖三种关系：视口比画面宽、窄、正好一致。
-      const List<List<double>> viewports = <List<double>>[
-        <double>[1000, 500],
-        <double>[500, 1000],
-        <double>[1000, 1000],
-        <double>[1920, 1080],
-      ];
-      for (final BoxFit fit in fits) {
-        for (final List<double> viewport in viewports) {
-          final double vw = viewport[0];
-          final double vh = viewport[1];
-          final Rect display = videoDisplayRectForFit(
-            fit: fit,
-            viewportWidth: vw,
-            viewportHeight: vh,
-            videoWidth: 1600,
-            videoHeight: 900,
-          );
-          for (final SplitRegionPreset preset in splitRegionPresets) {
-            final SplitTransform? t = computeSplitTransform(
-              displayRect: display,
-              region: preset.region,
-              viewportWidth: vw,
-              viewportHeight: vh,
-            );
-            if (t == null) continue;
-            // 区域中心在视口里的落点 = 显示区左上角 + 缩放后的区域中心
-            final double centerX = t.dx + t.scale * (display.left + (preset.region.left + preset.region.width / 2) * display.width);
-            final double centerY = t.dy + t.scale * (display.top + (preset.region.top + preset.region.height / 2) * display.height);
-            expect(centerX, closeTo(vw / 2, 0.01), reason: '${fit.name} ${preset.labelKey} ${vw}x$vh');
-            expect(centerY, closeTo(vh / 2, 0.01), reason: '${fit.name} ${preset.labelKey} ${vw}x$vh');
-          }
-        }
-      }
-    });
-
-    test('不变量：放大后的区域必须盖满视口，不能留空', () {
-      for (final BoxFit fit in <BoxFit>[BoxFit.contain, BoxFit.cover, BoxFit.none]) {
+  // 用「反推」而不是手工算期望值：把位移和缩放套回公式，区域中心必须正好
+  // 落在视口正中。这条不依赖任何人手算的中间量，任何一项漏乘都会让它失败。
+  test('不变量：任何区域、任何视口、任何适配档位，区域里可见的那块中心落在视口正中', () {
+    const List<BoxFit> fits = <BoxFit>[
+      BoxFit.contain,
+      BoxFit.cover,
+      BoxFit.fill,
+      BoxFit.fitHeight,
+      BoxFit.fitWidth,
+      BoxFit.scaleDown,
+      BoxFit.none,
+    ];
+    // 覆盖三种关系：视口比画面宽、窄、正好一致。
+    const List<List<double>> viewports = <List<double>>[
+      <double>[1000, 500],
+      <double>[500, 1000],
+      <double>[1000, 1000],
+      <double>[1920, 1080],
+    ];
+    for (final BoxFit fit in fits) {
+      for (final List<double> viewport in viewports) {
+        final double vw = viewport[0];
+        final double vh = viewport[1];
         final Rect display = videoDisplayRectForFit(
           fit: fit,
-          viewportWidth: 1000,
-          viewportHeight: 700,
+          viewportWidth: vw,
+          viewportHeight: vh,
           videoWidth: 1600,
           videoHeight: 900,
         );
@@ -363,18 +365,56 @@ void main() {
           final SplitTransform? t = computeSplitTransform(
             displayRect: display,
             region: preset.region,
-            viewportWidth: 1000,
-            viewportHeight: 700,
+            viewportWidth: vw,
+            viewportHeight: vh,
           );
           if (t == null) continue;
-          // 区域放大后的像素尺寸不能小于视口，否则边上会漏出邻区。
-          final double w = t.scale * preset.region.width * display.width;
-          final double h = t.scale * preset.region.height * display.height;
-          expect(w, greaterThanOrEqualTo(1000 - 0.01), reason: '${fit.name} ${preset.labelKey} 宽');
-          expect(h, greaterThanOrEqualTo(700 - 0.01), reason: '${fit.name} ${preset.labelKey} 高');
+          // 铺满类档位会把整幅画面裁到视口里，被裁掉的部分没有像素，所以
+          // 对齐的是「区域裁到视口以后剩下的那块」的中心，不是整块区域的
+          // 中心 —— 否则边缘那几格会把画面推到视口外，屏幕上一片黑。
+          final Rect regionOnScreen = Rect.fromLTWH(
+            display.left + preset.region.left * display.width,
+            display.top + preset.region.top * display.height,
+            preset.region.width * display.width,
+            preset.region.height * display.height,
+          );
+          final Rect visible = regionOnScreen.intersect(Rect.fromLTWH(0, 0, vw, vh));
+          expect(visible.width, greaterThan(0), reason: '${fit.name} ${preset.labelKey} ${vw}x$vh 全被裁掉');
+          expect(visible.height, greaterThan(0), reason: '${fit.name} ${preset.labelKey} ${vw}x$vh 全被裁掉');
+          final double centerX = t.dx + t.scale * visible.center.dx;
+          final double centerY = t.dy + t.scale * visible.center.dy;
+          expect(centerX, closeTo(vw / 2, 0.01), reason: '${fit.name} ${preset.labelKey} ${vw}x$vh');
+          expect(centerY, closeTo(vh / 2, 0.01), reason: '${fit.name} ${preset.labelKey} ${vw}x$vh');
         }
       }
-    });
+    }
+  });
+
+  test('不变量：放大后的区域必须盖满视口，不能留空', () {
+    for (final BoxFit fit in <BoxFit>[BoxFit.contain, BoxFit.cover, BoxFit.none]) {
+      final Rect display = videoDisplayRectForFit(
+        fit: fit,
+        viewportWidth: 1000,
+        viewportHeight: 700,
+        videoWidth: 1600,
+        videoHeight: 900,
+      );
+      for (final SplitRegionPreset preset in splitRegionPresets) {
+        final SplitTransform? t = computeSplitTransform(
+          displayRect: display,
+          region: preset.region,
+          viewportWidth: 1000,
+          viewportHeight: 700,
+        );
+        if (t == null) continue;
+        // 区域放大后的像素尺寸不能小于视口，否则边上会漏出邻区。
+        final double w = t.scale * preset.region.width * display.width;
+        final double h = t.scale * preset.region.height * display.height;
+        expect(w, greaterThanOrEqualTo(1000 - 0.01), reason: '${fit.name} ${preset.labelKey} 宽');
+        expect(h, greaterThanOrEqualTo(700 - 0.01), reason: '${fit.name} ${preset.labelKey} 高');
+      }
+    }
+  });
 
   group('SplitRegion 校验', () {
     test('四个角正好铺满整幅画面，不重叠也不留缝', () {
@@ -425,7 +465,12 @@ void main() {
         for (final SplitRegionPreset preset in splitRegionPresets) {
           expect(dict.containsKey(preset.labelKey), isTrue, reason: '$lang 缺少 ${preset.labelKey}');
         }
-        for (final String key in <String>['split_pick_title', 'split_pick_hint', 'split_region_full', 'split_region_action']) {
+        for (final String key in <String>[
+          'split_pick_title',
+          'split_pick_hint',
+          'split_region_full',
+          'split_region_action',
+        ]) {
           expect(dict.containsKey(key), isTrue, reason: '$lang 缺少 $key');
         }
       }

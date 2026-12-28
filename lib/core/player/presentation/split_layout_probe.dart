@@ -463,7 +463,7 @@ Future<SplitProbeResult> probeSplitByVote({
   for (final SplitProbeResult candidate in splits) {
     var votes = 0;
     for (final SplitProbeResult other in splits) {
-      if (_sameGeometry(candidate.layout!, other.layout!, geometryTolerance)) votes++;
+      if (sameSplitGeometry(candidate.layout!, other.layout!, tolerance: geometryTolerance)) votes++;
     }
     if (votes > bestVotes) {
       bestVotes = votes;
@@ -482,7 +482,7 @@ Future<SplitProbeResult> probeSplitByVote({
 /// 同一个 3 格画面可能这一帧走规则网格（columns=3, rows=1），下一帧走非对称
 /// 路径（两条切线只在一侧，columns=2, rows=2）—— 矩形完全一样，若把行列数
 /// 当身份会误判成几何不一致，投票直接退回单人。
-bool _sameGeometry(SplitLayout a, SplitLayout b, double tolerance) {
+bool sameSplitGeometry(SplitLayout a, SplitLayout b, {double tolerance = 0.02}) {
   if (a.cells.length != b.cells.length) return false;
   for (var i = 0; i < a.cells.length; i++) {
     final SplitCell ca = a.cells[i];

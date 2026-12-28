@@ -129,7 +129,7 @@ class PlaybackControlsLayout extends StatelessWidget {
   /// 线路。同上。
   final Widget? line;
 
-  /// PK 分屏入口。和清晰度/线路并排，但只在页面确认有分屏时才占位；没有分屏
+  /// 分屏入口。和清晰度/线路并排，但只在页面确认有分屏时才占位；没有分屏
   /// 时它自己收成零宽，这一行不会留下一个空洞。
   final Widget? split;
   final bool showAudience;

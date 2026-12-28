@@ -7,7 +7,7 @@ import 'package:livepool/domains/live/presentation/playback/widgets/video_player
 import 'package:livepool/domains/live/presentation/playback/widgets/video_player/video_controller.dart';
 import 'package:livepool/domains/live/presentation/playback/widgets/video_player/web_split_controller.dart';
 
-/// PK / 连麦分屏的单人视角切换入口（网页播放，如小心心）。
+/// 连麦 / PK / 多屏的单人视角切换入口（网页播放，如小心心）。
 ///
 /// 点开后的面板与虎牙等原生流房间的 [NativeSplitSelector] 是同一张卡：
 /// [WebSplitPicker] 共用原生 [SplitRegionPicker] 的卡片外壳（标题、提示、
@@ -75,8 +75,8 @@ class SplitSelector extends StatelessWidget {
         return PlaybackChoiceButton(
           key: const ValueKey('room-split-selector'),
           icon: split.isFocused ? Icons.fullscreen_exit_rounded : Icons.grid_view_rounded,
-          label: split.isFocused ? _focusLabel(split) : i18nOr('web_split_switch', 'PK 分屏'),
-          tooltip: i18nOr('web_split_switch_desc', '切换 PK 分屏视角，只看其中一位主播'),
+          label: split.isFocused ? _focusLabel(split) : i18nOr('web_split_switch', '分屏'),
+          tooltip: i18nOr('web_split_switch_desc', '画面里有多个分屏时，只看其中一位主播'),
           onPressed: () => _open(context),
         );
       },
@@ -90,13 +90,13 @@ class SplitSelector extends StatelessWidget {
   String _focusLabel(WebSplitController split) {
     final index = split.focused;
     final names = split.names;
-    if (index < 0 || index >= names.length) return i18nOr('web_split_switch', 'PK 分屏');
+    if (index < 0 || index >= names.length) return i18nOr('web_split_switch', '分屏');
     final name = names[index].trim();
-    return name.isEmpty ? i18nOr('web_split_switch', 'PK 分屏') : name;
+    return name.isEmpty ? i18nOr('web_split_switch', '分屏') : name;
   }
 }
 
-/// 原生流房间的「PK 分屏」入口，和信息行里的清晰度、线路并排。
+/// 原生流房间的「分屏」入口，和信息行里的清晰度、线路并排。
 ///
 /// 和 [SplitSelector] 的差别只有一处：状态源不同。网页播放的格子数量由页面
 /// 通过 `plSplitState` 上报，原生流没有这个上报，只能靠进房时从画面里认。
@@ -160,17 +160,15 @@ class NativeSplitSelector extends StatelessWidget {
   Widget build(BuildContext context) {
     return Obx(() {
       // 图标在裁剪生效时换成「退出全屏」那一对，用户不用点开菜单就知道自己
-      // 正在单人视角里；文案保持「PK 分屏」不变 —— 原生流认不出每一格是谁，
+      // 正在单人视角里；文案保持「分屏」不变 —— 原生流认不出每一格是谁，
       // 拼不出「正在看某某」这种名字，编一个假的比不显示更糟。
       final SplitRegion? region = controller.splitRegion.value;
       final active = region != null;
       return PlaybackChoiceButton(
         key: const ValueKey('room-native-split-selector'),
         icon: active ? Icons.fullscreen_exit_rounded : Icons.grid_view_rounded,
-        label: i18nOr('web_split_switch', 'PK 分屏'),
-        tooltip: active
-            ? i18nOr('split_region_action', '只看一位')
-            : i18nOr('web_split_switch_desc', '切换 PK 分屏视角，只看其中一位主播'),
+        label: i18nOr('web_split_switch', '分屏'),
+        tooltip: active ? i18nOr('split_region_action', '只看一位') : i18nOr('web_split_switch_desc', '画面里有多个分屏时，只看其中一位主播'),
         onPressed: () => _choose(context),
       );
     });

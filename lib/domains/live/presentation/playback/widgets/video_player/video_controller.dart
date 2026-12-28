@@ -92,6 +92,48 @@ Future<void> exitFullscreenWithOrientationRestore({
   await releaseOrientation();
 }
 
+/// 选区在新旧两套格子几何之间的归属。
+///
+/// 布局换了以后，选区的归一化坐标还是原来那个数，但它对应的画面已经不是
+/// 同一个人了：人数从 4 变 2、大格换了位置、PK 结束回到底部小条 —— 这些都会
+/// 让旧矩形落在半格上，裁出来的画面只放大到半个身位（用户看到的就是「切换
+/// 之后被放大拉伸、还糊」）。
+///
+/// 处理顺序：
+/// 1. 用户手动选的通用分区（左半/右下……）不动 —— 它本身就是几何，不依附格子；
+/// 2. 原来那块正好是新布局里的某一格 → 保留；
+/// 3. 否则按「旧选区的中心点现在落在哪一格」重新落位；
+/// 4. 中心点落在分隔带或布局已经消失 → 恢复整幅画面（宁可退出单人视角，也不
+///    留一个用户不知道怎么退出来的局部）。
+///
+/// 抽成顶层函数是为了让这条规则能被单测盯住：它写错不会抛异常，只表现为
+/// 「切换之后画面停在一块奇怪的位置」。
+SplitRegion? reconcileSplitRegion({
+  required SplitRegion? selected,
+  required SplitLayout? previous,
+  required SplitLayout? next,
+}) {
+  if (selected == null) return null;
+  final bool fromCell = previous != null && previous.cells.any((cell) => _matchesSplitCell(cell, selected));
+  if (!fromCell) return selected;
+  if (next == null) return null;
+  for (final SplitCell cell in next.cells) {
+    if (_matchesSplitCell(cell, selected)) return selected;
+  }
+  final SplitCell? hit = next.cellAt(selected.left + selected.width / 2, selected.top + selected.height / 2);
+  if (hit == null) return null;
+  return SplitRegion(left: hit.left, top: hit.top, width: hit.width, height: hit.height);
+}
+
+/// 一块矩形和一格画面是不是同一块。容差和 [sameSplitGeometry] 一致。
+const double kSplitGeometryTolerance = 0.02;
+
+bool _matchesSplitCell(SplitCell cell, SplitRegion region) =>
+    (cell.left - region.left).abs() <= kSplitGeometryTolerance &&
+    (cell.top - region.top).abs() <= kSplitGeometryTolerance &&
+    (cell.width - region.width).abs() <= kSplitGeometryTolerance &&
+    (cell.height - region.height).abs() <= kSplitGeometryTolerance;
+
 class VideoController with ChangeNotifier implements DanmakuSettingsSource, PlayerUiController {
   // 两秒曾短于转屏动画加无障碍扫描，控制栏会在用户够到全屏/字幕按钮之前消失；
   // 五秒又刚好卡在「手指刚离开屏幕」的边界上。八秒是移动端视频应用的常见档位，
@@ -195,12 +237,25 @@ class VideoController with ChangeNotifier implements DanmakuSettingsSource, Play
   bool _splitRecheckRunning = false;
   int _splitSingleChecks = 0;
 
+  /// 上一次复查里「和当前几何不一致」的候选。它要连续出现两次才被采纳。
+  ///
+  /// 复查是每 2 秒一帧的低成本采样，比进房那次弱得多：单帧会把连麦房的大格
+  /// 切成两格、把礼物横幅当成一条格子、把暗场认成整幅（360 宽时八人连麦的
+  /// 小格只剩六十来像素高，线索被缩放抹得比分析帧的阈值还弱）。直接拿单帧
+  /// 结果替换几何的后果是：分屏入口和格子缩略图两秒一变（「时好时坏」），
+  /// 用户正看着的那个人也会在两秒后变成另一块区域。
+  ///
+  /// 只采纳两种情况：格数变多（信息更细，只会更准），或者同一套几何连续
+  /// 两帧都出现（画面真的重排了）。几何没变时连置信度都不刷新 —— 单帧的
+  /// 置信度更低，刷新只会让面板从「真格子」退回「通用预设」。
+  SplitLayout? _pendingRecheckLayout;
+
   /// 已识别为多人画面后定期复查画面布局。
   ///
   /// 进房时只探一次的话，主播退出连麦/PK 后混流画面已经变回单人，入口却还
   /// 一直挂着。这里仅在两格以上画面存在时做低频复查（单帧、缩小分辨率），
-  /// 连续两次都判为单人后才收起入口，避免亮色动漫/礼物横幅导致单帧误判把
-  /// 真连麦房的按钮误隐藏。
+  /// 连续三次都判为单人后才收起入口 —— 连麦房里一格暗画面、一条横幅都能让
+  /// 单帧判成单人，次数少了会把真连麦房的按钮误隐藏。
   void _startSplitRecheckTimer() {
     _splitRecheckTimer?.cancel();
     _splitRecheckTimer = Timer.periodic(const Duration(seconds: 2), (_) {
@@ -212,6 +267,7 @@ class VideoController with ChangeNotifier implements DanmakuSettingsSource, Play
     _splitRecheckTimer?.cancel();
     _splitRecheckTimer = null;
     _splitSingleChecks = 0;
+    _pendingRecheckLayout = null;
   }
 
   Future<void> _recheckSplitLayout() async {
@@ -223,22 +279,39 @@ class VideoController with ChangeNotifier implements DanmakuSettingsSource, Play
     if (_status != PlayerStatus.playing || _playerManager.isBuffering) return;
     _splitRecheckRunning = true;
     try {
-      final probe = SplitLayoutProbe(capture: _captureSplitFrame, maxAnalysisWidth: 360);
+      // 分析宽度和进房那次保持一致（480）。缩到 360 时八人连麦的小格只剩
+      // 六十来像素高，亮细线在缩放里被抹平，复查会把一个九格画面认成单人，
+      // 连着两次就把入口收起来了。
+      final probe = SplitLayoutProbe(capture: _captureSplitFrame, maxAnalysisWidth: 480);
       final result = await probe.run();
       if (_isDisposed || splitProbe.value.status != SplitProbeStatus.split) return;
       if (result.isSplit) {
         _splitSingleChecks = 0;
-        if (result.layout != null) {
+        final SplitLayout? next = result.layout;
+        if (next == null) return;
+        final SplitLayout? current = splitProbe.value.layout;
+        if (current == null) {
           splitProbe.value = result;
-          if (result.layout!.isTrustworthy) {
-            _detectedPrimaryCell.value = result.layout!.largest;
-          }
+          return;
         }
+        // 几何没变：保持现有结论。不要用这一帧的置信度覆盖 —— 复查帧更粗，
+        // 覆盖之后 `splitCells` 可能因为置信度掉下 0.7 而消失。
+        if (sameSplitGeometry(current, next)) {
+          _pendingRecheckLayout = null;
+          return;
+        }
+        final bool upgrade = next.cellCount > current.cellCount;
+        final SplitLayout? pending = _pendingRecheckLayout;
+        final bool confirmed = pending != null && sameSplitGeometry(pending, next);
+        _pendingRecheckLayout = next;
+        if (!upgrade && !confirmed) return;
+        _applyRecheckLayout(current: current, next: next, result: result);
         return;
       }
+      _pendingRecheckLayout = null;
       if (result.status != SplitProbeStatus.single) return;
       _splitSingleChecks++;
-      if (_splitSingleChecks < 2) return;
+      if (_splitSingleChecks < 3) return;
       _stopSplitRecheckTimer();
       // 画面已经回到单人：此前为单人视角保留的裁剪也一并恢复整幅，
       // 否则入口隐藏后用户会卡在一块局部画面里出不来。
@@ -247,6 +320,22 @@ class VideoController with ChangeNotifier implements DanmakuSettingsSource, Play
       splitProbe.value = result;
     } finally {
       _splitRecheckRunning = false;
+    }
+  }
+
+  /// 采纳一套新的格子几何，并让当前选区跟着走。
+  void _applyRecheckLayout({
+    required SplitLayout current,
+    required SplitLayout next,
+    required SplitProbeResult result,
+  }) {
+    final SplitRegion? before = splitRegion.value;
+    final SplitRegion? after = reconcileSplitRegion(selected: before, previous: current, next: next);
+    if (after != before) splitRegion.value = after;
+    _pendingRecheckLayout = null;
+    splitProbe.value = result;
+    if (next.isTrustworthy) {
+      _detectedPrimaryCell.value = next.largest;
     }
   }
 

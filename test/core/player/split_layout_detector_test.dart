@@ -502,6 +502,61 @@ void main() {
       }
     });
 
+    test('1 大格 + 右侧 2 列 × 4 行（B 站多人连麦）→ 9 格', () {
+      // 设备实测来源：B 站多人连麦房，480×341 分析帧。左大格占宽 0.5，右侧
+      // 排了 2 列 × 4 行共八个小窗，格子之间是细细的亮线而不是黑带。
+      //
+      // 这张图专门固定住旧实现的两个失效点：
+      // 1. 大格自带一条字幕带（高 8%，离上边缘 19%，这个位置才会真的被扫成
+      //    一条子切线：太贴边的话属于画幅黑边，扫描直接跳过）。
+      //    旧规则「两侧都有垂直子切线就放弃」于是把这条真边界整条丢掉，
+      //    整个房间退回单人，用户只能对着九个通用预设猜。
+      // 2. 大格那侧的噪切分不能拼进结果 —— 否则一格大画面会被拆成
+      //    「顶部一条 + 剩下大半条」两格。
+      final frame = _paintRgb(480, 360, (x, y) {
+        if (x < 240) {
+          final base = y >= 70 && y < 100 ? const _Rgb3(225, 120, 135) : const _Rgb3(45, 70, 120);
+          return _shift(base, _grain(x, y));
+        }
+        final column = x < 360 ? 0 : 1;
+        final row = y < 90
+            ? 0
+            : y < 180
+            ? 1
+            : y < 270
+            ? 2
+            : 3;
+        const colors = <_Rgb3>[
+          _Rgb3(220, 90, 70),
+          _Rgb3(80, 180, 100),
+          _Rgb3(160, 70, 180),
+          _Rgb3(200, 170, 60),
+          _Rgb3(70, 150, 210),
+          _Rgb3(230, 200, 90),
+          _Rgb3(120, 120, 220),
+          _Rgb3(90, 200, 170),
+        ];
+        return _shift(colors[row * 2 + column], _grain(x, y));
+      });
+
+      final layout = detector.detect(frame, width: 480, height: 360);
+
+      expect(layout, isNotNull, reason: 'B 站 1+8 连麦必须能认出来，否则分屏里没有真格子可选');
+      expect(layout!.cellCount, 9, reason: '一格大画面 + 八个小窗，不能被拆成 10 格');
+      expect(layout.isTrustworthy, isTrue);
+      // 第 0 格是左侧大格：整幅高、半幅宽，字幕带不该把它切成两条。
+      expect(layout.cells[0].left, 0);
+      expect(layout.cells[0].top, 0);
+      expect(layout.cells[0].width, closeTo(0.5, 0.05));
+      expect(layout.cells[0].height, 1);
+      // 右侧八格：宽四分之一、高四分之一。
+      for (var i = 1; i < 9; i++) {
+        expect(layout.cells[i].left, greaterThanOrEqualTo(0.45));
+        expect(layout.cells[i].width, closeTo(0.25, 0.05));
+        expect(layout.cells[i].height, closeTo(0.25, 0.05));
+      }
+    });
+
     test('上方大格 + 下方两小格并排（反向 1+2）→ 3 格', () {
       // 抖音/快手三人 PK 常见构图：主画面占上半幅，下半幅左右并排两位。
       // 主切分是横向的，下方那条竖切线平行于主切分 —— 旧实现只找垂直

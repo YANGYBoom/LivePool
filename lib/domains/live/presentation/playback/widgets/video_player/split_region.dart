@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show Rect;
 
 import 'package:flutter/widgets.dart' show BoxFit;
@@ -7,12 +8,7 @@ import 'package:flutter/widgets.dart' show BoxFit;
 /// 归一化而不是像素，是因为移植性：同一个「左半画面」在网页层、原生播放器、
 /// 任意分辨率下表达都一样，不需要每次拿真实画面宽高重算。
 class SplitRegion {
-  const SplitRegion({
-    required this.left,
-    required this.top,
-    required this.width,
-    required this.height,
-  });
+  const SplitRegion({required this.left, required this.top, required this.width, required this.height});
 
   /// 左上角横坐标，0~1。
   final double left;
@@ -34,11 +30,7 @@ class SplitRegion {
 
   @override
   bool operator ==(Object other) =>
-      other is SplitRegion &&
-      other.left == left &&
-      other.top == top &&
-      other.width == width &&
-      other.height == height;
+      other is SplitRegion && other.left == left && other.top == top && other.width == width && other.height == height;
 
   @override
   int get hashCode => Object.hash(left, top, width, height);
@@ -58,25 +50,34 @@ Rect videoDisplayRect({
   required double viewportHeight,
   required double videoWidth,
   required double videoHeight,
-}) =>
-    videoDisplayRectForFit(
-      fit: BoxFit.contain,
-      viewportWidth: viewportWidth,
-      viewportHeight: viewportHeight,
-      videoWidth: videoWidth,
-      videoHeight: videoHeight,
-    );
+}) => videoDisplayRectForFit(
+  fit: BoxFit.contain,
+  viewportWidth: viewportWidth,
+  viewportHeight: viewportHeight,
+  videoWidth: videoWidth,
+  videoHeight: videoHeight,
+);
 
-/// 按当前画面适配档位算「画面真正画出来的那块矩形」。
+/// 按当前画面适配档位算「整幅画面在屏幕上占的那块矩形」。
 ///
-/// 这个函数存在的唯一原因：裁剪必须跟着播放器的适配模式走。用户把画面切成
-/// `cover` 之后整块视口都已经是画面了（内容超出部分被适配层自己裁掉），这时
-/// 再按 `contain` 减黑边，算出来的显示区比真实的小一圈，位移整体偏出去。
+/// 这个函数存在的唯一原因：裁剪必须跟着播放器的适配模式走。裁剪区域是相对
+/// **整幅画面**的归一化坐标，所以这里要回答的是「整幅画面铺在屏幕上的哪块
+/// 矩形上」，而不是「画面可见的那部分有多大」。
+///
+/// 两者在 `contain` 下恰好相等（可见区域 = 整幅画面，只是四周留黑边），
+/// 但在 `cover` / `fitWidth` / `fitHeight` 下不等：整幅画面比视口大，超出
+/// 视口的部分被适配层裁掉，于是这块矩形会**超出视口**（left/top 为负）。
+///
+/// 按视口算会错在哪：16:9 画面铺满 1.4:1 的播放区时，整幅画面在屏幕上宽
+/// 1669、偏移 -174；把「右半幅」当成视口右半（660..1320）去放大，实际取到
+/// 的是画面 0.6~0.9 那一段 —— 位置偏了半格，放大倍数也多算了 26%，用户看到
+/// 的就是「切换之后画面被放大拉伸、还糊」。
 ///
 /// 各档位的语义：
-/// - `contain`：等比缩放到装得下，长短边不同会留黑边，显示区比视口小。
-/// - `cover` / `fill` / `fitHeight` / `fitWidth`：画面把视口铺满，显示区就是
-///   整个视口（`fill` 是拉伸，另外三个超出部分被适配层自己裁掉）。
+/// - `contain`：等比缩放到装得下，长短边不同会留黑边，整幅画面比视口小。
+/// - `cover`：等比铺满视口，超出的部分被裁掉，整幅画面比视口大。
+/// - `fill`：非等比拉伸到视口，整幅画面正好等于视口。
+/// - `fitWidth` / `fitHeight`：一个方向铺满、另一个方向超出并被裁掉。
 /// - `scaleDown`：同 `contain` 但**不放大**，小画面保持原始尺寸居中。
 /// - `none`：完全不缩放，原始尺寸居中。
 ///
@@ -96,11 +97,23 @@ Rect videoDisplayRectForFit({
   if (viewportWidth <= 0 || viewportHeight <= 0 || videoWidth <= 0 || videoHeight <= 0) {
     return Rect.zero;
   }
+  // 铺满视口、但要按方向裁切的那几档：先算等比缩放，再把整幅画面居中摆到
+  // 视口上 —— 大出来的部分就是适配层裁掉的部分。
   switch (fit) {
     case BoxFit.cover:
-    case BoxFit.fill:
-    case BoxFit.fitHeight:
+      return _centeredScaled(
+        viewportWidth,
+        viewportHeight,
+        videoWidth,
+        videoHeight,
+        math.max(viewportWidth / videoWidth, viewportHeight / videoHeight),
+      );
     case BoxFit.fitWidth:
+      return _centeredScaled(viewportWidth, viewportHeight, videoWidth, videoHeight, viewportWidth / videoWidth);
+    case BoxFit.fitHeight:
+      return _centeredScaled(viewportWidth, viewportHeight, videoWidth, videoHeight, viewportHeight / videoHeight);
+    case BoxFit.fill:
+      // 非等比拉伸：整幅画面就是视口，归一化坐标在视口里线性落位。
       return Rect.fromLTWH(0, 0, viewportWidth, viewportHeight);
     case BoxFit.none:
       // 原始像素尺寸，居中，超出视口的部分被适配层裁掉。
@@ -123,6 +136,11 @@ Rect videoDisplayRectForFit({
       : viewportHeight / videoHeight;
   // scaleDown 只降不升：画面本来就比视口小的时候保持原尺寸。
   final double scale = fit == BoxFit.scaleDown && containScale > 1 ? 1 : containScale;
+  return _centeredScaled(viewportWidth, viewportHeight, videoWidth, videoHeight, scale);
+}
+
+/// 把画面按 [scale] 等比缩放后居中摆到视口上。超出视口时 left/top 为负。
+Rect _centeredScaled(double viewportWidth, double viewportHeight, double videoWidth, double videoHeight, double scale) {
   final double width = videoWidth * scale;
   final double height = videoHeight * scale;
   return Rect.fromLTWH((viewportWidth - width) / 2, (viewportHeight - height) / 2, width, height);
@@ -133,11 +151,14 @@ Rect videoDisplayRectForFit({
 /// 返回 null 表示尺寸数据还没到（视频流的首个尺寸事件之前），调用方应保持现状
 /// 而不是先按 16:9 猜一个——猜出来的偏移量会让画面在尺寸到达的瞬间跳一下。
 ///
-/// 两个量都是相对**显示区域**而言，不是相对视口：
+/// [displayRect] 是**整幅画面**在屏幕上的矩形（见 [videoDisplayRectForFit]），
+/// 在 cover / fitWidth / fitHeight 下会大于视口。区域先按它换算成屏幕坐标，
+/// 再和视口取交集，只放大真正可见的那一块。
+///
+/// 两个量：
 /// - [scale] 会让区域铺满视口，所以取宽高两个方向里更大的那个（cover 语义），
 ///   用 `min` 会算成 `contain`，画面两侧留空但邻区从边上漏出来。
-/// - [offset] 是放大后区域左上角相对显示区域左上角的位移，负值表示画面往左上
-///   推向视口外。
+/// - [offset] 是放大后相对视口左上角的位移，负值表示画面往左上推向视口外。
 SplitTransform? computeSplitTransform({
   required Rect displayRect,
   required SplitRegion region,
@@ -147,29 +168,34 @@ SplitTransform? computeSplitTransform({
   if (displayRect.isEmpty || !region.isValid) return null;
   if (viewportWidth <= 0 || viewportHeight <= 0) return null;
 
-  final double regionWidth = region.width * displayRect.width;
-  final double regionHeight = region.height * displayRect.height;
-  if (regionWidth <= 0 || regionHeight <= 0) return null;
+  // 区域在屏幕上的矩形（未放大）。displayRect 描述的是**整幅画面**落在屏幕
+  // 上的位置，在 cover / fitWidth / fitHeight 下会比视口大、左边或上边为负。
+  final Rect regionOnScreen = Rect.fromLTWH(
+    displayRect.left + region.left * displayRect.width,
+    displayRect.top + region.top * displayRect.height,
+    region.width * displayRect.width,
+    region.height * displayRect.height,
+  );
+  // 只放大「真的画出来了的」那一块：被适配层裁掉的部分没有像素，放大它只能
+  // 得到一片黑，还会把画面推到视口外。夹到视口里之后，选中的那格永远铺满
+  // 屏幕，边缘不会突然出现黑边。
+  final Rect visible = regionOnScreen.intersect(Rect.fromLTWH(0, 0, viewportWidth, viewportHeight));
+  if (visible.width <= 0 || visible.height <= 0) return null;
 
   // cover：两个方向都要铺满，取更大的缩放比，长出来的那一边被裁掉。
-  // 分母是「区域在显示区域里的像素尺寸」，不是视口尺寸——区域本身常常只占
-  // 显示区域的一半，拿视口尺寸当分母会少算一半，切出来全是邻区的画面。
-  final double scaleX = viewportWidth / regionWidth;
-  final double scaleY = viewportHeight / regionHeight;
+  // 分母是「区域在屏幕上的像素尺寸」，不是视口尺寸——区域本身常常只占画面
+  // 的一半，拿视口尺寸当分母会少算一半，切出来全是邻区的画面。
+  final double scaleX = viewportWidth / visible.width;
+  final double scaleY = viewportHeight / visible.height;
   final double scale = scaleX > scaleY ? scaleX : scaleY;
   if (!scale.isFinite || scale <= 0) return null;
 
-  // 区域中心在**未缩放的显示区域**坐标系里的位置。
-  final double regionCenterX = (region.left + region.width / 2) * displayRect.width;
-  final double regionCenterY = (region.top + region.height / 2) * displayRect.height;
-
-  // 这段容易写错的地方：显示区域本身可能不贴边（contain 档位上下或左右留黑边），
-  // 那个黑边距离**也要跟着放大**。把区域中心先换算到视口坐标
-  // （displayRect.left + regionCenterX），再乘 scale，才得到它放大后的落点。
-  // 漏掉 scale * displayRect.left 这一项时，左右留黑边（left=0）看不出问题，
-  // 上下留黑边（top>0）就会整体偏出去一段。
-  final double dx = viewportWidth / 2 - scale * (displayRect.left + regionCenterX);
-  final double dy = viewportHeight / 2 - scale * (displayRect.top + regionCenterY);
+  // 这段容易写错的地方：画面本身可能不贴边（contain 档位上下或左右留黑边，
+  // cover 档位左右溢出视口），那个距离**也要跟着放大**。用区域中心的屏幕
+  // 坐标乘 scale，才得到它放大后的落点；漏掉这一项时，只有 left=0 的恰好的
+  // 情况看不出问题，其余都会整体偏出去一段。
+  final double dx = viewportWidth / 2 - scale * visible.center.dx;
+  final double dy = viewportHeight / 2 - scale * visible.center.dy;
 
   return SplitTransform(scale: scale, dx: dx, dy: dy);
 }
@@ -188,8 +214,7 @@ class SplitTransform {
   final double dy;
 
   @override
-  bool operator ==(Object other) =>
-      other is SplitTransform && other.scale == scale && other.dx == dx && other.dy == dy;
+  bool operator ==(Object other) => other is SplitTransform && other.scale == scale && other.dx == dx && other.dy == dy;
 
   @override
   int get hashCode => Object.hash(scale, dx, dy);
@@ -199,6 +224,7 @@ class SplitTransform {
       'SplitTransform(scale: ${scale.toStringAsFixed(3)}, '
       'dx: ${dx.toStringAsFixed(1)}, dy: ${dy.toStringAsFixed(1)})';
 }
+
 /// 一个可选的裁剪区域预设。
 ///
 /// 不按平台穷举布局：虎牙官方帮助写的是「队长在中间大画面、队员在两侧小画面」，
@@ -228,10 +254,7 @@ const List<SplitRegionPreset> splitRegionPresets = <SplitRegionPreset>[
   SplitRegionPreset(labelKey: 'split_region_right', region: SplitRegion(left: 0.5, top: 0, width: 0.5, height: 1)),
   SplitRegionPreset(labelKey: 'split_region_top', region: SplitRegion(left: 0, top: 0, width: 1, height: 0.5)),
   SplitRegionPreset(labelKey: 'split_region_bottom', region: SplitRegion(left: 0, top: 0.5, width: 1, height: 0.5)),
-  SplitRegionPreset(
-    labelKey: 'split_region_top_left',
-    region: SplitRegion(left: 0, top: 0, width: 0.5, height: 0.5),
-  ),
+  SplitRegionPreset(labelKey: 'split_region_top_left', region: SplitRegion(left: 0, top: 0, width: 0.5, height: 0.5)),
   SplitRegionPreset(
     labelKey: 'split_region_top_right',
     region: SplitRegion(left: 0.5, top: 0, width: 0.5, height: 0.5),

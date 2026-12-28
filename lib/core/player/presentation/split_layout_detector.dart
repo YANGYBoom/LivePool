@@ -288,9 +288,6 @@ class SplitLayoutDetector {
         contrastMin: _asymChildContrast,
         continuityMin: _asymChildContinuity,
       );
-      // 两侧的「垂直子切线」都成立 → 那道线贯穿整幅，是内容边缘而不是格子边界。
-      if (cutsAPerp.isNotEmpty && cutsBPerp.isNotEmpty) continue;
-
       // 平行于主切分的子切线（只在一侧内部）：支持 1 大格 + 一侧并排小格，
       // 以及 1 大格 + 一侧田字小网格（斗鱼/抖音多人 PK 常见）。
       final List<_Cut> cutsAPar = _collectCuts(
@@ -320,13 +317,29 @@ class SplitLayoutDetector {
 
       final List<List<int>> rectsA = _subdivideSide(a, mainAlongX: alongX, perpCuts: cutsAPerp, parCuts: cutsAPar);
       final List<List<int>> rectsB = _subdivideSide(b, mainAlongX: alongX, perpCuts: cutsBPerp, parCuts: cutsBPar);
-      final bool aSplit = rectsA.length > 1;
-      final bool bSplit = rectsB.length > 1;
-      if (!aSplit && !bSplit) continue;
-      // 两侧各自又切出多格 → 交给网格路径（规则形状），这里不重复判。
-      if (aSplit && bSplit) continue;
+      // 哪一侧切出来的东西真的像一格格画面，而不是大格内部的杂物。
+      //
+      // 以前这里有一条更粗的闸：「两侧都有垂直子切线 → 这道主切分贯穿整幅，
+      // 是内容边缘」。它在 B 站 1+8 连麦上直接失效：大格那边有字幕条、监视器
+      // 边框、话筒这些横向边，右列那边是四条真格子边，两侧都有切线，于是真
+      // 边界被整条丢掉，整幅退回「单人」——设备实测 B 站多人连麦房因此只剩
+      // 通用预设可选。
+      //
+      // 现在按**均匀性**分：格子由合成器等分排出来，宽高各自接近；大格内部
+      // 的字幕条、横幅切出来的行高参差不齐。只有一侧成规整网格才认，两侧都
+      // 成网格说明这是整幅的规则排版，交给网格路径去认（那边还有行列均衡闸）。
+      final bool aGrid = _looksLikeCellGrid(rectsA);
+      final bool bGrid = _looksLikeCellGrid(rectsB);
+      if (!aGrid && !bGrid) continue;
+      if (aGrid && bGrid) continue;
+      final bool aSplit = aGrid;
 
-      final List<List<int>> rects = <List<int>>[...rectsA, ...rectsB];
+      // 只取「成网格那一侧」的细分结果，另一侧整块保留。
+      //
+      // 不能把两侧的细分结果直接拼起来：大格那边虽然没被认成网格（格子不
+      // 均匀），它的 `_subdivideSide` 仍然会按那些噪切分切出几块，拼进去就
+      // 会把一格大画面拆成两条 —— B 站 1+8 实测就是这么多出「顶部 15% 一条」。
+      final List<List<int>> rects = aSplit ? <List<int>>[...rectsA, b] : <List<int>>[a, ...rectsB];
       if (rects.length < 3) continue;
       if (rects.length > maxCells * maxCells) continue;
 
@@ -337,11 +350,9 @@ class SplitLayoutDetector {
       final int mainAxisExtent = alongX ? (cx1 - cx0) : (cy1 - cy0);
       if (sideExtent < mainAxisExtent * _asymMinSideShare) continue;
 
-      // 结构闸二：同一侧里切出来的格子必须尺寸相近（宽、高各自比较）。
+      // 「同一侧的格子必须尺寸相近」这道闸已经并进 [_looksLikeCellGrid]：
       // 合成器是按等分排版的（1+3 实测三格高度 0.331 / 0.333 / 0.336），
       // 而画面里的零碎内容边切出来大小参差（单人房实测 0.152 ~ 0.265）。
-      final List<List<int>> subRects = aSplit ? rectsA : rectsB;
-      if (!_subCellsUniform(subRects, alongX: true) || !_subCellsUniform(subRects, alongX: false)) continue;
 
       final SplitLayout layout = _layoutFromRects(
         rects,
@@ -655,6 +666,16 @@ class SplitLayoutDetector {
     }
     if (clusterSize > best) best = clusterSize;
     return best / strongIndices.length;
+  }
+
+  /// 一组矩形是不是「一格格画面」。
+  ///
+  /// 只要「切出多格 + 宽高各自接近」两条。和 [_subCellsUniform] 组合起来用，
+  /// 是为了把「合成器等分排版出来的小格」和「大格内部的字幕条、监视器边框、
+  /// 话筒杆切出来的零碎边」分开：前者均匀，后者参差。
+  bool _looksLikeCellGrid(List<List<int>> rects) {
+    if (rects.length < 2) return false;
+    return _subCellsUniform(rects, alongX: true) && _subCellsUniform(rects, alongX: false);
   }
 
   /// 同一侧切出来的格子尺寸是否相近（最大 / 最小 <= [asymCellRatio]）。
