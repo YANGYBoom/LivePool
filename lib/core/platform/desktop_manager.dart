@@ -1,6 +1,7 @@
 import 'dart:io';
 import 'dart:ui';
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/foundation.dart';
@@ -921,4 +922,55 @@ class MyCustomScrollBehavior extends MaterialScrollBehavior {
     //
     // PointerDeviceKind.mouse,
   };
+}
+
+/// Height of the band macOS keeps for the native close / minimise / zoom
+/// buttons.
+///
+/// The window runs with [TitleBarStyle.hidden], so page content is laid out
+/// from the very top edge of the window: a header or a back button placed at
+/// `top: 0` ends up underneath the traffic lights, and the three buttons cover
+/// the first ~28 logical pixels.
+const double kMacosTrafficLightInset = 28;
+
+/// Reserves the native macOS window-button band for every page.
+///
+/// Windows and Linux get a real title bar row from [DesktopManager.buildWithTitleBar],
+/// macOS keeps its traffic lights floating over the content instead, so the
+/// pages have to leave that band free themselves. The band collapses in window
+/// fullscreen, where the system hides the buttons — otherwise every fullscreen
+/// page would keep a dead strip above the picture.
+class MacosTrafficLightInset extends StatelessWidget {
+  const MacosTrafficLightInset({super.key, required this.child, this.fullscreen});
+
+  final Widget child;
+
+  /// Overrides the fullscreen state the inset keys off. Production reads the
+  /// live player; tests pin the state instead of standing up the whole player.
+  final bool? fullscreen;
+
+  @override
+  Widget build(BuildContext context) {
+    final pinned = fullscreen;
+    if (pinned != null) return _withInset(context, pinned);
+
+    final service = GlobalPlayerService.instance;
+    // Before the player service exists nothing can be fullscreen yet; reading
+    // `player` would throw on its late field.
+    if (!service.initialized) return _withInset(context, false);
+
+    return Obx(() => _withInset(context, service.player.isWindowFullscreen.value));
+  }
+
+  Widget _withInset(BuildContext context, bool isFullscreen) {
+    final media = MediaQuery.of(context);
+    // Take the larger of the two: platforms that already report a top inset
+    // (notched fullscreen surfaces) must not end up with a double band.
+    final top = isFullscreen ? 0.0 : math.max(media.padding.top, kMacosTrafficLightInset);
+    if (media.padding.top == top) return child;
+    return MediaQuery(
+      data: media.copyWith(padding: media.padding.copyWith(top: top)),
+      child: child,
+    );
+  }
 }

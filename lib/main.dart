@@ -315,6 +315,13 @@ class _MyAppState extends State<MyApp> with DesktopWindowMixin {
                   resultWidget = DesktopManager.buildWithTitleBar(resultWidget);
                 }
                 resultWidget = AppBackgroundLayer(child: resultWidget);
+                if (PlatformUtils.isMacOS) {
+                  // macOS hides the title bar but keeps the native traffic lights
+                  // floating over the content, so pages reserve that band
+                  // themselves (Windows/Linux get a real title bar row instead,
+                  // see buildWithTitleBar above).
+                  resultWidget = MacosTrafficLightInset(child: resultWidget);
+                }
                 return MediaQuery(
                   data: MediaQuery.of(context).copyWith(textScaler: TextScaler.linear(currentFactor)),
                   child: resultWidget,
