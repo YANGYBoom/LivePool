@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:meta/meta.dart';
 import 'package:livepool/core/logging/core_log.dart';
+import 'package:livepool/core/network/core_error.dart';
 import 'package:livepool/core/network/http_client.dart';
 import 'package:livepool/core/network/cookie_sanitizer.dart';
 import 'package:livepool/core/storage/hive_rx.dart';
@@ -171,27 +172,42 @@ class DouyuUtils {
     // Cookie: Douyu issues the descriptor to a device and rejects a signature
     // presented by another one (a plain 403 from its edge, with no API error).
     final did = effectiveDeviceId();
-    dynamic response;
+    Response<dynamic> response;
     try {
-      response = await HttpClient.instance.getJson(
+      response = await HttpClient.instance.get(
         _apiDouyuEnc,
         queryParameters: {'did': did},
         header: requestHeaders(),
       );
     } catch (error) {
-      // 「response is! Map」和「拿到风控/HTML 页」报的是同一句，光看异常分不出
-      // 是接口真的没给 data，还是请求在设备上被改写。抓一次原文再抛。
-      await _logEncryptionDiagnostics('request failed: $error', did);
+      // 失败是间歇性的：同一台设备稍后再请求可能就正常了，所以诊断必须记录
+      // **这次**失败的响应（状态码/响应头/原文），不能另发一次请求去取原文
+      // ——那一次很可能成功，Logged 出来的健康 JSON 反而掩盖真相。
+      if (error is HttpError) {
+        _logEncryptionDiagnostics(
+          'request failed: ${error.message} status=${error.statusCode} headers=${error.responseHeaders} body=${_bodySnippet(error.responseBody)}',
+          did,
+        );
+      } else {
+        _logEncryptionDiagnostics('request failed: $error', did);
+      }
       rethrow;
     }
-    final rawData = response is Map ? response['data'] : null;
+    final responseData = response.data;
+    final rawData = responseData is Map ? responseData['data'] : null;
     if (rawData is! Map) {
-      await _logEncryptionDiagnostics('unexpected body for ${response.runtimeType}', did);
+      _logEncryptionDiagnostics(
+        'unexpected body for ${responseData.runtimeType}',
+        did,
+        statusCode: response.statusCode,
+        contentType: response.headers.value(Headers.contentTypeHeader),
+        body: responseData,
+      );
       throw const FormatException('Douyu encryption response is missing data');
     }
     final data = Map<String, dynamic>.from(rawData);
     if (!isEncryptionKeyUsable(data, nowSeconds: _nowSeconds())) {
-      await _logEncryptionDiagnostics('descriptor incomplete or expired: $data', did);
+      _logEncryptionDiagnostics('descriptor incomplete or expired: $data', did);
       throw const FormatException('Douyu encryption descriptor is incomplete or expired');
     }
     _encKey = data;
@@ -199,25 +215,32 @@ class DouyuUtils {
     _encKeyDeviceId = did;
   }
 
-  /// Logs what the encryption endpoint actually answered, with the first
-  /// [_diagnosticBodyLength] characters of the raw body.
+  static String _bodySnippet(Object? body) {
+    final text = body?.toString() ?? '';
+    return text.length <= _diagnosticBodyLength ? text : '${text.substring(0, _diagnosticBodyLength)}…';
+  }
+
+  /// Logs what the encryption endpoint actually answered to the failed request,
+  /// keeping the first [_diagnosticBodyLength] characters of its body.
   ///
-  /// Debug builds only: the extra request exists to explain a failure, never to
-  /// serve playback, so release builds keep the single-request path.
-  static Future<void> _logEncryptionDiagnostics(String reason, String did) async {
+  /// Debug builds only: this explains a failure, never serves playback, so
+  /// release builds keep the single-request path with no body logging.
+  static void _logEncryptionDiagnostics(
+    String reason,
+    String did, {
+    int? statusCode,
+    String? contentType,
+    Object? body,
+  }) {
     if (!kDebugMode) return;
-    String raw;
-    try {
-      final body = await HttpClient.instance.getText(
-        _apiDouyuEnc,
-        queryParameters: {'did': did},
-        header: requestHeaders(),
-      );
-      raw = body.length <= _diagnosticBodyLength ? body : '${body.substring(0, _diagnosticBodyLength)}…';
-    } catch (error) {
-      raw = 'retry failed: $error';
-    }
-    CoreLog.d('Douyu encryption $reason | did=$did | raw=$raw');
+    final parts = <String>[
+      'Douyu encryption $reason',
+      'did=$did',
+      if (statusCode != null) 'status=$statusCode',
+      if (contentType != null && contentType.isNotEmpty) 'contentType=$contentType',
+      if (body != null) 'body=${_bodySnippet(body)}',
+    ];
+    CoreLog.d(parts.join(' | '));
   }
 
   /// Creates the browser DID used by a single app process.

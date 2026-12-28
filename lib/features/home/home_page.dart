@@ -2,8 +2,10 @@ import 'dart:io';
 import 'dart:async';
 import 'dart:developer';
 
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter/services.dart';
 import 'package:livepool/core/index.dart';
+import 'package:livepool/core/logging/core_log.dart';
 import 'package:move_to_desktop/move_to_desktop.dart';
 import 'package:livepool/core/consts/app_consts.dart';
 import 'package:livepool/domains/live/presentation/areas/areas_page.dart';
@@ -38,6 +40,7 @@ class HomePage extends StatefulWidget {
 class _HomePageState extends State<HomePage> with AutomaticKeepAliveClientMixin, WidgetsBindingObserver {
   Timer? _resumeRefreshTimer;
   Timer? _updateCheckTimer;
+  final List<Timer> _memoryProbeTimers = <Timer>[];
   final FavoriteController favoriteController = Get.find<FavoriteController>();
   late final VoidCallback _favoriteTabListener;
   Worker? _savedMenuWorker;
@@ -102,6 +105,8 @@ class _HomePageState extends State<HomePage> with AutomaticKeepAliveClientMixin,
         if (mounted) unawaited(_checkForStartupUpdate());
       });
     });
+
+    _scheduleMemoryProbes();
 
     _favoriteTabListener = () {
       if (mounted) {
@@ -172,6 +177,28 @@ class _HomePageState extends State<HomePage> with AutomaticKeepAliveClientMixin,
         unawaited(Get.find<AreasController>().refreshCurrentData());
       }
     });
+  }
+
+  /// 首页基线内存探针（仅 debug）：冷启动后第 2/5/10 秒各打一条，记录进程
+  /// RSS 与 Flutter 解码图缓存（容量/上限/未完成加载数）。用 `hilog | grep
+  /// HomeMemory` 就能看出首页那几百 MB 是图片解码缓存还是别的东西，不用再
+  /// 依赖真机上的 `--mem-smaps` 逐段采样。
+  void _scheduleMemoryProbes() {
+    if (!kDebugMode) return;
+    for (final int seconds in const <int>[2, 5, 10]) {
+      _memoryProbeTimers.add(
+        Timer(Duration(seconds: seconds), () {
+          if (!mounted) return;
+          final cache = PaintingBinding.instance.imageCache;
+          int toMb(int bytes) => bytes ~/ (1024 * 1024);
+          CoreLog.d(
+            'HomeMemory +${seconds}s rss=${toMb(ProcessInfo.currentRss)}MB '
+            'imageCache=${toMb(cache.currentSizeBytes)}/${toMb(cache.maximumSizeBytes)}MB '
+            'entries=${cache.currentSize}/${cache.maximumSize} live=${cache.liveImageCount}',
+          );
+        }),
+      );
+    }
   }
 
   void _syncInitialIndex() {
@@ -331,6 +358,10 @@ class _HomePageState extends State<HomePage> with AutomaticKeepAliveClientMixin,
     _savedMenuWorker?.dispose();
     _resumeRefreshTimer?.cancel();
     _updateCheckTimer?.cancel();
+    for (final Timer timer in _memoryProbeTimers) {
+      timer.cancel();
+    }
+    _memoryProbeTimers.clear();
     super.dispose();
   }
 }
