@@ -1,5 +1,45 @@
 [
   {
+    "version": "1.5.0-build.10",
+    "title": "LivePool v1.5.0-build.10",
+    "date": "2026-12-29",
+    "github": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.5.0-build.10",
+    "author": {
+      "name": "YANGYBoom",
+      "avatar": "https://avatars.githubusercontent.com/u/17266013?v=4",
+      "profile": "https://github.com/YANGYBoom"
+    },
+    "changelog": "## v1.5.0\n\n### 新增\n\n- **跟随系统字号**：主题定制页新增「跟随系统字号」开关（默认关闭）；开启后系统字号倍率与应用内倍率叠加，最终限制在 0.5–3.0 之间，系统字体大小调整后实时生效。\n\n### 修复\n\n- **鸿蒙剪贴板粘贴**：补充剪贴板读取权限声明，修复输入框长按或系统级粘贴无反应。\n- **多人连麦分屏识别**：修正「1 大格 + 侧边小网格」识别失败退回单人的问题；入口文案由「多屏」统一为「分屏」/「Split」。\n- **分屏选择面板缩略图溢出**：缩略图保持真实画面比例并限制在屏幕高度 42% 以内，竖屏比例叠加两格时不再把「恢复整幅画面」按钮顶出屏幕。\n- **九宫格小格标题溢出**：3×3 小格标题与「声音来源」标记支持收缩省略，窄格不再溢出；多路播放失败原因归类为「暂无可用线路 / 网络较慢已超时 / 播放器异常 / 主播已下播 / 请稍后重试」，原始异常写入日志。\n- **macOS 标题栏遮挡**：设置页、播放页为原生窗口按钮让出顶部空间，全屏时自动收起。\n- **斗鱼过期登录态**：登录态过期时改走游客请求，不再影响可播线路拉取。\n- **Android 构建配置**：修正已废弃的 ProGuard 默认文件引用，适配新版 Android Gradle Plugin。\n\n### 验证\n\n- 受影响改动定向测试通过；`flutter analyze` 改动文件 0 issues。\n- release HAP 构建成功（`BUILD_MODE=release bash tool/build_hap.sh`，versionName `1.5.0` / versionCode `10`）。\n- 归档：`build/release_assets/LivePool-1.5.0-unsigned.hap`，57899518 字节，SHA-256：`8d67356ac1797e82471de37f679554615589dda27d1c3f7c095c3e0f4ec01b48`。\n\n> 本 Release 提供的 HAP 为未签名包（release 模式构建），下载后需自行签名再安装。",
+    "files": [
+      {
+        "name": "LivePool-1.5.0-unsigned.hap",
+        "size": "55.22mb",
+        "downloads": 26,
+        "url": "https://github.com/YANGYBoom/LivePool/releases/download/v1.5.0-build.10/LivePool-1.5.0-unsigned.hap"
+      }
+    ]
+  },
+  {
+    "version": "1.4.0-build.9",
+    "title": "LivePool v1.4.0-build.9",
+    "date": "2026-12-28",
+    "github": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.4.0-build.9",
+    "author": {
+      "name": "YANGYBoom",
+      "avatar": "https://avatars.githubusercontent.com/u/17266013?v=4",
+      "profile": "https://github.com/YANGYBoom"
+    },
+    "changelog": "## v1.4.0\n\n### 新增\n\n- **播放页固定静音开关**：播放页菜单内可直接开关固定静音，不必再进设置页；与全局「固定静音」共享同一状态，进入房间即生效。\n\n### 修复\n\n- **网页直播间静音兜底**：网页房间的固定静音改由 ArkWeb 内核静音接管，页面内切换或重载后也不会漏音。\n- **小窗回前台追直播**：小窗回到前台后重新开流并对齐直播最新画面，避免前台播放落后于小窗进度。\n\n### 验证\n\n- 受影响改动定向测试通过；`flutter analyze` 改动文件 0 issues。\n- release HAP 构建成功（`BUILD_MODE=release bash tool/build_hap.sh`，versionName `1.4.0` / versionCode `9`）。\n- 归档：`build/release_assets/LivePool-1.4.0-unsigned.hap`，57,532,765 字节，SHA-256：`73a35f5fc3859de8b59866c34132ef78ffaab7628796ff88da3d5c2033be9628`。\n\n> 本 Release 提供的 HAP 为未签名包（release 模式构建），下载后需自行签名再安装。",
+    "files": [
+      {
+        "name": "LivePool-1.4.0-unsigned.hap",
+        "size": "54.87mb",
+        "downloads": 63,
+        "url": "https://github.com/YANGYBoom/LivePool/releases/download/v1.4.0-build.9/LivePool-1.4.0-unsigned.hap"
+      }
+    ]
+  },
+  {
     "version": "1.3.0-build.8",
     "title": "LivePool v1.3.0-build.8",
     "date": "2026-12-25",
@@ -14,7 +54,7 @@
       {
         "name": "LivePool-1.3.0-unsigned.hap",
         "size": "55.17mb",
-        "downloads": 136,
+        "downloads": 163,
         "url": "https://github.com/YANGYBoom/LivePool/releases/download/v1.3.0-build.8/LivePool-1.3.0-unsigned.hap"
       }
     ]
@@ -34,7 +74,7 @@
       {
         "name": "LivePool-1.2.0-unsigned.hap",
         "size": "55.06mb",
-        "downloads": 83,
+        "downloads": 86,
         "url": "https://github.com/YANGYBoom/LivePool/releases/download/v1.2.0-build.7/LivePool-1.2.0-unsigned.hap"
       }
     ]
@@ -54,7 +94,7 @@
       {
         "name": "LivePool-1.1.0-unsigned.hap",
         "size": "54.87mb",
-        "downloads": 112,
+        "downloads": 113,
         "url": "https://github.com/YANGYBoom/LivePool/releases/download/v1.1.0/LivePool-1.1.0-unsigned.hap"
       }
     ]
