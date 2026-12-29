@@ -11,12 +11,7 @@ import 'package:livepool/domains/live/presentation/widgets/platform_tab.dart';
 /// double the gutter and push the first chip to 32 px - see the alignment test
 /// in `areas_page_alignment_test.dart`.
 class PlatformDropdownSelector extends StatefulWidget {
-  const PlatformDropdownSelector({
-    super.key,
-    required this.sites,
-    required this.controller,
-    this.allSites,
-  });
+  const PlatformDropdownSelector({super.key, required this.sites, required this.controller, this.allSites});
 
   final List<Site> sites;
   final TabController controller;
@@ -86,11 +81,8 @@ class _PlatformDropdownSelectorState extends State<PlatformDropdownSelector> {
       isScrollControlled: true,
       useSafeArea: true,
       backgroundColor: Colors.transparent,
-      builder: (BuildContext context) => _PlatformPickerSheet(
-        enabledSites: widget.sites,
-        moreSites: moreSites,
-        selectedId: selectedId,
-      ),
+      builder: (BuildContext context) =>
+          _PlatformPickerSheet(enabledSites: widget.sites, moreSites: moreSites, selectedId: selectedId),
     );
     if (!mounted || picked == null) return;
     final int existingIndex = widget.sites.indexWhere((Site site) => site.id == picked.id);
@@ -113,7 +105,8 @@ class _PlatformDropdownSelectorState extends State<PlatformDropdownSelector> {
     final TabController controller = widget.controller;
     if (sites.isEmpty || controller.length == 0) return const SizedBox.shrink();
     final ColorScheme colors = Theme.of(context).colorScheme;
-    final bool nightHall = SettingsService.to.theme.isNightHall;
+    // GetX 未注册 SettingsService 的纯组件测试/预览场景按经典样式渲染。
+    final bool nightHall = Get.isRegistered<SettingsService>() && SettingsService.to.theme.isNightHall;
     final double height = PlatformDropdownSelector.heightFor(context);
     return AnimatedBuilder(
       animation: controller,
@@ -141,40 +134,23 @@ class _PlatformDropdownSelectorState extends State<PlatformDropdownSelector> {
                 tabs: List.generate(sites.length, (int index) {
                   final bool selected = index == controller.index;
                   if (nightHall) {
-                    // 夜场放映厅：细下划线平台页签，选中项池青短线 + 亮色文字。
+                    // 夜场放映厅：只靠文字明暗/字重区分选中项，不加下划线小横条，
+                    // 并让平台文字与右侧「选择平台」按钮在同一垂直中线上。
                     return Tab(
                       height: height,
                       child: Padding(
                         padding: const EdgeInsets.only(right: 20),
-                        child: Column(
+                        child: Row(
                           mainAxisAlignment: MainAxisAlignment.center,
-                          mainAxisSize: MainAxisSize.min,
+                          mainAxisSize: MainAxisSize.max,
                           children: <Widget>[
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                PlatformLogo(site: sites[index], size: 18),
-                                const SizedBox(width: 7),
-                                Text(
-                                  sites[index].name,
-                                  style: const TextStyle(fontSize: 14, height: 1.4).copyWith(
-                                    color: selected ? colors.onSurface : colors.onSurfaceVariant,
-                                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 6),
-                            AnimatedContainer(
-                              duration: const Duration(milliseconds: 160),
-                              height: 2.5,
-                              width: selected ? 22 : 0,
-                              decoration: BoxDecoration(
-                                color: colors.primary,
-                                borderRadius: BorderRadius.circular(2),
-                                boxShadow: selected
-                                    ? <BoxShadow>[BoxShadow(color: colors.primary.withValues(alpha: 0.75), blurRadius: 8)]
-                                    : null,
+                            PlatformLogo(site: sites[index], size: 18),
+                            const SizedBox(width: 7),
+                            Text(
+                              sites[index].name,
+                              style: const TextStyle(fontSize: 14, height: 1.4).copyWith(
+                                color: selected ? colors.onSurface : colors.onSurfaceVariant,
+                                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                               ),
                             ),
                           ],
@@ -228,11 +204,7 @@ class _PlatformDropdownSelectorState extends State<PlatformDropdownSelector> {
 }
 
 class _PlatformPickerSheet extends StatefulWidget {
-  const _PlatformPickerSheet({
-    required this.enabledSites,
-    required this.moreSites,
-    required this.selectedId,
-  });
+  const _PlatformPickerSheet({required this.enabledSites, required this.moreSites, required this.selectedId});
 
   final List<Site> enabledSites;
   final List<Site> moreSites;
@@ -275,111 +247,111 @@ class _PlatformPickerSheetState extends State<_PlatformPickerSheet> {
         child: SizedBox(
           height: sheetHeight,
           child: Column(
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 10, bottom: 4),
-              child: Container(
-                width: 36,
-                height: 4,
-                decoration: BoxDecoration(
-                  color: colors.onSurfaceVariant.withValues(alpha: 0.25),
-                  borderRadius: BorderRadius.circular(2),
+            children: [
+              Padding(
+                padding: const EdgeInsets.only(top: 10, bottom: 4),
+                child: Container(
+                  width: 36,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: colors.onSurfaceVariant.withValues(alpha: 0.25),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
                 ),
               ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(20, 4, 8, 4),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      i18nOr('platform_picker_title', '选择直播平台'),
-                      style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 8, 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        i18nOr('platform_picker_title', '选择直播平台'),
+                        style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    IconButton(
+                      key: const ValueKey('platform-picker-close'),
+                      tooltip: i18nOr('close', '关闭'),
+                      onPressed: () => Navigator.of(context).pop(),
+                      icon: const Icon(Icons.close_rounded),
+                    ),
+                  ],
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+                child: TextField(
+                  key: const ValueKey('platform-search-field'),
+                  controller: _searchController,
+                  // 不要自动拉起键盘：先让用户看清平台列表，只有主动点输入框才聚焦弹键盘。
+                  autofocus: false,
+                  textInputAction: TextInputAction.search,
+                  onChanged: (String value) => setState(() => _query = value),
+                  decoration: InputDecoration(
+                    isDense: true,
+                    hintText: i18nOr('platform_search_hint', '搜索平台'),
+                    prefixIcon: const Icon(Icons.search_rounded, size: 20),
+                    suffixIcon: _query.isEmpty
+                        ? null
+                        : IconButton(
+                            key: const ValueKey('platform-search-clear'),
+                            tooltip: i18nOr('clear', '清空'),
+                            onPressed: () {
+                              _searchController.clear();
+                              setState(() => _query = '');
+                            },
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                          ),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                    border: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.4)),
+                    ),
+                    enabledBorder: OutlineInputBorder(
+                      borderRadius: BorderRadius.circular(14),
+                      borderSide: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.4)),
                     ),
                   ),
-                  IconButton(
-                    key: const ValueKey('platform-picker-close'),
-                    tooltip: i18nOr('close', '关闭'),
-                    onPressed: () => Navigator.of(context).pop(),
-                    icon: const Icon(Icons.close_rounded),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
-              child: TextField(
-                key: const ValueKey('platform-search-field'),
-                controller: _searchController,
-                // 不要自动拉起键盘：先让用户看清平台列表，只有主动点输入框才聚焦弹键盘。
-                autofocus: false,
-                textInputAction: TextInputAction.search,
-                onChanged: (String value) => setState(() => _query = value),
-                decoration: InputDecoration(
-                  isDense: true,
-                  hintText: i18nOr('platform_search_hint', '搜索平台'),
-                  prefixIcon: const Icon(Icons.search_rounded, size: 20),
-                  suffixIcon: _query.isEmpty
-                      ? null
-                      : IconButton(
-                          key: const ValueKey('platform-search-clear'),
-                          tooltip: i18nOr('clear', '清空'),
-                          onPressed: () {
-                            _searchController.clear();
-                            setState(() => _query = '');
-                          },
-                          icon: const Icon(Icons.close_rounded, size: 18),
-                        ),
-                  contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.4)),
-                  ),
-                  enabledBorder: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(14),
-                    borderSide: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.4)),
-                  ),
                 ),
               ),
-            ),
-            Expanded(
-              child: SingleChildScrollView(
-                key: const ValueKey('platform-picker-scroll'),
-                padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
-                child: enabled.isEmpty && more.isEmpty
-                    ? Padding(
-                        padding: const EdgeInsets.symmetric(vertical: 40),
-                        child: Center(
-                          child: Text(
-                            i18nOr('platform_search_empty', '没有匹配的平台'),
-                            key: const ValueKey('platform-search-empty'),
-                            style: theme.textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
+              Expanded(
+                child: SingleChildScrollView(
+                  key: const ValueKey('platform-picker-scroll'),
+                  padding: const EdgeInsets.fromLTRB(8, 0, 8, 16),
+                  child: enabled.isEmpty && more.isEmpty
+                      ? Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 40),
+                          child: Center(
+                            child: Text(
+                              i18nOr('platform_search_empty', '没有匹配的平台'),
+                              key: const ValueKey('platform-search-empty'),
+                              style: theme.textTheme.bodyMedium?.copyWith(color: colors.onSurfaceVariant),
+                            ),
                           ),
+                        )
+                      : Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            if (enabled.isNotEmpty)
+                              ..._buildSection(
+                                context,
+                                title: i18nOr('platform_enabled_group', '已启用'),
+                                sites: enabled,
+                                isMore: false,
+                              ),
+                            if (more.isNotEmpty)
+                              ..._buildSection(
+                                context,
+                                title: i18nOr('platform_more_group', '更多平台'),
+                                sites: more,
+                                isMore: true,
+                              ),
+                          ],
                         ),
-                      )
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          if (enabled.isNotEmpty)
-                            ..._buildSection(
-                              context,
-                              title: i18nOr('platform_enabled_group', '已启用'),
-                              sites: enabled,
-                              isMore: false,
-                            ),
-                          if (more.isNotEmpty)
-                            ..._buildSection(
-                              context,
-                              title: i18nOr('platform_more_group', '更多平台'),
-                              sites: more,
-                              isMore: true,
-                            ),
-                        ],
-                      ),
+                ),
               ),
-            ),
-          ],
-        ),
+            ],
+          ),
         ),
       ),
     );
@@ -399,10 +371,7 @@ class _PlatformPickerSheetState extends State<_PlatformPickerSheet> {
         child: Text(
           '$title (${sites.length})',
           key: ValueKey(isMore ? 'platform-more-header' : 'platform-enabled-header'),
-          style: theme.textTheme.labelMedium?.copyWith(
-            color: colors.onSurfaceVariant,
-            fontWeight: FontWeight.w600,
-          ),
+          style: theme.textTheme.labelMedium?.copyWith(color: colors.onSurfaceVariant, fontWeight: FontWeight.w600),
         ),
       ),
       for (final Site site in sites)
