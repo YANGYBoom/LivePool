@@ -1,23 +1,23 @@
 {
-  "version": "1.4.0",
-  "build_number": 9,
-  "version_num": 1040000,
+  "version": "1.5.0",
+  "build_number": 10,
+  "version_num": 1050000,
   "android_abis": [
     "armeabi-v7a",
     "arm64-v8a",
     "x86_64"
   ],
-  "version_desc": "version: 1.4.0\n版本更新：\n- 播放页菜单新增固定静音开关\n- 网页直播间的固定静音改由 ArkWeb 内核兜底，切页面也不漏音\n- 小窗回到前台后重新开流，直接对齐直播最新画面",
+  "version_desc": "version: 1.5.0\n版本更新：\n- 新增「跟随系统字号」开关，系统字号可与应用内倍率叠加\n- 修复鸿蒙输入框系统级粘贴无反应，补充剪贴板读取权限\n- 修复多人连麦分屏识别、分屏选择面板与九宫格小格标题溢出\n- macOS 页面为原生窗口按钮让出标题栏高度",
   "prerelease": false,
-  "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.4.0-build.9",
+  "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.5.0-build.10",
   "platforms": {
     "android": {
-      "version": "1.4.0",
-      "build_number": 9,
-      "version_num": 1040000,
-      "version_desc": "version: 1.4.0\n版本更新：\n- 播放页菜单新增固定静音开关\n- 网页直播间的固定静音改由 ArkWeb 内核兜底，切页面也不漏音\n- 小窗回到前台后重新开流，直接对齐直播最新画面",
+      "version": "1.5.0",
+      "build_number": 10,
+      "version_num": 1050000,
+      "version_desc": "version: 1.5.0\n版本更新：\n- 新增「跟随系统字号」开关，系统字号可与应用内倍率叠加\n- 修复鸿蒙输入框系统级粘贴无反应，补充剪贴板读取权限\n- 修复多人连麦分屏识别、分屏选择面板与九宫格小格标题溢出\n- macOS 页面为原生窗口按钮让出标题栏高度",
       "prerelease": false,
-      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.4.0-build.9",
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.5.0-build.10",
       "android_abis": [
         "armeabi-v7a",
         "arm64-v8a",
@@ -25,37 +25,37 @@
       ]
     },
     "windows": {
-      "version": "1.4.0",
-      "build_number": 9,
-      "version_num": 1040000,
-      "version_desc": "version: 1.4.0\n版本更新：\n- 播放页菜单新增固定静音开关\n- 网页直播间的固定静音改由 ArkWeb 内核兜底，切页面也不漏音\n- 小窗回到前台后重新开流，直接对齐直播最新画面",
+      "version": "1.5.0",
+      "build_number": 10,
+      "version_num": 1050000,
+      "version_desc": "version: 1.5.0\n版本更新：\n- 新增「跟随系统字号」开关，系统字号可与应用内倍率叠加\n- 修复鸿蒙输入框系统级粘贴无反应，补充剪贴板读取权限\n- 修复多人连麦分屏识别、分屏选择面板与九宫格小格标题溢出\n- macOS 页面为原生窗口按钮让出标题栏高度",
       "prerelease": false,
-      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.4.0-build.9",
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.5.0-build.10",
       "windows_msix_available": false
     },
     "linux": {
-      "version": "1.4.0",
-      "build_number": 9,
-      "version_num": 1040000,
-      "version_desc": "version: 1.4.0\n版本更新：\n- 播放页菜单新增固定静音开关\n- 网页直播间的固定静音改由 ArkWeb 内核兜底，切页面也不漏音\n- 小窗回到前台后重新开流，直接对齐直播最新画面",
+      "version": "1.5.0",
+      "build_number": 10,
+      "version_num": 1050000,
+      "version_desc": "version: 1.5.0\n版本更新：\n- 新增「跟随系统字号」开关，系统字号可与应用内倍率叠加\n- 修复鸿蒙输入框系统级粘贴无反应，补充剪贴板读取权限\n- 修复多人连麦分屏识别、分屏选择面板与九宫格小格标题溢出\n- macOS 页面为原生窗口按钮让出标题栏高度",
       "prerelease": false,
-      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.4.0-build.9"
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.5.0-build.10"
     },
     "macos": {
-      "version": "1.4.0",
-      "build_number": 9,
-      "version_num": 1040000,
-      "version_desc": "version: 1.4.0\n版本更新：\n- 播放页菜单新增固定静音开关\n- 网页直播间的固定静音改由 ArkWeb 内核兜底，切页面也不漏音\n- 小窗回到前台后重新开流，直接对齐直播最新画面",
+      "version": "1.5.0",
+      "build_number": 10,
+      "version_num": 1050000,
+      "version_desc": "version: 1.5.0\n版本更新：\n- 新增「跟随系统字号」开关，系统字号可与应用内倍率叠加\n- 修复鸿蒙输入框系统级粘贴无反应，补充剪贴板读取权限\n- 修复多人连麦分屏识别、分屏选择面板与九宫格小格标题溢出\n- macOS 页面为原生窗口按钮让出标题栏高度",
       "prerelease": false,
-      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.4.0-build.9"
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.5.0-build.10"
     },
     "ios": {
-      "version": "1.4.0",
-      "build_number": 9,
-      "version_num": 1040000,
-      "version_desc": "version: 1.4.0\n版本更新：\n- 播放页菜单新增固定静音开关\n- 网页直播间的固定静音改由 ArkWeb 内核兜底，切页面也不漏音\n- 小窗回到前台后重新开流，直接对齐直播最新画面",
+      "version": "1.5.0",
+      "build_number": 10,
+      "version_num": 1050000,
+      "version_desc": "version: 1.5.0\n版本更新：\n- 新增「跟随系统字号」开关，系统字号可与应用内倍率叠加\n- 修复鸿蒙输入框系统级粘贴无反应，补充剪贴板读取权限\n- 修复多人连麦分屏识别、分屏选择面板与九宫格小格标题溢出\n- macOS 页面为原生窗口按钮让出标题栏高度",
       "prerelease": false,
-      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.4.0-build.9"
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.5.0-build.10"
     }
   }
 }
