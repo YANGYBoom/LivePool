@@ -27,6 +27,16 @@ HomeBottomNavStyle? homeBottomNavStyleFromKey(String key) {
   };
 }
 
+/// Bottom padding shared by the Flutter-drawn bars.
+///
+/// On HarmonyOS the classic bar is the native `GlassNavBar`, whose visual
+/// bottom always sits 16vp above the screen bottom. Custom bars must use the
+/// same 16vp there: adding `MediaQuery.padding.bottom` on top pushed them ~20vp
+/// higher, so switching styles changed the gap to the system navigation bar.
+double _bottomPad(double fallback) {
+  return GlassNavBar.isSupported ? 16 : fallback;
+}
+
 /// Flutter-drawn home bottom bar used when the user picks a non-classic style.
 ///
 /// It floats over the page body (same contract as the HarmonyOS native glass
@@ -113,7 +123,7 @@ class _MinimalBar extends StatelessWidget {
         color: colors.surface.withValues(alpha: 0.96),
         border: Border(top: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.32), width: 0.6)),
       ),
-      padding: EdgeInsets.fromLTRB(8, 6, 8, 6 + bottomInset),
+      padding: EdgeInsets.fromLTRB(8, 6, 8, _bottomPad(6 + bottomInset)),
       child: Row(
         children: [
           for (int i = 0; i < entries.length; i++)
@@ -189,7 +199,7 @@ class _CapsuleBar extends StatelessWidget {
     final Color idle = colors.onSurfaceVariant.withValues(alpha: 0.82);
 
     return Padding(
-      padding: EdgeInsets.fromLTRB(14, 0, 14, 12 + bottomInset),
+      padding: EdgeInsets.fromLTRB(14, 0, 14, _bottomPad(12 + bottomInset)),
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.end,
@@ -313,7 +323,7 @@ class _LiquidBar extends StatelessWidget {
               top: BorderSide(color: colors.outlineVariant.withValues(alpha: dark ? 0.2 : 0.4), width: 0.6),
             ),
           ),
-          padding: EdgeInsets.fromLTRB(8, 6, 8, 6 + bottomInset),
+          padding: EdgeInsets.fromLTRB(8, 6, 8, _bottomPad(6 + bottomInset)),
           child: Row(
             children: [
               for (int i = 0; i < entries.length; i++)
@@ -451,10 +461,7 @@ class _NightDockBar extends StatelessWidget {
       }
     }
 
-    // 鸿蒙经典底栏是原生 GlassNavBar（距屏底固定 16vp），夜场 dock 必须与它
-    // 同一底部间距；MediaQuery 的 bottomInset 会把 dock 再抬高约 20vp，两者并排
-    // 切换时就会被看出「底部与导航条间距不一致」。其它平台仍避让系统手势区。
-    final double bottomPad = GlassNavBar.isSupported ? 16 : 12 + bottomInset;
+    final double bottomPad = _bottomPad(12 + bottomInset);
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 0, 16, bottomPad),
       child: SizedBox(
