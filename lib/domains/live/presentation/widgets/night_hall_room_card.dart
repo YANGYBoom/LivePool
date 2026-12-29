@@ -113,11 +113,17 @@ class NightHallRoomCard extends StatelessWidget {
                     ),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: <Widget>[
-                        Container(
-                          width: 5,
-                          height: 5,
-                          decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                        // 文字行盒含下沉的字体度量，视觉字心比行盒中心低约 0.6vp；
+                        // 圆点跟着下移同样距离，才和 LIVE 大写字母看起来居中对齐。
+                        Transform.translate(
+                          offset: const Offset(0, 0.6),
+                          child: Container(
+                            width: 5,
+                            height: 5,
+                            decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+                          ),
                         ),
                         const SizedBox(width: 4),
                         const Text(
