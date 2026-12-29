@@ -44,6 +44,18 @@
       {"name" :  "ohos.permission.KEEP_BACKGROUND_RUNNING"},
       // 备份目录选择后持久化目录访问授权。
       {"name" :  "ohos.permission.FILE_ACCESS_PERSIST"},
+      // 系统级「粘贴」（长按输入框 → 粘贴 / 全选 → 粘贴）走 Flutter 平台通道
+      // Clipboard.getData → 鸿蒙引擎 PlatformPlugin.getClipboardData，后者会
+      // requestPermissionsFromUser 申请该权限；不声明时授权结果恒为 2（无效请求），
+      // 引擎返回 null，系统粘贴静默失效（只剩输入法自己的剪贴板面板可用）。
+      {
+        "name": "ohos.permission.READ_PASTEBOARD",
+        "reason": "$string:reason_read_pasteboard",
+        "usedScene": {
+          "abilities": ["EntryAbility"],
+          "when": "inuse"
+        }
+      },
     ],
     // 强制启用沉浸光感材质：系统若按算力档位/省电策略把材质降到最低，
     // 悬浮底栏会退化成一个纯色块，失去液态玻璃观感。enable 可保证始终渲染材质。

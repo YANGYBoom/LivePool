@@ -11,6 +11,10 @@
     {
       "name": "EntryAbility_label",
       "value": "LivePool"
+    },
+    {
+      "name": "reason_read_pasteboard",
+      "value": "Allow reading system clipboard to paste text into input fields"
     }
   ]
 }

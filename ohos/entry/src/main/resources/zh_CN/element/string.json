@@ -11,6 +11,10 @@
     {
       "name": "EntryAbility_label",
       "value": "LivePool"
+    },
+    {
+      "name": "reason_read_pasteboard",
+      "value": "允许读取系统剪贴板，用于输入框粘贴文本"
     }
   ]
 }
