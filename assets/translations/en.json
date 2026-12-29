@@ -3141,5 +3141,11 @@
   "live_start_notification_settings_failed": "Cannot open notification settings; enable it under Settings → Notifications manually",
   "live_start_notification_started_title": "{name} is live",
   "live_start_notification_started_body": "{name} is live now",
-  "live_start_notification_test_body_room": "Notifications are working. Tap to open {name}'s live room."
+  "live_start_notification_test_body_room": "Notifications are working. Tap to open {name}'s live room.",
+  "bottom_nav_style_settings": "Bottom navigation bar",
+  "bottom_nav_style_settings_desc": "Choose how the home bottom bar looks; Classic keeps the platform bar",
+  "bottom_nav_style_classic": "Classic",
+  "bottom_nav_style_minimal": "Minimal text",
+  "bottom_nav_style_capsule": "Capsule",
+  "bottom_nav_style_liquid": "Liquid glass"
 }

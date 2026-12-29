@@ -30,6 +30,7 @@ class ThemeSettingsController extends GetxController {
   final RxDouble crossAxisSpacing = hiveDouble('crossAxisSpacing', defaultSpacing);
   final RxDouble mainAxisSpacing = hiveDouble('mainAxisSpacing', defaultSpacing);
   final RxString loadingStyle = hiveString('loadingStyle', AppConsts.defaultLoadingStyleKey);
+  final RxString bottomNavStyle = hiveString('bottomNavStyle', AppConsts.defaultBottomNavStyleKey);
   final RxString loadingStyleColorSwitch = hiveString('loadingStyleColorSwitch', '');
 
   String get resolvedThemeModeName => normalizeThemeMode(themeModeName.v);
@@ -54,6 +55,7 @@ class ThemeSettingsController extends GetxController {
   double get liveGridCrossAxisSpacing => resolvedCrossAxisSpacing < 12 ? 12 : resolvedCrossAxisSpacing;
   double get liveGridMainAxisSpacing => resolvedMainAxisSpacing < 16 ? 16 : resolvedMainAxisSpacing;
   String get resolvedLoadingStyle => normalizeLoadingStyle(loadingStyle.v);
+  String get resolvedBottomNavStyle => normalizeBottomNavStyle(bottomNavStyle.v);
   String get resolvedLoadingStyleColorHex => normalizeLoadingStyleColor(loadingStyleColorSwitch.v);
   Color? get loadingStyleColor {
     final hex = resolvedLoadingStyleColorHex;
@@ -74,6 +76,7 @@ class ThemeSettingsController extends GetxController {
       ever<String>(themePresetName, (value) => _repairString(themePresetName, value, normalizeThemePreset)),
       ever<String>(languageName, (value) => _repairString(languageName, value, normalizeLanguage)),
       ever<String>(loadingStyle, (value) => _repairString(loadingStyle, value, normalizeLoadingStyle)),
+      ever<String>(bottomNavStyle, (value) => _repairString(bottomNavStyle, value, normalizeBottomNavStyle)),
       ever<String>(
         loadingStyleColorSwitch,
         (value) => _repairString(loadingStyleColorSwitch, value, normalizeLoadingStyleColor),
@@ -137,6 +140,15 @@ class ThemeSettingsController extends GetxController {
     return _loadingStyleKeys.contains(normalized) ? normalized : AppConsts.defaultLoadingStyleKey;
   }
 
+  static String normalizeBottomNavStyle(String value) {
+    final String normalized = value.trim().toLowerCase();
+    return AppConsts.bottomNavStyleKeys.contains(normalized) ? normalized : AppConsts.defaultBottomNavStyleKey;
+  }
+
+  void changeBottomNavStyle(String style) {
+    bottomNavStyle.v = normalizeBottomNavStyle(style);
+  }
+
   static double normalizeSpacing(num value) {
     final converted = value.toDouble();
     if (!converted.isFinite) return defaultSpacing;
@@ -158,6 +170,7 @@ class ThemeSettingsController extends GetxController {
     mainAxisSpacing.v = resolvedMainAxisSpacing;
     loadingStyle.v = resolvedLoadingStyle;
     loadingStyleColorSwitch.v = resolvedLoadingStyleColorHex;
+    bottomNavStyle.v = resolvedBottomNavStyle;
   }
 
   void _repairString(RxString setting, String value, String Function(String) normalize) {

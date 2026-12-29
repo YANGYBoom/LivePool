@@ -4,6 +4,7 @@ import 'package:livepool/core/consts/app_consts.dart';
 import 'package:livepool/core/platform/glass_nav_bar.dart';
 import 'package:livepool/core/player/presentation/popup_route_tracker.dart';
 import 'package:livepool/features/browser/browser_controller.dart';
+import 'package:livepool/features/home/home_bottom_nav.dart';
 
 /// 手机端首页外壳。
 ///
@@ -33,6 +34,7 @@ class _HomeMobileViewState extends State<HomeMobileView> {
   /// 后，`_visible` 回到默认 true，而原生侧可能还停在隐藏状态；这时值没变化，
   /// 就再也不会推 true，底栏会一直消失到下一次进出直播间。首帧无条件推一次。
   bool _synced = false;
+  bool _customBarActive = false;
   Worker? _popupWorker;
   Worker? _browserWorker;
 
@@ -67,11 +69,13 @@ class _HomeMobileViewState extends State<HomeMobileView> {
     // The native ArkTS bar floats above Flutter routes and cannot be covered by
     // Dialog/BottomSheet overlays. Hide it for every popup route, then restore
     // it when the final nested popup closes.
-    final bool visible = shouldShowHomeGlassNavBar(
-      homeCovered: HomeRouteCoverage.covered.value,
-      openPopupCount: PopupRouteTracker.openPopups.value,
-      browserShowingWebsite: BrowserController.isShowingWebsite.value,
-    );
+    final bool visible =
+        !_customBarActive &&
+        shouldShowHomeGlassNavBar(
+          homeCovered: HomeRouteCoverage.covered.value,
+          openPopupCount: PopupRouteTracker.openPopups.value,
+          browserShowingWebsite: BrowserController.isShowingWebsite.value,
+        );
     if (visible == _visible && _synced) return;
     _visible = visible;
     _synced = true;
@@ -98,6 +102,71 @@ class _HomeMobileViewState extends State<HomeMobileView> {
       case HomeMenu.browser:
         return i18n('browser_title');
     }
+  }
+
+  IconData? _iconOf(HomeMenu menu, {required bool selected}) {
+    switch (menu) {
+      case HomeMenu.favorites:
+        return selected ? Remix.heart_3_fill : Remix.heart_3_line;
+      case HomeMenu.popular:
+        return selected ? Remix.home_5_fill : Remix.home_5_line;
+      case HomeMenu.areas:
+        return selected ? Remix.apps_2_fill : Remix.apps_2_line;
+      case HomeMenu.record:
+        return selected ? Remix.download_2_fill : Remix.download_2_line;
+      case HomeMenu.settings:
+        return selected ? Remix.user_3_fill : Remix.user_3_line;
+      case HomeMenu.browser:
+        return selected ? Remix.compass_3_fill : Remix.compass_3_line;
+    }
+  }
+
+  /// 按当前栏目配置生成 Flutter 自绘底栏的条目与真实页签映射。
+  ({List<HomeNavEntry> entries, List<int> realIndexes}) _collectNavEntries() {
+    final List<HomeNavEntry> entries = <HomeNavEntry>[];
+    final List<int> realIndexes = <int>[];
+    for (String id in HomeMenu.mobileIds(SettingsService.to.app.savedMenuIds.v)) {
+      final menu = HomeMenu.fromId(id);
+      if (menu == null) continue;
+      realIndexes.add(menu.index);
+      entries.add(
+        HomeNavEntry(
+          key: menu.id,
+          icon: _iconOf(menu, selected: false)!,
+          selectedIcon: _iconOf(menu, selected: true)!,
+          label: _labelOf(menu),
+        ),
+      );
+    }
+    return (entries: entries, realIndexes: realIndexes);
+  }
+
+  /// 非经典样式时悬浮在页面主体之上的 Flutter 底栏（三种样式由 [HomeBottomNavBar] 绘制）。
+  Widget _buildCustomBar(HomeBottomNavStyle style) {
+    return Obx(() {
+      final ({List<HomeNavEntry> entries, List<int> realIndexes}) data = _collectNavEntries();
+      if (data.entries.length <= 1) return const SizedBox.shrink();
+      int selected = data.realIndexes.indexOf(widget.index);
+      if (selected == -1) selected = 0;
+      final bool multiViewEnabled = SettingsService.to.app.enableMultiView.v;
+      return Positioned(
+        left: 0,
+        right: 0,
+        bottom: 0,
+        child: HomeBottomNavBar(
+          style: style,
+          entries: data.entries,
+          selectedIndex: selected,
+          bottomInset: MediaQuery.paddingOf(context).bottom,
+          onSelected: (int virtualIndex) {
+            if (virtualIndex >= 0 && virtualIndex < data.realIndexes.length) {
+              widget.onDestinationSelected(data.realIndexes[virtualIndex]);
+            }
+          },
+          onMultiview: multiViewEnabled ? () => AppNavigator.toMultiview() : null,
+        ),
+      );
+    });
   }
 
   Widget _buildMaterialBar() {
@@ -192,10 +261,35 @@ class _HomeMobileViewState extends State<HomeMobileView> {
   @override
   Widget build(BuildContext context) {
     if (!GlassNavBar.isSupported) {
-      return Scaffold(bottomNavigationBar: _buildMaterialBar(), body: widget.body);
+      return Obx(() {
+        final HomeBottomNavStyle? customStyle = homeBottomNavStyleFromKey(
+          SettingsService.to.theme.resolvedBottomNavStyle,
+        );
+        if (customStyle != null) {
+          return Scaffold(body: Stack(children: <Widget>[widget.body, _buildCustomBar(customStyle)]));
+        }
+        return Scaffold(bottomNavigationBar: _buildMaterialBar(), body: widget.body);
+      });
     }
 
     return Obx(() {
+      final HomeBottomNavStyle? customStyle = homeBottomNavStyleFromKey(
+        SettingsService.to.theme.resolvedBottomNavStyle,
+      );
+      if (customStyle != null) {
+        _customBarActive = true;
+        _synced = false;
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) GlassNavBar.setVisible(false);
+        });
+        return Scaffold(body: Stack(children: <Widget>[widget.body, _buildCustomBar(customStyle)]));
+      }
+      if (_customBarActive) {
+        _customBarActive = false;
+        _synced = false;
+        WidgetsBinding.instance.addPostFrameCallback((_) => _syncVisibility());
+      }
+
       final List<GlassNavItem> items = <GlassNavItem>[];
       final List<int> realIndexes = <int>[];
       for (String id in HomeMenu.mobileIds(SettingsService.to.app.savedMenuIds.v)) {

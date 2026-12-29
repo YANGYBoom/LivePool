@@ -227,6 +227,37 @@ class ThemeSettingsPage extends GetView<SettingsService> {
             ),
           ]),
           const SizedBox(height: 20),
+          context.buildGroupTitle(i18n('bottom_nav_style_settings')),
+          context.buildModernCard([
+            Obx(() {
+              final String style = controller.theme.resolvedBottomNavStyle;
+              return context.buildTile(
+                icon: Remix.layout_grid_line,
+                title: i18n('bottom_nav_style_settings'),
+                subtitle: i18n('bottom_nav_style_settings_desc'),
+                stackTrailingOnNarrow: true,
+                trailing: Text(
+                  i18n(AppConsts.bottomNavStyleLabel(style)),
+                  style: AppTextStyles.t13.copyWith(color: Theme.of(context).colorScheme.outline),
+                ),
+                onTap: () async {
+                  final String? selected = await showDialog<String>(
+                    context: context,
+                    builder: (_) => ThemeChoiceDialog<String>(
+                      title: i18n('bottom_nav_style_settings'),
+                      value: style,
+                      items: <String, String>{
+                        for (final String key in AppConsts.bottomNavStyleKeys)
+                          key: i18n(AppConsts.bottomNavStyleLabel(key)),
+                      },
+                    ),
+                  );
+                  if (selected != null) controller.theme.changeBottomNavStyle(selected);
+                },
+              );
+            }),
+          ]),
+          const SizedBox(height: 20),
           context.buildGroupTitle(i18n('room_card_settings')),
           context.buildModernCard([
             KeyedSubtree(

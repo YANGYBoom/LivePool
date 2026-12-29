@@ -189,4 +189,13 @@ class AppConsts {
 
   /// The locale key holding one spinner's display name.
   static String loadingStyleLabel(String key) => 'loading_style_$key';
+
+  /// Bottom navigation styles offered by the theme settings page.
+  ///
+  /// `classic` keeps the platform default (HarmonyOS immersive glass bar,
+  /// Material NavigationBar elsewhere); the other three are drawn by Flutter
+  /// in `HomeBottomNavBar` so every platform looks the same.
+  static const String defaultBottomNavStyleKey = 'classic';
+  static const List<String> bottomNavStyleKeys = <String>['classic', 'minimal', 'capsule', 'liquid'];
+  static String bottomNavStyleLabel(String key) => 'bottom_nav_style_$key';
 }

@@ -3141,5 +3141,11 @@
   "live_start_notification_settings_failed": "打不开系统通知设置，请手动到 设置 → 通知和状态栏 里开启",
   "live_start_notification_started_title": "{name} 开播了",
   "live_start_notification_started_body": "{name} 正在直播",
-  "live_start_notification_test_body_room": "通知功能正常，点击可进入「{name}」的直播间。"
+  "live_start_notification_test_body_room": "通知功能正常，点击可进入「{name}」的直播间。",
+  "bottom_nav_style_settings": "底部导航栏",
+  "bottom_nav_style_settings_desc": "切换底部导航栏外观，经典为系统原生底栏",
+  "bottom_nav_style_classic": "经典",
+  "bottom_nav_style_minimal": "极简文字",
+  "bottom_nav_style_capsule": "细胶囊",
+  "bottom_nav_style_liquid": "液态玻璃"
 }
