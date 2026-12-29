@@ -2,7 +2,7 @@ import 'dart:io';
 import 'dart:async';
 import 'dart:developer';
 
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:flutter/services.dart';
 import 'package:livepool/core/index.dart';
 import 'package:livepool/core/logging/core_log.dart';
@@ -191,11 +191,12 @@ class _HomePageState extends State<HomePage> with AutomaticKeepAliveClientMixin,
           if (!mounted) return;
           final cache = PaintingBinding.instance.imageCache;
           int toMb(int bytes) => bytes ~/ (1024 * 1024);
-          CoreLog.d(
-            'HomeMemory +${seconds}s rss=${toMb(ProcessInfo.currentRss)}MB '
-            'imageCache=${toMb(cache.currentSizeBytes)}/${toMb(cache.maximumSizeBytes)}MB '
-            'entries=${cache.currentSize}/${cache.maximumSize} live=${cache.liveImageCount}',
-          );
+          final String message =
+              'HomeMemory +${seconds}s rss=${toMb(ProcessInfo.currentRss)}MB '
+              'imageCache=${toMb(cache.currentSizeBytes)}/${toMb(cache.maximumSizeBytes)}MB '
+              'entries=${cache.currentSize}/${cache.maximumSize} live=${cache.liveImageCount}';
+          CoreLog.d(message);
+          debugPrint(message);
         }),
       );
     }

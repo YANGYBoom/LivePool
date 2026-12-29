@@ -40,12 +40,14 @@ class SystemTextScale {
     _channel.setMethodCallHandler((call) async {
       if (call.method != 'onScaleChanged') return null;
       factor.value = _clampFactor((call.arguments as num?)?.toDouble() ?? 1.0);
+      debugPrint('SystemTextScale: pushed scale=${call.arguments} -> ${factor.value}');
       return null;
     });
 
     try {
       final value = await _channel.invokeMethod<num>('currentScale');
       factor.value = _clampFactor(value?.toDouble() ?? 1.0);
+      debugPrint('SystemTextScale: native currentScale=$value -> ${factor.value}');
     } catch (error) {
       debugPrint('SystemTextScale: currentScale failed -> $error');
       factor.value = _clampFactor(_engineFactor());

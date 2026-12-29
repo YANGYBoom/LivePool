@@ -1,7 +1,7 @@
 import 'dart:convert';
 import 'dart:math';
 
-import 'package:flutter/foundation.dart' show kDebugMode;
+import 'package:flutter/foundation.dart' show debugPrint, kDebugMode;
 import 'package:crypto/crypto.dart';
 import 'package:dio/dio.dart';
 import 'package:meta/meta.dart';
@@ -167,53 +167,83 @@ class DouyuUtils {
     }
   }
 
+  /// True when Douyu answers that the pasted account session is dead
+  /// (`{error: 902, msg: 登录信息已过期，请重新登录}`). The play API and the
+  /// encryption endpoint both refuse a request that carries such a cookie —
+  /// the same request without account fields is served as a guest.
+  static bool _isLoginExpiredResponse(Object? body) {
+    if (body is! Map) return false;
+    if (_asInt(body['error']) == 902) return true;
+    final message = body['msg']?.toString() ?? '';
+    return message.contains('登录信息已过期') || message.contains('请重新登录');
+  }
+
   static Future<void> _fetchEncryptionKey() async {
     // The same DID has to be used here, in the signed query and in the request
     // Cookie: Douyu issues the descriptor to a device and rejects a signature
     // presented by another one (a plain 403 from its edge, with no API error).
     final did = effectiveDeviceId();
-    Response<dynamic> response;
-    try {
-      response = await HttpClient.instance.get(
-        _apiDouyuEnc,
-        queryParameters: {'did': did},
-        header: requestHeaders(),
-      );
-    } catch (error) {
-      // 失败是间歇性的：同一台设备稍后再请求可能就正常了，所以诊断必须记录
-      // **这次**失败的响应（状态码/响应头/原文），不能另发一次请求去取原文
-      // ——那一次很可能成功，Logged 出来的健康 JSON 反而掩盖真相。
-      if (error is HttpError) {
-        _logEncryptionDiagnostics(
-          'request failed: ${error.message} status=${error.statusCode} headers=${error.responseHeaders} body=${_bodySnippet(error.responseBody)}',
-          did,
-        );
-      } else {
-        _logEncryptionDiagnostics('request failed: $error', did);
+    for (var attempt = 0; ; attempt++) {
+      Response<dynamic> response;
+      try {
+        response = await HttpClient.instance.get(_apiDouyuEnc, queryParameters: {'did': did}, header: requestHeaders());
+      } catch (error) {
+        // 失败是间歇性的：同一台设备稍后再请求可能就正常了，所以诊断必须记录
+        // **这次**失败的响应（状态码/响应头/原文），不能另发一次请求去取原文
+        // ——那一次很可能成功，Logged 出来的健康 JSON 反而掩盖真相。
+        if (error is HttpError) {
+          _logEncryptionDiagnostics(
+            'request failed: ${error.message} status=${error.statusCode} headers=${error.responseHeaders} body=${_bodySnippet(error.responseBody)}',
+            did,
+          );
+        } else {
+          _logEncryptionDiagnostics('request failed: $error', did);
+        }
+        rethrow;
       }
-      rethrow;
+      final responseData = response.data;
+      final rawData = responseData is Map ? responseData['data'] : null;
+      if (rawData is! Map) {
+        // 真机取证：登录态失效时 getEncryption 回 200 + `{error: 902,
+        // msg: 登录信息已过期}`。带着死 Cookie 无论重试多少次都不会成功，
+        // 但同一个请求去掉账号字段就是可用的游客请求 —— 记住这份 Cookie
+        // 已失效并立刻按游客再要一次描述符。
+        if (attempt == 0 && _isLoginExpiredResponse(responseData)) {
+          final stored = _configuredAccountCookie();
+          if (stored.isNotEmpty) _rejectedAccountCookie = stored;
+          _logEncryptionDiagnostics(
+            'account session rejected, retrying as guest',
+            did,
+            statusCode: response.statusCode,
+            contentType: response.headers.value(Headers.contentTypeHeader),
+            body: responseData,
+          );
+          continue;
+        }
+        _logEncryptionDiagnostics(
+          'unexpected body for ${responseData.runtimeType}',
+          did,
+          statusCode: response.statusCode,
+          contentType: response.headers.value(Headers.contentTypeHeader),
+          body: responseData,
+        );
+        throw const FormatException('Douyu encryption response is missing data');
+      }
+      final data = Map<String, dynamic>.from(rawData);
+      if (!isEncryptionKeyUsable(data, nowSeconds: _nowSeconds())) {
+        _logEncryptionDiagnostics('descriptor incomplete or expired: $data', did);
+        throw const FormatException('Douyu encryption descriptor is incomplete or expired');
+      }
+      _encKey = data;
+      _encKeyFetchedAtSeconds = _nowSeconds();
+      _encKeyDeviceId = did;
+      return;
     }
-    final responseData = response.data;
-    final rawData = responseData is Map ? responseData['data'] : null;
-    if (rawData is! Map) {
-      _logEncryptionDiagnostics(
-        'unexpected body for ${responseData.runtimeType}',
-        did,
-        statusCode: response.statusCode,
-        contentType: response.headers.value(Headers.contentTypeHeader),
-        body: responseData,
-      );
-      throw const FormatException('Douyu encryption response is missing data');
-    }
-    final data = Map<String, dynamic>.from(rawData);
-    if (!isEncryptionKeyUsable(data, nowSeconds: _nowSeconds())) {
-      _logEncryptionDiagnostics('descriptor incomplete or expired: $data', did);
-      throw const FormatException('Douyu encryption descriptor is incomplete or expired');
-    }
-    _encKey = data;
-    _encKeyFetchedAtSeconds = _nowSeconds();
-    _encKeyDeviceId = did;
   }
+
+  static String? _rejectedAccountCookie;
+
+  static bool _isAccountCookieRejected(String cookie) => cookie.isNotEmpty && cookie == _rejectedAccountCookie;
 
   static String _bodySnippet(Object? body) {
     final text = body?.toString() ?? '';
@@ -240,7 +270,11 @@ class DouyuUtils {
       if (contentType != null && contentType.isNotEmpty) 'contentType=$contentType',
       if (body != null) 'body=${_bodySnippet(body)}',
     ];
-    CoreLog.d(parts.join(' | '));
+    final line = parts.join(' | ');
+    CoreLog.d(line);
+    // 应用内日志开关默认关闭，CoreLog.d 此时不会落到任何输出；诊断必须
+    // 默认可见，debug 包直接打到 hilog（tag XComFlutterOHOS_Native）。
+    debugPrint(line);
   }
 
   /// Creates the browser DID used by a single app process.
@@ -578,6 +612,12 @@ class DouyuUtils {
     final normalized = normalizeAccountCookie(stored).replaceFirst(RegExp(r'^Cookie:\s*', caseSensitive: false), '');
     final did = effectiveDeviceId(accountCookie: normalized);
     final fields = <String>['dy_did=$did', 'acf_did=$did'];
+    // 死掉的登录态不要跟着请求出门：斗鱼会对带失效 Cookie 的 getEncryption /
+    // getH5Play 回 `error 902 登录信息已过期`，游客本来能看的房间反而失败。
+    // 本地已知过期，或服务端刚刚判过期（_rejectedAccountCookie），都退回游客字段。
+    if (normalized.isNotEmpty && (_isAccountCookieRejected(stored) || _isStoredSessionExpired(normalized))) {
+      return fields.join('; ');
+    }
     for (final piece in normalized.split(';')) {
       final separator = piece.indexOf('=');
       if (separator <= 0) continue;
@@ -592,6 +632,14 @@ class DouyuUtils {
       fields.add('$name=${piece.substring(separator + 1).trim()}');
     }
     return fields.join('; ');
+  }
+
+  static bool _isStoredSessionExpired(String normalized) {
+    try {
+      return sessionState(normalized) == DouyuSessionState.expired;
+    } catch (_) {
+      return false;
+    }
   }
 
   /// A secret-free description of the credential pairing a request will use.
