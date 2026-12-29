@@ -12,6 +12,7 @@ import { FileImportBridge } from '../common/FileImportBridge';
 import { FileSystemBridge } from '../common/FileSystemBridge';
 import { DisplayModeBridge } from '../common/DisplayModeBridge';
 import { LocalNotificationBridge } from '../common/LocalNotificationBridge';
+import { BrandingBridge } from '../common/BrandingBridge';
 import { PipBridge } from '../common/PipBridge';
 import { SystemFontBridge } from '../common/SystemFontBridge';
 
@@ -19,6 +20,7 @@ export default class EntryAbility extends FlutterAbility {
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
     LocalNotificationBridge.getInstance().handleLaunchWant(want);
     super.onCreate(want, launchParam);
+    BrandingBridge.getInstance().init(this.context);
   }
 
   onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
@@ -48,6 +50,8 @@ export default class EntryAbility extends FlutterAbility {
     PlaybackSessionBridge.getInstance().attach(flutterEngine, this.context)
     // 启动层：Flutter 首帧后由 Dart 侧发 dismiss，撤掉 logo + LivePool 覆盖层。
     LaunchOverlayBridge.getInstance().attach(flutterEngine)
+    // 页面设计 ↔ 桌面图标：夜场用新版图标、经典切回旧版备用图标。
+    BrandingBridge.getInstance().attach(flutterEngine, this.context)
     // 返回键：Index 的 onBackPress 转发给 Dart，由播放页/路由决定语义。
     SystemBackBridge.getInstance().attach(flutterEngine)
     VideoFilePickerBridge.getInstance().attach(flutterEngine, this.context)

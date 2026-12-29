@@ -3,6 +3,7 @@ import 'package:livepool/core/consts/app_consts.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flex_color_picker/flex_color_picker.dart';
 import 'package:livepool/core/config/font_settings_controller.dart';
+import 'package:livepool/core/platform/app_branding.dart';
 
 class ThemeSettingsController extends GetxController {
   static const String defaultThemeModeName = 'System';
@@ -78,6 +79,9 @@ class ThemeSettingsController extends GetxController {
   void onInit() {
     super.onInit();
     _normalizeStoredTheme();
+    // 把当前页面设计同步给原生：下次冷启动按模式显示对应启动图，并在支持
+    // alternateIcons 的鸿蒙版本上切换到对应桌面图标。
+    AppBranding.syncPageDesignUnawaited(resolvedPageDesign);
     _workers.addAll([
       ever<String>(themeModeName, (value) => _repairString(themeModeName, value, normalizeThemeMode)),
       ever<String>(themeColorSwitch, (value) => _repairString(themeColorSwitch, value, normalizeThemeColor)),
@@ -85,7 +89,10 @@ class ThemeSettingsController extends GetxController {
       ever<String>(languageName, (value) => _repairString(languageName, value, normalizeLanguage)),
       ever<String>(loadingStyle, (value) => _repairString(loadingStyle, value, normalizeLoadingStyle)),
       ever<String>(bottomNavStyle, (value) => _repairString(bottomNavStyle, value, normalizeBottomNavStyle)),
-      ever<String>(pageDesign, (value) => _repairString(pageDesign, value, normalizePageDesign)),
+      ever<String>(pageDesign, (value) {
+        _repairString(pageDesign, value, normalizePageDesign);
+        AppBranding.syncPageDesignUnawaited(resolvedPageDesign);
+      }),
       ever<String>(
         loadingStyleColorSwitch,
         (value) => _repairString(loadingStyleColorSwitch, value, normalizeLoadingStyleColor),
@@ -295,7 +302,9 @@ class ThemeSettingsController extends GetxController {
       'mainAxisSpacing': _parseSpacing(json['mainAxisSpacing']),
       'loadingStyle': normalizeLoadingStyle((json['loadingStyle'] ?? AppConsts.defaultLoadingStyleKey) as String),
       'loadingStyleColorSwitch': normalizeLoadingStyleColor((json['loadingStyleColorSwitch'] ?? '') as String),
-      'bottomNavStyle': normalizeBottomNavStyle((json['bottomNavStyle'] ?? AppConsts.defaultBottomNavStyleKey) as String),
+      'bottomNavStyle': normalizeBottomNavStyle(
+        (json['bottomNavStyle'] ?? AppConsts.defaultBottomNavStyleKey) as String,
+      ),
       'pageDesign': normalizePageDesign((json['pageDesign'] ?? AppConsts.pageDesignClassic) as String),
     };
   }
