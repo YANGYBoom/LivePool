@@ -5,6 +5,7 @@ import 'package:livepool/domains/live/presentation/playback/states/room_state.da
 import 'package:livepool/domains/live/presentation/playback/controllers/live_play_controller.dart';
 import 'package:livepool/domains/live/presentation/playback/widgets/video_player/video_player.dart';
 import 'package:livepool/domains/live/presentation/playback/widgets/video_player/route_settled_builder.dart';
+import 'package:livepool/domains/live/presentation/playback/widgets/video_player/agora_xiaoxinxin_playback_view.dart';
 import 'package:livepool/domains/live/presentation/playback/widgets/video_player/web_playback_view.dart';
 import 'package:livepool/domains/live/presentation/playback/widgets/video_player/video_loading.dart';
 import 'package:livepool/domains/live/presentation/playback/widgets/placeholder/not_living_video_widget.dart';
@@ -43,11 +44,13 @@ class LivePlayVideo extends StatelessWidget {
             // 整段转场冻住，等路由动画结束再挂。
             return RouteSettledBuilder(
               placeholder: const VideoLoading(),
-              builder: (BuildContext context) => WebPlaybackView(
-                url: state.room.webPlaybackUrl,
-                split: controller.webSplit,
-                webFullscreen: webFullscreen,
-              ),
+              builder: (BuildContext context) => isLocalAgoraXiaoxinxinUrl(state.room.webPlaybackUrl)
+                  ? AgoraXiaoxinxinPlaybackView(configUrl: state.room.webPlaybackUrl)
+                  : WebPlaybackView(
+                      url: state.room.webPlaybackUrl,
+                      split: controller.webSplit,
+                      webFullscreen: webFullscreen,
+                    ),
             );
           }
           final videoController = state.player.videoController;

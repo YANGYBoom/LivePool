@@ -269,9 +269,7 @@ class _WebPlaybackViewState extends State<WebPlaybackView> {
     try {
       // 同一趟里先把静音状态对齐：页面每轮巡检都可能重建播放器与 AudioContext，
       // 状态跟着这一趟走，就不会出现「开关开着、页面却按自己默认音量出声」。
-      final Object? result = await controller.evaluateJavascript(
-        source: '${_webAudioMuteCall()}\n$_autoplayScript',
-      );
+      final Object? result = await controller.evaluateJavascript(source: '${_webAudioMuteCall()}\n$_autoplayScript');
       // 已经进房（或在播）就把重试停掉：语音房没有 <video>，再多点几次只会
       // 让网页重复进房，最后自己断线跳回首页。
       if (result is String && (result == 'cover' || result == 'waiting' || result == 'playing')) {
@@ -323,7 +321,8 @@ class _WebPlaybackViewState extends State<WebPlaybackView> {
     }
   }
 
-  String _webAudioMuteCall() => 'window.__plSetAudioMuted && window.__plSetAudioMuted(${SettingsService.to.vol.forceMute});';
+  String _webAudioMuteCall() =>
+      'window.__plSetAudioMuted && window.__plSetAudioMuted(${SettingsService.to.vol.forceMute});';
 
   /// 把页面里声音闸门的状态回传成一行日志。
   ///
@@ -1253,6 +1252,9 @@ const String _audioGateScript = r'''
 String _audioGateScriptFor(bool muted) =>
     'window.__plAudioMutedInitial = $muted;\n'
     '$_audioGateScript';
+
+/// 供同目录的其他网页播放页（例如小心心 Agora 本地页）复用同一套固定静音闸门。
+String audioGateScriptFor(bool muted) => _audioGateScriptFor(muted);
 
 /// 加载前注入的脚本：文档一开始就挂上，页面组件一出现就进房，
 /// 不必等 Dart 侧 evaluateJavascript 往返。

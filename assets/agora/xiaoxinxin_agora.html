@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+  <title>小心心直播</title>
+  <style>
+    html, body { margin: 0; width: 100%; height: 100%; background: #000; overflow: hidden; }
+    #player { position: absolute; inset: 0; background: #000; }
+    #player .agora_video_player,
+    #player video { width: 100% !important; height: 100% !important; object-fit: contain !important; background: #000; }
+    #status {
+      position: absolute; left: 0; right: 0; top: 50%; transform: translateY(-50%);
+      padding: 0 24px; color: rgba(255, 255, 255, 0.82); text-align: center;
+      font: 14px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", sans-serif;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="player"></div>
+  <div id="status">连接中…</div>
+  <script src="AgoraRTC_N-production.js"></script>
+  <script>
+    (function () {
+      var cfg = window.__LIVEPOOL_AGORA_CONFIG__ || {};
+      var player = document.getElementById('player');
+      var statusEl = document.getElementById('status');
+      var client = null;
+      var stopped = false;
+      var hostUid = String(cfg.hostUid || '');
+      var videoUid = '';
+      var videoUsers = {};
+      var audioUsers = {};
+
+      function setStatus(text) {
+        statusEl.textContent = text || '';
+        statusEl.style.display = text ? 'block' : 'none';
+      }
+
+      function report(state) {
+        try {
+          if (window.flutter_inappwebview && window.flutter_inappwebview.callHandler) {
+            window.flutter_inappwebview.callHandler('plAgoraState', state);
+          }
+        } catch (e) {}
+      }
+
+      function isHost(uid) {
+        return hostUid !== '' && String(uid) === hostUid;
+      }
+
+      async function subscribeVideo(user) {
+        var key = String(user.uid);
+        if (videoUsers[key] || (hostUid !== '' && !isHost(key))) return;
+        videoUsers[key] = true;
+        try {
+          await client.subscribe(user, 'video');
+          if (stopped || !user.videoTrack) return;
+          if (videoUid !== '' && videoUid !== key) {
+            videoUsers[key] = false;
+            try { await client.unsubscribe(user, 'video'); } catch (e) {}
+            return;
+          }
+          videoUid = key;
+          player.innerHTML = '';
+          user.videoTrack.play(player);
+          setStatus('');
+          report('playing');
+        } catch (e) {
+          videoUsers[key] = false;
+          if (videoUid === '') setStatus('画面连接失败，请重试');
+        }
+      }
+
+      async function subscribeAudio(user) {
+        var key = String(user.uid);
+        if (audioUsers[key]) return;
+        audioUsers[key] = true;
+        try {
+          await client.subscribe(user, 'audio');
+          if (stopped || !user.audioTrack) return;
+          user.audioTrack.play();
+        } catch (e) {
+          audioUsers[key] = false;
+        }
+      }
+
+      function handlePublished(user, mediaType) {
+        if (stopped) return;
+        if (mediaType === 'video') {
+          subscribeVideo(user);
+        } else if (mediaType === 'audio') {
+          subscribeAudio(user);
+        }
+      }
+
+      async function start() {
+        if (!cfg.appId || !cfg.channel || !cfg.token || !cfg.uid) {
+          setStatus('播放参数缺失');
+          report('failed');
+          return;
+        }
+        if (typeof AgoraRTC === 'undefined') {
+          setStatus('播放组件加载失败');
+          report('failed');
+          return;
+        }
+        setStatus('连接中…');
+        report('connecting');
+        client = AgoraRTC.createClient({ mode: 'live', codec: 'vp8' });
+        client.on('user-published', handlePublished);
+        client.on('user-unpublished', function (user, mediaType) {
+          if (mediaType === 'video' && String(user.uid) === videoUid) {
+            videoUid = '';
+            videoUsers[String(user.uid)] = false;
+            setStatus('主播画面已断开');
+            report('waiting');
+          } else if (mediaType === 'audio') {
+            audioUsers[String(user.uid)] = false;
+          }
+        });
+        client.on('user-left', function (user) {
+          videoUsers[String(user.uid)] = false;
+          audioUsers[String(user.uid)] = false;
+        });
+        client.on('connection-state-change', function (state) {
+          if (stopped) return;
+          if (state === 'RECONNECTING') {
+            setStatus('连接中断，正在重连…');
+            report('reconnecting');
+          } else if (state === 'DISCONNECTED' && videoUid !== '') {
+            setStatus('连接已断开');
+            report('failed');
+          }
+        });
+        client.on('token-privilege-will-expire', function () {
+          report('token-expiring');
+        });
+        try {
+          await client.join(cfg.appId, cfg.channel, cfg.token, cfg.uid);
+          if (stopped) {
+            try { await client.leave(); } catch (e) {}
+            return;
+          }
+          setStatus('等待主播画面…');
+          report('waiting');
+          var users = client.remoteUsers || [];
+          for (var i = 0; i < users.length; i++) {
+            if (users[i].hasVideo) subscribeVideo(users[i]);
+            if (users[i].hasAudio) subscribeAudio(users[i]);
+          }
+        } catch (e) {
+          setStatus('连接直播间失败，请重试');
+          report('failed');
+        }
+      }
+
+      window.__plStop = async function () {
+        stopped = true;
+        report('stopped');
+        if (!client) return;
+        try { client.removeAllListeners(); } catch (e) {}
+        try { await client.leave(); } catch (e) {}
+        client = null;
+      };
+
+      window.__plAgoraReport = function () {
+        return JSON.stringify({ state: statusEl.textContent, videoUid: videoUid, hostUid: hostUid });
+      };
+
+      start();
+    })();
+  </script>
+</body>
+</html>
