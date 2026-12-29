@@ -1,14 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- 启动屏：LivePool 启动图自带底色，与鸿蒙启动层（#0B0F14）对齐，避免切换时闪色阶。 -->
+<!-- 启动屏：仅纯色 #0B0F14，与桌面图标底色一致；系统 SplashScreen 已显示图标，不再叠整张启动图避免「两个启动图」。 -->
 <layer-list xmlns:android="http://schemas.android.com/apk/res/android">
     <item>
         <shape android:shape="rectangle">
             <solid android:color="#0B0F14" />
         </shape>
-    </item>
-    <item>
-        <bitmap
-            android:gravity="fill"
-            android:src="@drawable/launch_image" />
     </item>
 </layer-list>
