@@ -127,6 +127,50 @@ void main() {
       expect(opened, isTrue);
     });
 
+    testWidgets('夜场 dock 五个栏目时多画面按钮不遮挡栏目', (WidgetTester tester) async {
+      bool opened = false;
+      const List<HomeNavEntry> fiveEntries = <HomeNavEntry>[
+        HomeNavEntry(key: 'popular', icon: Icons.home_outlined, selectedIcon: Icons.home, label: '首页'),
+        HomeNavEntry(key: 'areas', icon: Icons.apps_outlined, selectedIcon: Icons.apps, label: '分区'),
+        HomeNavEntry(key: 'favorites', icon: Icons.favorite_border, selectedIcon: Icons.favorite, label: '关注'),
+        HomeNavEntry(key: 'browser', icon: Icons.explore_outlined, selectedIcon: Icons.explore, label: '站点'),
+        HomeNavEntry(key: 'settings', icon: Icons.person_outline, selectedIcon: Icons.person, label: '我的'),
+      ];
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(420, 900);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Stack(
+              children: <Widget>[
+                const SizedBox.expand(),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: HomeBottomNavBar(
+                    style: HomeBottomNavStyle.nightDock,
+                    entries: fiveEntries,
+                    selectedIndex: 0,
+                    onSelected: (_) {},
+                    onMultiview: () => opened = true,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      final Rect fab = tester.getRect(find.byIcon(Icons.grid_view_rounded));
+      for (final String label in <String>['首页', '分区', '关注', '站点', '我的']) {
+        final Rect item = tester.getRect(find.text(label));
+        expect(item.overlaps(fab), isFalse, reason: '多画面按钮压住了「$label」');
+      }
+      await tester.tap(find.byIcon(Icons.grid_view_rounded));
+      expect(opened, isTrue);
+    });
+
     testWidgets('细胶囊样式的悬浮按钮触发多画面入口', (WidgetTester tester) async {
       bool opened = false;
       await tester.pumpWidget(

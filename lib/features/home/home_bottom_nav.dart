@@ -411,6 +411,11 @@ class _NightDockBar extends StatelessWidget {
     final Color accent = NightHallPalette.accent;
     final Color idle = const Color(0xFF9FB0AD);
     final bool showCenter = onMultiview != null && entries.length >= 3;
+    // 中央悬浮按钮会占掉一个「槽位」：栏目数为偶数时左右各一半，天然对称；
+    // 栏目数为奇数（如开启「站点」后 5 个）时强行插槽会让左右数量不等，
+    // 按钮偏离槽位并压到旁边栏目上（Pura X 宽屏实测）。奇数时改为栏目均分、
+    // 多画面按钮悬浮在底栏右上方（与细胶囊样式一致），彻底避开重叠。
+    final bool centerInSlot = showCenter && entries.length.isEven;
 
     Widget item(int i) {
       final bool selected = i == selectedIndex;
@@ -445,23 +450,72 @@ class _NightDockBar extends StatelessWidget {
       );
     }
 
-    final List<Widget> children = <Widget>[];
-    if (showCenter) {
-      final int leftCount = entries.length ~/ 2;
-      for (int i = 0; i < leftCount; i++) {
-        children.add(item(i));
-      }
-      children.add(const SizedBox(width: 66));
-      for (int i = leftCount; i < entries.length; i++) {
-        children.add(item(i));
-      }
-    } else {
-      for (int i = 0; i < entries.length; i++) {
-        children.add(item(i));
-      }
+    Widget multiviewButton({double size = 54}) {
+      return Semantics(
+        button: true,
+        label: i18n('multiview_title'),
+        child: GestureDetector(
+          onTap: onMultiview,
+          child: Container(
+            width: size,
+            height: size,
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: LinearGradient(
+                begin: Alignment.topLeft,
+                end: Alignment.bottomRight,
+                colors: <Color>[const Color(0xFF5FF5DC), accent],
+              ),
+              boxShadow: <BoxShadow>[
+                BoxShadow(color: accent.withValues(alpha: 0.55), blurRadius: 18, offset: const Offset(0, 4)),
+              ],
+            ),
+            child: Icon(Icons.grid_view_rounded, size: size * 0.44, color: const Color(0xFF04211C)),
+          ),
+        ),
+      );
+    }
+
+    Widget dockBar(List<Widget> children) {
+      return Container(
+        height: 60,
+        decoration: BoxDecoration(
+          color: const Color(0xE612171E),
+          borderRadius: BorderRadius.circular(30),
+          border: Border.all(color: accent.withValues(alpha: 0.22), width: 1),
+          boxShadow: <BoxShadow>[
+            BoxShadow(color: Colors.black.withValues(alpha: 0.55), blurRadius: 24, offset: const Offset(0, 8)),
+            BoxShadow(color: accent.withValues(alpha: 0.12), blurRadius: 22),
+          ],
+        ),
+        child: Row(children: children),
+      );
     }
 
     final double bottomPad = _bottomPad(12 + bottomInset);
+    if (!centerInSlot) {
+      // 无中央按钮，或奇数栏目：栏目等分整条底栏；多画面按钮悬浮在右上方。
+      final List<Widget> children = <Widget>[for (int i = 0; i < entries.length; i++) item(i)];
+      return Padding(
+        padding: EdgeInsets.fromLTRB(16, 0, 16, bottomPad),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.end,
+          children: <Widget>[
+            if (showCenter)
+              Padding(padding: const EdgeInsets.only(right: 4, bottom: 8), child: multiviewButton(size: 50)),
+            dockBar(children),
+          ],
+        ),
+      );
+    }
+
+    final int leftCount = entries.length ~/ 2;
+    final List<Widget> children = <Widget>[
+      for (int i = 0; i < leftCount; i++) item(i),
+      const SizedBox(width: 66),
+      for (int i = leftCount; i < entries.length; i++) item(i),
+    ];
     return Padding(
       padding: EdgeInsets.fromLTRB(16, 0, 16, bottomPad),
       child: SizedBox(
@@ -469,45 +523,7 @@ class _NightDockBar extends StatelessWidget {
         child: Stack(
           clipBehavior: Clip.none,
           alignment: Alignment.center,
-          children: <Widget>[
-            Container(
-              height: 60,
-              decoration: BoxDecoration(
-                color: const Color(0xE612171E),
-                borderRadius: BorderRadius.circular(30),
-                border: Border.all(color: accent.withValues(alpha: 0.22), width: 1),
-                boxShadow: <BoxShadow>[
-                  BoxShadow(color: Colors.black.withValues(alpha: 0.55), blurRadius: 24, offset: const Offset(0, 8)),
-                  BoxShadow(color: accent.withValues(alpha: 0.12), blurRadius: 22),
-                ],
-              ),
-              child: Row(children: children),
-            ),
-            if (showCenter)
-              Semantics(
-                button: true,
-                label: i18n('multiview_title'),
-                child: GestureDetector(
-                  onTap: onMultiview,
-                  child: Container(
-                    width: 54,
-                    height: 54,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: <Color>[const Color(0xFF5FF5DC), accent],
-                      ),
-                      boxShadow: <BoxShadow>[
-                        BoxShadow(color: accent.withValues(alpha: 0.55), blurRadius: 18, offset: const Offset(0, 4)),
-                      ],
-                    ),
-                    child: const Icon(Icons.grid_view_rounded, size: 24, color: Color(0xFF04211C)),
-                  ),
-                ),
-              ),
-          ],
+          children: <Widget>[dockBar(children), multiviewButton()],
         ),
       ),
     );
