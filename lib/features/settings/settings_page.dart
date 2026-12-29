@@ -404,35 +404,27 @@ class _NightHallMyPage extends StatelessWidget {
                 const SizedBox(height: 24),
                 _NightHallSectionTitle(i18n('settings_platform_and_network')),
                 const SizedBox(height: 10),
-                IntrinsicHeight(
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: <Widget>[
-                      Expanded(
-                        child: _NightHallPlatformTile(
-                          icon: Remix.apps_2_fill,
-                          title: i18n('platform_settings'),
-                          onTap: () => Get.to(() => const PlatformSettingsPage()),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _NightHallPlatformTile(
-                          icon: Remix.layout_grid_fill,
-                          title: i18nOr('platform_area_visibility', '直播平台分区管理'),
-                          onTap: () => Get.to(() => const PlatformAreaVisibilityPage()),
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Expanded(
-                        child: _NightHallPlatformTile(
-                          icon: Remix.image_2_fill,
-                          title: i18n('area_cover_mapping_title'),
-                          onTap: () => Get.to(() => const AreaCoverMappingPage()),
-                        ),
-                      ),
-                    ],
-                  ),
+                _NightHallPlatformGroup(
+                  children: <Widget>[
+                    _NightHallPlatformRow(
+                      icon: Remix.apps_2_fill,
+                      title: i18n('platform_settings'),
+                      subtitle: i18nOr('platform_settings_desc', '修改直播平台显示'),
+                      onTap: () => Get.to(() => const PlatformSettingsPage()),
+                    ),
+                    _NightHallPlatformRow(
+                      icon: Remix.layout_grid_fill,
+                      title: i18nOr('platform_area_visibility', '直播平台分区管理'),
+                      subtitle: i18nOr('platform_area_visibility_desc', '按平台分组，显隐指定分区'),
+                      onTap: () => Get.to(() => const PlatformAreaVisibilityPage()),
+                    ),
+                    _NightHallPlatformRow(
+                      icon: Remix.image_2_fill,
+                      title: i18n('area_cover_mapping_title'),
+                      subtitle: i18nOr('area_cover_mapping_subtitle', '为平台一键替换分区板块封面'),
+                      onTap: () => Get.to(() => const AreaCoverMappingPage()),
+                    ),
+                  ],
                 ),
                 const SizedBox(height: 24),
                 _NightHallSectionTitle(i18n('my_tools')),
@@ -640,23 +632,18 @@ class _NightHallIdentityCard extends StatelessWidget {
                   Row(
                     children: <Widget>[
                       _NightStat(
-                        icon: Icons.favorite_rounded,
                         value: _countOf<FavoriteRoomController>(
                           (FavoriteRoomController c) => c.visibleFavoriteRooms.length,
                         ),
                         label: i18n('favorites_title'),
                         onTap: () => Get.toNamed(RoutePath.kFavorite),
                       ),
-                      _NightStatDivider(),
                       _NightStat(
-                        icon: Icons.grid_view_rounded,
                         value: _countOf<FavoriteRoomController>((FavoriteRoomController c) => c.favoriteAreas.v.length),
                         label: i18nOr('my_stat_areas', '分区'),
                         onTap: () => Get.toNamed(RoutePath.kFavoriteAreas),
                       ),
-                      _NightStatDivider(),
                       _NightStat(
-                        icon: Icons.history_rounded,
                         value: _countOf<HistoryController>((HistoryController c) => c.historyRooms.v.length),
                         label: i18nOr('my_stat_history', '历史'),
                         onTap: () => Get.to(() => const HistoryPage()),
@@ -681,17 +668,9 @@ class _NightHallIdentityCard extends StatelessWidget {
   }
 }
 
-class _NightStatDivider extends StatelessWidget {
-  @override
-  Widget build(BuildContext context) {
-    return Container(width: 0.7, height: 34, color: Colors.white.withValues(alpha: 0.07));
-  }
-}
-
 class _NightStat extends StatelessWidget {
-  const _NightStat({required this.icon, required this.value, required this.label, required this.onTap});
+  const _NightStat({required this.value, required this.label, required this.onTap});
 
-  final IconData icon;
   final Widget value;
   final String label;
   final VoidCallback onTap;
@@ -704,36 +683,34 @@ class _NightStat extends StatelessWidget {
         onTap: onTap,
         borderRadius: BorderRadius.circular(14),
         child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 6),
+          padding: const EdgeInsets.symmetric(vertical: 4),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: <Widget>[
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Icon(icon, size: 13, color: NightHallPalette.accent.withValues(alpha: 0.9)),
-                  const SizedBox(width: 4),
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: colors.onSurfaceVariant),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 5),
               FittedBox(
                 fit: BoxFit.scaleDown,
                 child: DefaultTextStyle.merge(
                   style: TextStyle(
-                    fontSize: 24,
+                    fontSize: 25,
                     fontWeight: FontWeight.w800,
                     color: colors.onSurface,
-                    letterSpacing: -0.3,
+                    letterSpacing: -0.4,
                     height: 1.05,
                   ),
                   maxLines: 1,
                   child: value,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.w500,
+                  color: colors.onSurfaceVariant.withValues(alpha: 0.9),
+                  letterSpacing: 0.6,
                 ),
               ),
             ],
@@ -744,23 +721,11 @@ class _NightStat extends StatelessWidget {
   }
 }
 
-/// 三列卡片里的中文长标题（如「直播平台分区管理」）如果在 7 字后硬折行会掉一个
-/// 孤字；在词中间显式换行，两行长度更均衡。
-String _balancedCjkTitle(String title) {
-  final List<String> chars = title.characters.toList(growable: false);
-  final bool cjkOnly = RegExp(r'^[\u4e00-\u9fff]+$').hasMatch(title);
-  if (!cjkOnly || chars.length <= 7) return title;
-  final int split = (chars.length / 2).ceil();
-  return '${chars.sublist(0, split).join()}\n${chars.sublist(split).join()}';
-}
+/// 夜场「平台与网络」入口：一张圆角卡片内三行紧凑入口，细线分隔。
+class _NightHallPlatformGroup extends StatelessWidget {
+  const _NightHallPlatformGroup({required this.children});
 
-/// 夜场平台入口：三列并列的 bento 卡片，图标色块 + 两行内标题。
-class _NightHallPlatformTile extends StatelessWidget {
-  const _NightHallPlatformTile({required this.icon, required this.title, required this.onTap});
-
-  final IconData icon;
-  final String title;
-  final VoidCallback onTap;
+  final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
@@ -768,39 +733,82 @@ class _NightHallPlatformTile extends StatelessWidget {
       clipBehavior: Clip.antiAlias,
       color: const Color(0xFF141B22),
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(18),
+        borderRadius: BorderRadius.circular(20),
         side: BorderSide(color: Colors.white.withValues(alpha: 0.06), width: 0.8),
       ),
-      child: InkWell(
-        onTap: onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(9, 12, 9, 12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: <Widget>[
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: NightHallPalette.accent.withValues(alpha: 0.13),
-                  borderRadius: BorderRadius.circular(11),
-                ),
-                child: Icon(icon, size: 19, color: NightHallPalette.accent),
+      child: Column(
+        children: <Widget>[
+          for (int i = 0; i < children.length; i++) ...<Widget>[
+            if (i > 0)
+              Divider(
+                height: 1,
+                thickness: 0.7,
+                indent: 58,
+                endIndent: 14,
+                color: Colors.white.withValues(alpha: 0.06),
               ),
-              const SizedBox(height: 12),
-              Text(
-                _balancedCjkTitle(title),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: Theme.of(context).colorScheme.onSurface,
-                  height: 1.3,
-                ),
+            children[i],
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _NightHallPlatformRow extends StatelessWidget {
+  const _NightHallPlatformRow({required this.icon, required this.title, required this.subtitle, required this.onTap});
+
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+        child: Row(
+          children: <Widget>[
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: NightHallPalette.accent.withValues(alpha: 0.12),
+                borderRadius: BorderRadius.circular(11),
               ),
-            ],
-          ),
+              child: Icon(icon, size: 18, color: NightHallPalette.accent),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: colors.onSurface, height: 1.2),
+                  ),
+                  const SizedBox(height: 3),
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      color: colors.onSurfaceVariant.withValues(alpha: 0.88),
+                      height: 1.2,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(Icons.chevron_right_rounded, size: 18, color: colors.onSurfaceVariant.withValues(alpha: 0.55)),
+          ],
         ),
       ),
     );
