@@ -1,7 +1,9 @@
 import 'dart:async';
+
 import 'package:remixicon/remixicon.dart';
 import 'package:livepool/core/index.dart';
 import 'package:livepool/core/platform/glass_nav_bar.dart';
+import 'package:livepool/core/config/theme_settings_controller.dart';
 import 'package:livepool/core/source_check/source_check_feature.dart';
 import 'package:livepool/domains/live/presentation/history/history_page.dart';
 import 'package:livepool/domains/live/data/favorite_room_controller.dart';
@@ -345,12 +347,562 @@ class _MyEntry extends StatelessWidget {
   }
 }
 
+/// 「夜场放映厅」设计下的「我的」页：延续首页的深炭底、池青强调与圆角卡片语言，
+/// 身份区用新版 App 图标与 Live/Pool 双色字标，平台入口做成三列 bento 卡、
+/// 常用工具做成两列卡片，不再是浅色设置页的列表堆叠。
+class _NightHallMyPage extends StatelessWidget {
+  const _NightHallMyPage();
+
+  @override
+  Widget build(BuildContext context) {
+    final Color onSurface = Theme.of(context).colorScheme.onSurface;
+    return Scaffold(
+      backgroundColor: NightHallPalette.canvas,
+      body: Stack(
+        children: <Widget>[
+          // 顶部右侧一团很淡的池青氛围光，和首页放映厅的暗场灯光呼应。
+          Positioned(
+            top: -150,
+            right: -120,
+            child: IgnorePointer(
+              child: Container(
+                width: 360,
+                height: 360,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  gradient: RadialGradient(
+                    colors: <Color>[
+                      NightHallPalette.accent.withValues(alpha: 0.10),
+                      NightHallPalette.accent.withValues(alpha: 0),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          SafeArea(
+            bottom: false,
+            child: ListView(
+              key: const ValueKey('my-page-night-hall'),
+              physics: const LivePoolScrollPhysics(),
+              padding: EdgeInsets.fromLTRB(16, 8, 16, 28 + GlassNavBar.contentInset),
+              children: <Widget>[
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(4, 0, 4, 14),
+                  child: Text(
+                    i18n('nav_my'),
+                    style: TextStyle(
+                      fontSize: 34,
+                      height: 1.1,
+                      fontWeight: FontWeight.w800,
+                      color: onSurface,
+                      letterSpacing: -0.5,
+                    ),
+                  ),
+                ),
+                const _NightHallIdentityCard(),
+                const SizedBox(height: 24),
+                _NightHallSectionTitle(i18n('settings_platform_and_network')),
+                const SizedBox(height: 10),
+                IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: <Widget>[
+                      Expanded(
+                        child: _NightHallPlatformTile(
+                          icon: Remix.apps_2_fill,
+                          title: i18n('platform_settings'),
+                          onTap: () => Get.to(() => const PlatformSettingsPage()),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _NightHallPlatformTile(
+                          icon: Remix.layout_grid_fill,
+                          title: i18nOr('platform_area_visibility', '直播平台分区管理'),
+                          onTap: () => Get.to(() => const PlatformAreaVisibilityPage()),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: _NightHallPlatformTile(
+                          icon: Remix.image_2_fill,
+                          title: i18n('area_cover_mapping_title'),
+                          onTap: () => Get.to(() => const AreaCoverMappingPage()),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 24),
+                _NightHallSectionTitle(i18n('my_tools')),
+                const SizedBox(height: 10),
+                _NightHallToolGrid(
+                  entries: <_MyToolEntry>[
+                    _MyToolEntry(
+                      icon: Remix.settings_4_fill,
+                      title: i18n('settings_title'),
+                      onTap: () => Get.to(() => const SettingsPage()),
+                    ),
+                    _MyToolEntry(
+                      icon: Remix.user_settings_fill,
+                      title: i18n('third_party_auth'),
+                      onTap: () => Get.toNamed(RoutePath.kSettingsAccount),
+                    ),
+                    if (SourceCheckFeature.enabled)
+                      _MyToolEntry(
+                        icon: Remix.radar_fill,
+                        title: i18n('source_check_title'),
+                        onTap: () => Get.toNamed(RoutePath.kSourceCheck),
+                      ),
+                    _MyToolEntry(
+                      icon: Remix.links_fill,
+                      title: i18n('open_link'),
+                      onTap: () => Get.toNamed(RoutePath.kToolbox),
+                    ),
+                    _MyToolEntry(
+                      icon: Remix.cloud_fill,
+                      title: i18n('backup_recover'),
+                      onTap: () => Get.to(() => const BackupPage()),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NightHallSectionTitle extends StatelessWidget {
+  const _NightHallSectionTitle(this.text);
+
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Row(
+        children: <Widget>[
+          Container(
+            width: 3,
+            height: 14,
+            decoration: BoxDecoration(color: NightHallPalette.accent, borderRadius: BorderRadius.circular(2)),
+          ),
+          const SizedBox(width: 8),
+          Text(
+            text,
+            style: TextStyle(
+              fontSize: 15.5,
+              fontWeight: FontWeight.w700,
+              color: Theme.of(context).colorScheme.onSurface,
+              letterSpacing: 0.2,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 夜场「我的」身份卡：新版 App 图标 + Live/Pool 双色字标 + 三格数据。
+class _NightHallIdentityCard extends StatelessWidget {
+  const _NightHallIdentityCard();
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    final String brandName = i18nOr('app_name', 'LivePool');
+    final int brandSplit = brandName.length < 2 ? brandName.length : (brandName.length / 2).ceil();
+    return Container(
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: NightHallPalette.accent.withValues(alpha: 0.22), width: 0.8),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: <Color>[Color(0xFF153533), Color(0xFF121B23), Color(0xFF10151B)],
+          stops: <double>[0, 0.5, 1],
+        ),
+        boxShadow: <BoxShadow>[
+          BoxShadow(
+            color: NightHallPalette.accent.withValues(alpha: 0.10),
+            blurRadius: 26,
+            offset: const Offset(0, 10),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(24),
+        child: Stack(
+          children: <Widget>[
+            Positioned(
+              top: -56,
+              right: -36,
+              child: IgnorePointer(
+                child: Container(
+                  width: 180,
+                  height: 180,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    gradient: RadialGradient(
+                      colors: <Color>[
+                        NightHallPalette.accent.withValues(alpha: 0.18),
+                        NightHallPalette.accent.withValues(alpha: 0),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 18, 18, 12),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Row(
+                    children: <Widget>[
+                      // 直接使用应用桌面图标，和系统桌面/启动图保持同一品牌形象。
+                      Container(
+                        width: 64,
+                        height: 64,
+                        foregroundDecoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(18),
+                          border: Border.all(color: Colors.white.withValues(alpha: 0.10), width: 0.8),
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(18),
+                          boxShadow: <BoxShadow>[
+                            BoxShadow(
+                              color: NightHallPalette.accent.withValues(alpha: 0.18),
+                              blurRadius: 18,
+                              offset: const Offset(0, 6),
+                            ),
+                          ],
+                        ),
+                        child: ClipRRect(
+                          borderRadius: BorderRadius.circular(18),
+                          child: Image.asset(
+                            'assets/icons/icon.png',
+                            width: 64,
+                            height: 64,
+                            fit: BoxFit.cover,
+                            filterQuality: FilterQuality.medium,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 14),
+                      Expanded(
+                        child: AngelPluginUnlockTrigger(
+                          key: const ValueKey('app-name-angel-unlock'),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: <Widget>[
+                              RichText(
+                                maxLines: 1,
+                                text: TextSpan(
+                                  style: TextStyle(
+                                    fontSize: 24,
+                                    fontWeight: FontWeight.w800,
+                                    color: colors.onSurface,
+                                    letterSpacing: -0.5,
+                                    height: 1.15,
+                                  ),
+                                  children: <TextSpan>[
+                                    TextSpan(text: brandName.substring(0, brandSplit)),
+                                    TextSpan(
+                                      text: brandName.substring(brandSplit),
+                                      style: const TextStyle(color: NightHallPalette.accent),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                              const SizedBox(height: 5),
+                              Text(
+                                i18n('my_library_subtitle'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(fontSize: 12, color: colors.onSurfaceVariant.withValues(alpha: 0.92)),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 16),
+                  Container(height: 0.7, color: Colors.white.withValues(alpha: 0.07)),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: <Widget>[
+                      _NightStat(
+                        icon: Icons.favorite_rounded,
+                        value: _countOf<FavoriteRoomController>(
+                          (FavoriteRoomController c) => c.visibleFavoriteRooms.length,
+                        ),
+                        label: i18n('favorites_title'),
+                        onTap: () => Get.toNamed(RoutePath.kFavorite),
+                      ),
+                      _NightStatDivider(),
+                      _NightStat(
+                        icon: Icons.grid_view_rounded,
+                        value: _countOf<FavoriteRoomController>((FavoriteRoomController c) => c.favoriteAreas.v.length),
+                        label: i18nOr('my_stat_areas', '分区'),
+                        onTap: () => Get.toNamed(RoutePath.kFavoriteAreas),
+                      ),
+                      _NightStatDivider(),
+                      _NightStat(
+                        icon: Icons.history_rounded,
+                        value: _countOf<HistoryController>((HistoryController c) => c.historyRooms.v.length),
+                        label: i18nOr('my_stat_history', '历史'),
+                        onTap: () => Get.to(() => const HistoryPage()),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _countOf<T extends GetxController>(int Function(T controller) read) {
+    if (!Get.isRegistered<T>()) {
+      return const Text('-');
+    }
+    final T controller = Get.find<T>();
+    return Obx(() => Text('${read(controller)}'));
+  }
+}
+
+class _NightStatDivider extends StatelessWidget {
+  @override
+  Widget build(BuildContext context) {
+    return Container(width: 0.7, height: 34, color: Colors.white.withValues(alpha: 0.07));
+  }
+}
+
+class _NightStat extends StatelessWidget {
+  const _NightStat({required this.icon, required this.value, required this.label, required this.onTap});
+
+  final IconData icon;
+  final Widget value;
+  final String label;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(14),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: <Widget>[
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Icon(icon, size: 13, color: NightHallPalette.accent.withValues(alpha: 0.9)),
+                  const SizedBox(width: 4),
+                  Text(
+                    label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w500, color: colors.onSurfaceVariant),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 5),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: DefaultTextStyle.merge(
+                  style: TextStyle(
+                    fontSize: 24,
+                    fontWeight: FontWeight.w800,
+                    color: colors.onSurface,
+                    letterSpacing: -0.3,
+                    height: 1.05,
+                  ),
+                  maxLines: 1,
+                  child: value,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 三列卡片里的中文长标题（如「直播平台分区管理」）如果在 7 字后硬折行会掉一个
+/// 孤字；在词中间显式换行，两行长度更均衡。
+String _balancedCjkTitle(String title) {
+  final List<String> chars = title.characters.toList(growable: false);
+  final bool cjkOnly = RegExp(r'^[\u4e00-\u9fff]+$').hasMatch(title);
+  if (!cjkOnly || chars.length <= 7) return title;
+  final int split = (chars.length / 2).ceil();
+  return '${chars.sublist(0, split).join()}\n${chars.sublist(split).join()}';
+}
+
+/// 夜场平台入口：三列并列的 bento 卡片，图标色块 + 两行内标题。
+class _NightHallPlatformTile extends StatelessWidget {
+  const _NightHallPlatformTile({required this.icon, required this.title, required this.onTap});
+
+  final IconData icon;
+  final String title;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      clipBehavior: Clip.antiAlias,
+      color: const Color(0xFF141B22),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: Colors.white.withValues(alpha: 0.06), width: 0.8),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(9, 12, 9, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: <Widget>[
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: NightHallPalette.accent.withValues(alpha: 0.13),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Icon(icon, size: 19, color: NightHallPalette.accent),
+              ),
+              const SizedBox(height: 12),
+              Text(
+                _balancedCjkTitle(title),
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 12,
+                  fontWeight: FontWeight.w600,
+                  color: Theme.of(context).colorScheme.onSurface,
+                  height: 1.3,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 夜场常用工具：两列卡片；奇数项时最后一项占满整行，避免孤零零半格。
+class _NightHallToolGrid extends StatelessWidget {
+  const _NightHallToolGrid({required this.entries});
+
+  final List<_MyToolEntry> entries;
+
+  @override
+  Widget build(BuildContext context) {
+    final List<Widget> rows = <Widget>[];
+    for (int i = 0; i < entries.length; i += 2) {
+      final _MyToolEntry first = entries[i];
+      final bool hasSecond = i + 1 < entries.length;
+      if (rows.isNotEmpty) rows.add(const SizedBox(height: 10));
+      rows.add(
+        Row(
+          children: <Widget>[
+            Expanded(child: _NightHallToolCard(entry: first)),
+            if (hasSecond) ...<Widget>[
+              const SizedBox(width: 10),
+              Expanded(child: _NightHallToolCard(entry: entries[i + 1])),
+            ],
+          ],
+        ),
+      );
+    }
+    return Column(mainAxisSize: MainAxisSize.min, children: rows);
+  }
+}
+
+class _NightHallToolCard extends StatelessWidget {
+  const _NightHallToolCard({required this.entry});
+
+  final _MyToolEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      clipBehavior: Clip.antiAlias,
+      color: const Color(0xFF141B22),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(17),
+        side: BorderSide(color: Colors.white.withValues(alpha: 0.06), width: 0.8),
+      ),
+      child: InkWell(
+        onTap: entry.onTap,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(12, 11, 8, 11),
+          child: Row(
+            children: <Widget>[
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: NightHallPalette.accent.withValues(alpha: 0.13),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Icon(entry.icon, size: 18, color: NightHallPalette.accent),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  entry.title,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: Theme.of(context).colorScheme.onSurface,
+                    height: 1.25,
+                  ),
+                ),
+              ),
+              Icon(
+                Icons.chevron_right_rounded,
+                size: 18,
+                color: Theme.of(context).colorScheme.onSurfaceVariant.withValues(alpha: 0.55),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// Personal library and utility entry points; settings stay one route away.
 class MyPage extends StatelessWidget {
   const MyPage({super.key});
 
   @override
   Widget build(BuildContext context) {
+    if (Get.isRegistered<SettingsService>() &&
+        Get.isRegistered<ThemeSettingsController>() &&
+        SettingsService.to.theme.isNightHall) {
+      return const _NightHallMyPage();
+    }
     return Scaffold(
       appBar: LivePoolAppBar(title: Text(i18n('nav_my'))),
       body: ListView(
@@ -702,11 +1254,7 @@ class _SettingsPageState extends State<SettingsPage> {
       Padding(
         padding: const EdgeInsets.only(left: 4, top: 2, bottom: 10),
         child: Text(
-          i18nOr(
-            'settings_search_matches',
-            '匹配 {count} 项',
-            args: <String, String>{'count': '${matches.length}'},
-          ),
+          i18nOr('settings_search_matches', '匹配 {count} 项', args: <String, String>{'count': '${matches.length}'}),
           style: AppTextStyles.t12.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
         ),
       ),
