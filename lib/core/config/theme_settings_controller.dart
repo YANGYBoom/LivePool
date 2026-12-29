@@ -31,6 +31,9 @@ class ThemeSettingsController extends GetxController {
   final RxDouble mainAxisSpacing = hiveDouble('mainAxisSpacing', defaultSpacing);
   final RxString loadingStyle = hiveString('loadingStyle', AppConsts.defaultLoadingStyleKey);
   final RxString bottomNavStyle = hiveString('bottomNavStyle', AppConsts.defaultBottomNavStyleKey);
+
+  /// 页面设计：`classic` 经典 / `nightHall` 夜场放映厅。
+  final RxString pageDesign = hiveString('pageDesign', AppConsts.pageDesignClassic);
   final RxString loadingStyleColorSwitch = hiveString('loadingStyleColorSwitch', '');
 
   String get resolvedThemeModeName => normalizeThemeMode(themeModeName.v);
@@ -56,6 +59,11 @@ class ThemeSettingsController extends GetxController {
   double get liveGridMainAxisSpacing => resolvedMainAxisSpacing < 16 ? 16 : resolvedMainAxisSpacing;
   String get resolvedLoadingStyle => normalizeLoadingStyle(loadingStyle.v);
   String get resolvedBottomNavStyle => normalizeBottomNavStyle(bottomNavStyle.v);
+  String get resolvedPageDesign => normalizePageDesign(pageDesign.v);
+  bool get isNightHall => resolvedPageDesign == AppConsts.pageDesignNightHall;
+
+  /// 夜场设计固定按深色渲染，但不改写用户保存的深浅模式。
+  ThemeMode get effectiveThemeMode => isNightHall ? ThemeMode.dark : themeMode;
   String get resolvedLoadingStyleColorHex => normalizeLoadingStyleColor(loadingStyleColorSwitch.v);
   Color? get loadingStyleColor {
     final hex = resolvedLoadingStyleColorHex;
@@ -77,6 +85,7 @@ class ThemeSettingsController extends GetxController {
       ever<String>(languageName, (value) => _repairString(languageName, value, normalizeLanguage)),
       ever<String>(loadingStyle, (value) => _repairString(loadingStyle, value, normalizeLoadingStyle)),
       ever<String>(bottomNavStyle, (value) => _repairString(bottomNavStyle, value, normalizeBottomNavStyle)),
+      ever<String>(pageDesign, (value) => _repairString(pageDesign, value, normalizePageDesign)),
       ever<String>(
         loadingStyleColorSwitch,
         (value) => _repairString(loadingStyleColorSwitch, value, normalizeLoadingStyleColor),
@@ -149,6 +158,29 @@ class ThemeSettingsController extends GetxController {
     bottomNavStyle.v = normalizeBottomNavStyle(style);
   }
 
+  static String normalizePageDesign(String value) {
+    final String normalized = value.trim().toLowerCase();
+    return AppConsts.pageDesignKeys.firstWhere(
+      (String key) => key.toLowerCase() == normalized,
+      orElse: () => AppConsts.pageDesignClassic,
+    );
+  }
+
+  /// 切换到另一套页面设计：夜场强制深色，切回经典恢复用户原来的深浅模式。
+  void changePageDesign(String design) {
+    pageDesign.v = normalizePageDesign(design);
+    Get.changeThemeMode(effectiveThemeMode);
+    _pushTheme(_buildCurrentTheme());
+  }
+
+  /// Rebuilds the theme for the current palette / page-design settings.
+  MyTheme _buildCurrentTheme() {
+    if (isNightHall) return MyTheme(nightHall: true);
+    final AppThemePreset? preset = themePreset;
+    if (preset == null) return MyTheme(primaryColor: themeColor);
+    return MyTheme(preset: preset);
+  }
+
   static double normalizeSpacing(num value) {
     final converted = value.toDouble();
     if (!converted.isFinite) return defaultSpacing;
@@ -171,6 +203,7 @@ class ThemeSettingsController extends GetxController {
     loadingStyle.v = resolvedLoadingStyle;
     loadingStyleColorSwitch.v = resolvedLoadingStyleColorHex;
     bottomNavStyle.v = resolvedBottomNavStyle;
+    pageDesign.v = resolvedPageDesign;
   }
 
   void _repairString(RxString setting, String value, String Function(String) normalize) {
@@ -200,14 +233,13 @@ class ThemeSettingsController extends GetxController {
     // Choosing an accent means "I want this colour, derive the rest", so drop
     // the preset instead of letting whichever was written last win.
     themePresetName.v = '';
-    _pushTheme(MyTheme(primaryColor: themeColor));
+    _pushTheme(_buildCurrentTheme());
   }
 
   /// Switches to a bundled palette, or back to accent-only with an empty id.
   void changeThemePreset(String id) {
     themePresetName.v = normalizeThemePreset(id);
-    final AppThemePreset? preset = themePreset;
-    _pushTheme(preset == null ? MyTheme(primaryColor: themeColor) : MyTheme(preset: preset));
+    _pushTheme(_buildCurrentTheme());
   }
 
   /// Hands the rebuilt light/dark pair to GetX.
@@ -246,6 +278,8 @@ class ThemeSettingsController extends GetxController {
       'mainAxisSpacing': resolvedMainAxisSpacing,
       'loadingStyle': resolvedLoadingStyle,
       'loadingStyleColorSwitch': resolvedLoadingStyleColorHex,
+      'bottomNavStyle': resolvedBottomNavStyle,
+      'pageDesign': resolvedPageDesign,
     };
   }
 
@@ -261,6 +295,8 @@ class ThemeSettingsController extends GetxController {
       'mainAxisSpacing': _parseSpacing(json['mainAxisSpacing']),
       'loadingStyle': normalizeLoadingStyle((json['loadingStyle'] ?? AppConsts.defaultLoadingStyleKey) as String),
       'loadingStyleColorSwitch': normalizeLoadingStyleColor((json['loadingStyleColorSwitch'] ?? '') as String),
+      'bottomNavStyle': normalizeBottomNavStyle((json['bottomNavStyle'] ?? AppConsts.defaultBottomNavStyleKey) as String),
+      'pageDesign': normalizePageDesign((json['pageDesign'] ?? AppConsts.pageDesignClassic) as String),
     };
   }
 
@@ -275,6 +311,8 @@ class ThemeSettingsController extends GetxController {
     mainAxisSpacing.v = parsed['mainAxisSpacing'];
     loadingStyle.v = parsed['loadingStyle'];
     loadingStyleColorSwitch.v = parsed['loadingStyleColorSwitch'];
+    bottomNavStyle.v = parsed['bottomNavStyle'];
+    pageDesign.v = parsed['pageDesign'];
   }
 
   static Map<String, dynamic> extractConfig(Map<String, dynamic>? rootConfig) {
@@ -290,6 +328,8 @@ class ThemeSettingsController extends GetxController {
       'mainAxisSpacing': parsed['mainAxisSpacing'],
       'loadingStyle': parsed['loadingStyle'],
       'loadingStyleColorSwitch': parsed['loadingStyleColorSwitch'],
+      'bottomNavStyle': parsed['bottomNavStyle'],
+      'pageDesign': parsed['pageDesign'],
     };
   }
 

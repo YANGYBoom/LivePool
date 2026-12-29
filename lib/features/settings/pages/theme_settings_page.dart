@@ -71,6 +71,36 @@ class ThemeSettingsPage extends GetView<SettingsService> {
             ),
           ),
           const SizedBox(height: 20),
+          context.buildGroupTitle(i18n('page_design_settings')),
+          Obx(() {
+            final String current = controller.theme.resolvedPageDesign;
+            return SizedBox(
+              height: 150,
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: <Widget>[
+                  Expanded(
+                    child: _PageDesignPreviewCard(
+                      key: const ValueKey('page-design-classic'),
+                      designKey: AppConsts.pageDesignClassic,
+                      selected: current == AppConsts.pageDesignClassic,
+                      onTap: () => controller.theme.changePageDesign(AppConsts.pageDesignClassic),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: _PageDesignPreviewCard(
+                      key: const ValueKey('page-design-nightHall'),
+                      designKey: AppConsts.pageDesignNightHall,
+                      selected: current == AppConsts.pageDesignNightHall,
+                      onTap: () => controller.theme.changePageDesign(AppConsts.pageDesignNightHall),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }),
+          const SizedBox(height: 20),
           context.buildGroupTitle(i18n('change_theme_mode')),
           context.buildModernCard([
             Padding(
@@ -450,6 +480,162 @@ class ThemeSettingsPage extends GetView<SettingsService> {
       builder: (context) => ThemeSpacingDialog(title: title, hintText: hintText, currentValue: currentValue),
     );
     if (selectedValue != null) onSelected(selectedValue);
+  }
+}
+
+/// 一张「页面设计」预览卡：经典（浅色）与夜场放映厅（深炭 + 池青）并排对比，
+/// 点选即在两套设计之间切换。
+class _PageDesignPreviewCard extends StatelessWidget {
+  const _PageDesignPreviewCard({super.key, required this.designKey, required this.selected, required this.onTap});
+
+  final String designKey;
+  final bool selected;
+  final VoidCallback onTap;
+
+  bool get _night => designKey == AppConsts.pageDesignNightHall;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    final Color accent = _night ? NightHallPalette.accent : colors.primary;
+    final Color canvas = _night ? NightHallPalette.canvas : const Color(0xFFF6F7F8);
+    final Color card = _night ? NightHallPalette.card : Colors.white;
+    final Color line = _night ? const Color(0xFF2A3440) : const Color(0xFFDDE2E0);
+    return Semantics(
+      button: true,
+      selected: selected,
+      label: i18n(AppConsts.pageDesignLabel(designKey)),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          decoration: BoxDecoration(
+            color: canvas,
+            borderRadius: BorderRadius.circular(18),
+            border: Border.all(color: selected ? accent : line, width: selected ? 2 : 1),
+            boxShadow: selected
+                ? <BoxShadow>[
+                    BoxShadow(color: accent.withValues(alpha: 0.22), blurRadius: 14, offset: const Offset(0, 4)),
+                  ]
+                : null,
+          ),
+          clipBehavior: Clip.antiAlias,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: <Widget>[
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 10, 10, 6),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: <Widget>[
+                      Row(
+                        children: <Widget>[
+                          Container(
+                            width: 8,
+                            height: 8,
+                            decoration: BoxDecoration(color: accent, shape: BoxShape.circle),
+                          ),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Container(
+                              height: 8,
+                              decoration: BoxDecoration(color: line, borderRadius: BorderRadius.circular(4)),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Expanded(
+                        child: Container(
+                          decoration: BoxDecoration(
+                            color: card,
+                            borderRadius: BorderRadius.circular(10),
+                            border: Border.all(color: line, width: 0.6),
+                          ),
+                          padding: const EdgeInsets.all(6),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: <Widget>[
+                              Row(
+                                children: <Widget>[
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 2),
+                                    decoration: BoxDecoration(
+                                      color: _night ? NightHallPalette.liveRed : accent.withValues(alpha: 0.18),
+                                      borderRadius: BorderRadius.circular(4),
+                                    ),
+                                    child: Container(width: 14, height: 4, color: _night ? Colors.white : accent),
+                                  ),
+                                  const Spacer(),
+                                  Icon(Icons.grid_view_rounded, size: 11, color: accent),
+                                ],
+                              ),
+                              const SizedBox(height: 5),
+                              Expanded(
+                                child: Container(
+                                  decoration: BoxDecoration(
+                                    color: line.withValues(alpha: 0.7),
+                                    borderRadius: BorderRadius.circular(6),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 5),
+                              Row(
+                                children: <Widget>[
+                                  Expanded(
+                                    child: Container(
+                                      height: 5,
+                                      decoration: BoxDecoration(
+                                        color: accent.withValues(alpha: 0.75),
+                                        borderRadius: BorderRadius.circular(3),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 5),
+                                  Expanded(
+                                    child: Container(
+                                      height: 5,
+                                      decoration: BoxDecoration(color: line, borderRadius: BorderRadius.circular(3)),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Container(
+                color: _night ? const Color(0xFF12171E) : Colors.white,
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                child: Row(
+                  children: <Widget>[
+                    Expanded(
+                      child: Text(
+                        i18n(AppConsts.pageDesignLabel(designKey)),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                          color: _night ? const Color(0xFFE8F2F0) : const Color(0xFF15201F),
+                        ),
+                      ),
+                    ),
+                    if (selected) Icon(Icons.check_circle_rounded, size: 17, color: accent),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }
 

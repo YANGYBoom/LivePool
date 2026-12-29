@@ -1,6 +1,7 @@
 import 'popular_grid_view.dart';
 
 import 'package:livepool/core/index.dart';
+import 'package:livepool/core/consts/app_consts.dart';
 import 'package:livepool/core/widgets/common_appbar_actions.dart';
 import 'package:livepool/domains/live/presentation/popular/popular_controller.dart';
 import 'package:livepool/domains/live/presentation/widgets/platform_dropdown_selector.dart';
@@ -15,6 +16,8 @@ class PopularPage extends GetView<PopularController> {
     return LayoutBuilder(
       builder: (context, constraint) {
         return Obx(() {
+          // 订阅页面设计：经典 ↔ 夜场切换时首页头部与平台栏立即重排。
+          final bool nightHall = SettingsService.to.theme.pageDesign.v == AppConsts.pageDesignNightHall;
           final isCompact = Get.width <= 680;
           // 品牌字标：与「关于」页同源（app_name），按字面长度对半分两色。
           // 如「LivePool」→ Live/Pool。
@@ -42,7 +45,22 @@ class PopularPage extends GetView<PopularController> {
               title: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.play_circle_fill_rounded, color: colors.primary, size: isCompact ? 25 : 28),
+                  if (nightHall)
+                    Container(
+                      width: isCompact ? 26 : 30,
+                      height: isCompact ? 26 : 30,
+                      decoration: const BoxDecoration(
+                        shape: BoxShape.circle,
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: <Color>[Color(0xFF8AF7E4), Color(0xFF2EE6C5), Color(0xFF1CA9C4)],
+                        ),
+                      ),
+                      child: Icon(Icons.water_drop_rounded, color: const Color(0xFF04211C), size: isCompact ? 16 : 18),
+                    )
+                  else
+                    Icon(Icons.play_circle_fill_rounded, color: colors.primary, size: isCompact ? 25 : 28),
                   const SizedBox(width: 8),
                   RichText(
                     maxLines: 1,

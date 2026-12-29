@@ -14,13 +14,14 @@ class HomeNavEntry {
 
 /// The Flutter-drawn bottom navigation styles offered next to the platform
 /// default (`classic`). Selected in Theme settings → 底部导航栏.
-enum HomeBottomNavStyle { minimal, capsule, liquid }
+enum HomeBottomNavStyle { minimal, capsule, liquid, nightDock }
 
 HomeBottomNavStyle? homeBottomNavStyleFromKey(String key) {
   return switch (key) {
     'minimal' => HomeBottomNavStyle.minimal,
     'capsule' => HomeBottomNavStyle.capsule,
     'liquid' => HomeBottomNavStyle.liquid,
+    'nightDock' => HomeBottomNavStyle.nightDock,
     _ => null,
   };
 }
@@ -73,6 +74,13 @@ class HomeBottomNavBar extends StatelessWidget {
           entries: entries,
           selectedIndex: selectedIndex,
           onSelected: onSelected,
+          bottomInset: bottomInset,
+        ),
+        HomeBottomNavStyle.nightDock => _NightDockBar(
+          entries: entries,
+          selectedIndex: selectedIndex,
+          onSelected: onSelected,
+          onMultiview: onMultiview,
           bottomInset: bottomInset,
         ),
       },
@@ -365,6 +373,129 @@ class _LiquidBar extends StatelessWidget {
                 ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 夜场放映厅的底栏 dock：深色玻璃胶囊 + 居中池青多画面悬浮按钮。
+class _NightDockBar extends StatelessWidget {
+  const _NightDockBar({
+    required this.entries,
+    required this.selectedIndex,
+    required this.onSelected,
+    required this.onMultiview,
+    required this.bottomInset,
+  });
+
+  final List<HomeNavEntry> entries;
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
+  final VoidCallback? onMultiview;
+  final double bottomInset;
+
+  @override
+  Widget build(BuildContext context) {
+    final Color accent = NightHallPalette.accent;
+    final Color idle = const Color(0xFF9FB0AD);
+    final bool showCenter = onMultiview != null && entries.length >= 3;
+
+    Widget item(int i) {
+      final bool selected = i == selectedIndex;
+      return Expanded(
+        child: Semantics(
+          button: true,
+          selected: selected,
+          label: entries[i].label,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => onSelected(i),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: <Widget>[
+                Icon(selected ? entries[i].selectedIcon : entries[i].icon, size: 22, color: selected ? accent : idle),
+                const SizedBox(height: 2),
+                Text(
+                  entries[i].label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    height: 1.1,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                    color: selected ? accent : idle,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
+    final List<Widget> children = <Widget>[];
+    if (showCenter) {
+      final int leftCount = entries.length ~/ 2;
+      for (int i = 0; i < leftCount; i++) {
+        children.add(item(i));
+      }
+      children.add(const SizedBox(width: 66));
+      for (int i = leftCount; i < entries.length; i++) {
+        children.add(item(i));
+      }
+    } else {
+      for (int i = 0; i < entries.length; i++) {
+        children.add(item(i));
+      }
+    }
+
+    return Padding(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, 12 + bottomInset),
+      child: SizedBox(
+        height: 64,
+        child: Stack(
+          clipBehavior: Clip.none,
+          alignment: Alignment.center,
+          children: <Widget>[
+            Container(
+              height: 60,
+              decoration: BoxDecoration(
+                color: const Color(0xE612171E),
+                borderRadius: BorderRadius.circular(30),
+                border: Border.all(color: accent.withValues(alpha: 0.22), width: 1),
+                boxShadow: <BoxShadow>[
+                  BoxShadow(color: Colors.black.withValues(alpha: 0.55), blurRadius: 24, offset: const Offset(0, 8)),
+                  BoxShadow(color: accent.withValues(alpha: 0.12), blurRadius: 22),
+                ],
+              ),
+              child: Row(children: children),
+            ),
+            if (showCenter)
+              Semantics(
+                button: true,
+                label: i18n('multiview_title'),
+                child: GestureDetector(
+                  onTap: onMultiview,
+                  child: Container(
+                    width: 54,
+                    height: 54,
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      gradient: LinearGradient(
+                        begin: Alignment.topLeft,
+                        end: Alignment.bottomRight,
+                        colors: <Color>[const Color(0xFF5FF5DC), accent],
+                      ),
+                      boxShadow: <BoxShadow>[
+                        BoxShadow(color: accent.withValues(alpha: 0.55), blurRadius: 18, offset: const Offset(0, 4)),
+                      ],
+                    ),
+                    child: const Icon(Icons.grid_view_rounded, size: 24, color: Color(0xFF04211C)),
+                  ),
+                ),
+              ),
+          ],
         ),
       ),
     );

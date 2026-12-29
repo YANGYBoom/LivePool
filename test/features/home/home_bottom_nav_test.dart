@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:livepool/core/config/theme_settings_controller.dart';
 import 'package:livepool/core/consts/app_consts.dart';
 import 'package:livepool/features/home/home_bottom_nav.dart';
 
@@ -9,9 +10,20 @@ void main() {
       expect(homeBottomNavStyleFromKey('minimal'), HomeBottomNavStyle.minimal);
       expect(homeBottomNavStyleFromKey('capsule'), HomeBottomNavStyle.capsule);
       expect(homeBottomNavStyleFromKey('liquid'), HomeBottomNavStyle.liquid);
+      expect(homeBottomNavStyleFromKey('nightDock'), HomeBottomNavStyle.nightDock);
       expect(homeBottomNavStyleFromKey('classic'), isNull);
       expect(homeBottomNavStyleFromKey('nope'), isNull);
       expect(AppConsts.bottomNavStyleKeys, containsAll(<String>['classic', 'minimal', 'capsule', 'liquid']));
+    });
+  });
+
+  group('页面设计设置', () {
+    test('经典 / 夜场可识别，未知值回退经典', () {
+      expect(ThemeSettingsController.normalizePageDesign('nightHall'), AppConsts.pageDesignNightHall);
+      expect(ThemeSettingsController.normalizePageDesign('NIGHTHALL'), AppConsts.pageDesignNightHall);
+      expect(ThemeSettingsController.normalizePageDesign('classic'), AppConsts.pageDesignClassic);
+      expect(ThemeSettingsController.normalizePageDesign('nope'), AppConsts.pageDesignClassic);
+      expect(AppConsts.pageDesignKeys, <String>['classic', 'nightHall']);
     });
   });
 
@@ -84,6 +96,35 @@ void main() {
         ),
       );
       expect(find.byIcon(Icons.grid_view_rounded), findsNothing);
+    });
+
+    testWidgets('夜场 dock 居中按钮触发多画面入口', (WidgetTester tester) async {
+      bool opened = false;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Stack(
+              children: <Widget>[
+                const SizedBox.expand(),
+                Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  child: HomeBottomNavBar(
+                    style: HomeBottomNavStyle.nightDock,
+                    entries: entries,
+                    selectedIndex: 0,
+                    onSelected: (_) {},
+                    onMultiview: () => opened = true,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byIcon(Icons.grid_view_rounded));
+      expect(opened, isTrue);
     });
 
     testWidgets('细胶囊样式的悬浮按钮触发多画面入口', (WidgetTester tester) async {

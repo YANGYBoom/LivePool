@@ -3147,5 +3147,10 @@
   "bottom_nav_style_classic": "经典",
   "bottom_nav_style_minimal": "极简文字",
   "bottom_nav_style_capsule": "细胶囊",
-  "bottom_nav_style_liquid": "液态玻璃"
+  "bottom_nav_style_liquid": "液态玻璃",
+  "page_design_settings": "页面设计",
+  "page_design_classic": "经典设计",
+  "page_design_nightHall": "夜场放映厅",
+  "night_hall_areas_subtitle": "发现更多精彩直播",
+  "night_hall_areas_enter": "进入分区探索直播"
 }

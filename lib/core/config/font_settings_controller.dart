@@ -354,7 +354,9 @@ class FontSettingsController extends GetxController {
     // null. The first ThemeData already reads the initialized settings, so
     // an early fire has nothing to refresh; re-run once the navigator exists.
     if (!GetRootState.isMounted) return;
-    final theme = MyTheme(primaryColor: Get.theme.primaryColor);
+    final theme = SettingsService.to.theme.isNightHall
+        ? MyTheme(nightHall: true)
+        : MyTheme(primaryColor: Get.theme.primaryColor);
     Get.changeTheme(Get.isDarkMode ? theme.darkThemeData : theme.lightThemeData);
   }
 

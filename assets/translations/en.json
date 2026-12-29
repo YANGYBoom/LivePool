@@ -3147,5 +3147,10 @@
   "bottom_nav_style_classic": "Classic",
   "bottom_nav_style_minimal": "Minimal text",
   "bottom_nav_style_capsule": "Capsule",
-  "bottom_nav_style_liquid": "Liquid glass"
+  "bottom_nav_style_liquid": "Liquid glass",
+  "page_design_settings": "Page design",
+  "page_design_classic": "Classic",
+  "page_design_nightHall": "Night Hall",
+  "night_hall_areas_subtitle": "Discover more live streams",
+  "night_hall_areas_enter": "Open areas"
 }

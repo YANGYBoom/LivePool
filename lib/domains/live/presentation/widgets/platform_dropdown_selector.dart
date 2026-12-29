@@ -113,6 +113,7 @@ class _PlatformDropdownSelectorState extends State<PlatformDropdownSelector> {
     final TabController controller = widget.controller;
     if (sites.isEmpty || controller.length == 0) return const SizedBox.shrink();
     final ColorScheme colors = Theme.of(context).colorScheme;
+    final bool nightHall = SettingsService.to.theme.isNightHall;
     final double height = PlatformDropdownSelector.heightFor(context);
     return AnimatedBuilder(
       animation: controller,
@@ -139,6 +140,48 @@ class _PlatformDropdownSelectorState extends State<PlatformDropdownSelector> {
                 splashFactory: ScrollableTabBar.noSelectionSplash,
                 tabs: List.generate(sites.length, (int index) {
                   final bool selected = index == controller.index;
+                  if (nightHall) {
+                    // 夜场放映厅：细下划线平台页签，选中项池青短线 + 亮色文字。
+                    return Tab(
+                      height: height,
+                      child: Padding(
+                        padding: const EdgeInsets.only(right: 20),
+                        child: Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          mainAxisSize: MainAxisSize.min,
+                          children: <Widget>[
+                            Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                PlatformLogo(site: sites[index], size: 18),
+                                const SizedBox(width: 7),
+                                Text(
+                                  sites[index].name,
+                                  style: const TextStyle(fontSize: 14, height: 1.4).copyWith(
+                                    color: selected ? colors.onSurface : colors.onSurfaceVariant,
+                                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 6),
+                            AnimatedContainer(
+                              duration: const Duration(milliseconds: 160),
+                              height: 2.5,
+                              width: selected ? 22 : 0,
+                              decoration: BoxDecoration(
+                                color: colors.primary,
+                                borderRadius: BorderRadius.circular(2),
+                                boxShadow: selected
+                                    ? <BoxShadow>[BoxShadow(color: colors.primary.withValues(alpha: 0.75), blurRadius: 8)]
+                                    : null,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }
                   return Tab(
                     height: height,
                     child: Padding(

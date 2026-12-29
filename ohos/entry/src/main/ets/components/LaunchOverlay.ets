@@ -1,8 +1,8 @@
 /**
- * 启动覆盖层：LivePool 品牌启动图 + 图标 + 字标 + Slogan。
+ * 启动覆盖层：LivePool「夜场放映厅」品牌启动图 + 图标 + 字标 + Slogan。
  *
- * 背景图 `launch_bg` 是烘好边缘过渡与文字区压暗的 1080x2400 竖图（万流汇聚
- * 于中央光池），图标与文字用原生组件叠在上面，保证不同分辨率下字迹清晰。
+ * 背景图 `launch_bg` 是烘好池青光晕与中心压暗的 1080x2400 竖图（深炭底
+ * #0B0F14），图标与文字用原生组件叠在上面，保证不同分辨率下字迹清晰。
  *
  * 职责有两个，缺一不可：
  * 1. 盖住 Flutter 引擎出首帧之前的白底。系统启动窗口收起后、Flutter 首帧
@@ -10,20 +10,22 @@
  * 2. 承担启动动画本身：入场依次是「图标缩放淡入 → 字标上浮淡入 → Slogan
  *    上浮淡入」，之后保持静止，等 Dart 侧首帧回调发 dismiss 再整层淡出。
  *
- * 背景图顶部和底部已渐变到 #060B1A，与 start_window_background 及
+ * 背景图顶部和底部已渐变到 #0B0F14，与 start_window_background 及
  * FALLBACK_BACKGROUND 同色，因此启动窗口切到这一层时不会跳色。
  */
 
 /** 兜底底色，与系统启动窗口 start_window_background 保持一致。 */
-const FALLBACK_BACKGROUND: string = '#060B1A';
-/** 主字标颜色。 */
+const FALLBACK_BACKGROUND: string = '#0B0F14';
+/** 主字标前半段颜色。 */
 const WORDMARK_COLOR: string = '#FFFFFF';
+/** 主字标后半段（Pool）颜色：夜场设计池青强调色。 */
+const WORDMARK_ACCENT: string = '#2EE6C5';
 /** 中文副标颜色，取图标虹彩里的浅冰蓝。 */
-const WORDMARK_SUB_COLOR: string = '#C7D8FF';
+const WORDMARK_SUB_COLOR: string = '#8FD9CD';
 /** 中文 Slogan 颜色。 */
-const SLOGAN_COLOR: string = '#F4F8FF';
+const SLOGAN_COLOR: string = '#E8F2F0';
 /** 英文 Slogan 颜色。 */
-const SLOGAN_SUB_COLOR: string = '#9FD8FF';
+const SLOGAN_SUB_COLOR: string = '#5FD8C8';
 /** 图标圆角，和系统图标的观感对齐。 */
 const LOGO_RADIUS: number = 24;
 
@@ -62,7 +64,7 @@ export struct LaunchOverlay {
 
   build() {
     Stack() {
-      // 背景：万流汇池的深空光带，边缘与文字区已在图中处理过。
+      // 背景：夜场放映厅的池青光晕暗场，边缘与中心压暗已在图中处理过。
       Image($r('app.media.launch_bg'))
         .width('100%')
         .height('100%')
@@ -70,7 +72,7 @@ export struct LaunchOverlay {
         .draggable(false)
         .interpolation(ImageInterpolation.High)
 
-      // 内容：图标叠在背景光池中心，字标与 Slogan 落在下方压暗区。
+      // 内容：新品牌图标叠在背景中心，字标与 Slogan 落在下方压暗区。
       Column() {
         Image($r('app.media.icon'))
           .width(100)
@@ -80,14 +82,18 @@ export struct LaunchOverlay {
           .interpolation(ImageInterpolation.High)
           .scale({ x: this.logoScale, y: this.logoScale })
           .opacity(this.logoOpacity)
-          .shadow({ radius: 40, color: 0x704C6FFF, offsetY: 10 })
+          .shadow({ radius: 40, color: 0x702EE6C5, offsetY: 10 })
 
         Column() {
-          Text('LivePool')
-            .fontSize(32)
-            .fontWeight(FontWeight.Bold)
-            .fontColor(WORDMARK_COLOR)
-            .letterSpacing(1.5)
+          Text() {
+            Span('Live')
+              .fontColor(WORDMARK_COLOR)
+            Span('Pool')
+              .fontColor(WORDMARK_ACCENT)
+          }
+          .fontSize(32)
+          .fontWeight(FontWeight.Bold)
+          .letterSpacing(1.5)
 
           Text('直播聚合播放器')
             .fontSize(13)

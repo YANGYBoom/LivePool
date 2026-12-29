@@ -142,6 +142,15 @@ class _HomeMobileViewState extends State<HomeMobileView> {
   }
 
   /// 非经典样式时悬浮在页面主体之上的 Flutter 底栏（三种样式由 [HomeBottomNavBar] 绘制）。
+  /// 夜场放映厅设计下，底栏保持「经典」时改用夜场 dock；其它样式照用户选择。
+  HomeBottomNavStyle? _resolveHomeBarStyle() {
+    final theme = SettingsService.to.theme;
+    if (theme.isNightHall && theme.resolvedBottomNavStyle == AppConsts.defaultBottomNavStyleKey) {
+      return HomeBottomNavStyle.nightDock;
+    }
+    return homeBottomNavStyleFromKey(theme.resolvedBottomNavStyle);
+  }
+
   Widget _buildCustomBar(HomeBottomNavStyle style) {
     return Obx(() {
       final ({List<HomeNavEntry> entries, List<int> realIndexes}) data = _collectNavEntries();
@@ -262,9 +271,7 @@ class _HomeMobileViewState extends State<HomeMobileView> {
   Widget build(BuildContext context) {
     if (!GlassNavBar.isSupported) {
       return Obx(() {
-        final HomeBottomNavStyle? customStyle = homeBottomNavStyleFromKey(
-          SettingsService.to.theme.resolvedBottomNavStyle,
-        );
+        final HomeBottomNavStyle? customStyle = _resolveHomeBarStyle();
         if (customStyle != null) {
           return Scaffold(body: Stack(children: <Widget>[widget.body, _buildCustomBar(customStyle)]));
         }
@@ -273,9 +280,7 @@ class _HomeMobileViewState extends State<HomeMobileView> {
     }
 
     return Obx(() {
-      final HomeBottomNavStyle? customStyle = homeBottomNavStyleFromKey(
-        SettingsService.to.theme.resolvedBottomNavStyle,
-      );
+      final HomeBottomNavStyle? customStyle = _resolveHomeBarStyle();
       if (customStyle != null) {
         _customBarActive = true;
         _synced = false;

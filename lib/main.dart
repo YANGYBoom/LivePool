@@ -206,7 +206,10 @@ class _MyAppState extends State<MyApp> with DesktopWindowMixin {
   /// it again from here restarted `AnimatedTheme` on each frame - which is why
   /// switching palettes snapped instead of fading.
   void _applyDynamicTheme(material.ColorScheme? lightDynamic, material.ColorScheme? darkDynamic) {
-    if (!SettingsService.to.theme.enableDynamicTheme.v || lightDynamic == null || darkDynamic == null) {
+    if (SettingsService.to.theme.isNightHall ||
+        !SettingsService.to.theme.enableDynamicTheme.v ||
+        lightDynamic == null ||
+        darkDynamic == null) {
       return;
     }
     if (_dynamicThemeChangeScheduled) {
@@ -252,7 +255,11 @@ class _MyAppState extends State<MyApp> with DesktopWindowMixin {
         ThemeData lightTheme;
         ThemeData darkTheme;
 
-        if (SettingsService.to.theme.enableDynamicTheme.v && lightDynamic != null && darkDynamic != null) {
+        if (SettingsService.to.theme.isNightHall) {
+          // 「夜场放映厅」页面设计固定使用夜场色板（深色），与用户保存的主题模式/预设解耦。
+          lightTheme = MyTheme(nightHall: true).lightThemeData;
+          darkTheme = MyTheme(nightHall: true).darkThemeData;
+        } else if (SettingsService.to.theme.enableDynamicTheme.v && lightDynamic != null && darkDynamic != null) {
           lightTheme = MyTheme(colorScheme: toFlutterColorScheme(lightDynamic)).lightThemeData;
           darkTheme = MyTheme(colorScheme: toFlutterColorScheme(darkDynamic)).darkThemeData;
         } else if (themePreset != null) {
@@ -301,7 +308,7 @@ class _MyAppState extends State<MyApp> with DesktopWindowMixin {
             navigatorKey: appNavigatorKey,
             scrollBehavior: MyCustomScrollBehavior(),
             debugShowCheckedModeBanner: false,
-            themeMode: SettingsService.to.theme.themeMode,
+            themeMode: SettingsService.to.theme.effectiveThemeMode,
             theme: seededLight.copyWith(
               appBarTheme: seededLight.appBarTheme.copyWith(surfaceTintColor: Colors.transparent),
               pageTransitionsTheme: appPageTransitionsTheme,

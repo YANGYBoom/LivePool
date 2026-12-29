@@ -1,7 +1,9 @@
 import 'areas_grid_view.dart';
+import 'night_hall_areas_page.dart';
 
 import 'package:remixicon/remixicon.dart';
 import 'package:livepool/core/index.dart';
+import 'package:livepool/core/consts/app_consts.dart';
 import 'package:livepool/core/widgets/common_appbar_actions.dart';
 import 'package:livepool/domains/live/presentation/areas/areas_controller.dart';
 import 'package:livepool/domains/live/data/platforms/sites.dart';
@@ -15,8 +17,13 @@ class AreasPage extends GetView<AreasController> {
     return LayoutBuilder(
       builder: (context, constraint) {
         return Obx(() {
+          // 订阅页面设计：切到夜场设计时改用平台矩阵卡片墙。
+          final String pageDesign = SettingsService.to.theme.pageDesign.v;
           final availableSitesList = Sites().availableSites();
           if (availableSitesList.isEmpty) return const Scaffold();
+          if (pageDesign == AppConsts.pageDesignNightHall) {
+            return NightHallAreasPage(sites: availableSitesList, controller: controller);
+          }
 
           bool showAction = Get.width <= 680;
 
