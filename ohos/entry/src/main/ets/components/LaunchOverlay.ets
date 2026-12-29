@@ -22,11 +22,12 @@ export struct LaunchOverlay {
 
   build() {
     Stack() {
-      // 与系统启动窗口同尺寸的透明水滴标：start_icon 标记高约占画布 72%，
-      // 100vp 画布下可见高度约 72vp，和系统启动图标等大、同位置。
+      // 与系统启动窗口同尺寸的透明水滴标：系统 startWindowIcon 渲染画布实测约
+      // 147vp（start_icon 标记高约占画布 72%，可见高度约 106vp、占屏宽 0.24）。
+      // 这里取同一画布尺寸和居中位置，系统窗口切到覆盖层图标不缩放，避免「二次启动」。
       Image($r('app.media.start_icon'))
-        .width(100)
-        .height(100)
+        .width(147)
+        .height(147)
         .draggable(false)
         .interpolation(ImageInterpolation.High)
     }
