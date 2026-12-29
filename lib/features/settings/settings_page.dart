@@ -906,11 +906,18 @@ class MyPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (Get.isRegistered<SettingsService>() &&
-        Get.isRegistered<ThemeSettingsController>() &&
-        SettingsService.to.theme.isNightHall) {
-      return const _NightHallMyPage();
+    // 订阅 pageDesign，保证在主题定制页切回经典/切到夜场后，
+    // 仍留在后台栈里的「我的」页立即重建对应布局，而不是保留旧分支。
+    if (!Get.isRegistered<SettingsService>() || !Get.isRegistered<ThemeSettingsController>()) {
+      return _buildClassicPage(context);
     }
+    return Obx(() {
+      final bool nightHall = SettingsService.to.theme.isNightHall;
+      return nightHall ? const _NightHallMyPage() : _buildClassicPage(context);
+    });
+  }
+
+  Widget _buildClassicPage(BuildContext context) {
     return Scaffold(
       appBar: LivePoolAppBar(title: Text(i18n('nav_my'))),
       body: ListView(

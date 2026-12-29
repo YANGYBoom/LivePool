@@ -6,6 +6,8 @@ import 'package:hive_ce/hive.dart';
 import 'package:livepool/core/config/danmaku_settings_controller.dart';
 import 'package:livepool/core/config/font_settings_controller.dart';
 import 'package:livepool/core/config/settings_service.dart';
+import 'package:livepool/core/config/theme_settings_controller.dart';
+import 'package:livepool/core/consts/app_consts.dart';
 import 'package:livepool/core/storage/hive_pref_util.dart';
 import 'package:livepool/domains/live/data/favorite_room_controller.dart';
 import 'package:livepool/domains/live/data/history_controller.dart';
@@ -149,5 +151,41 @@ void main() {
     expect(tester.getRect(gridTool.first).top, greaterThan(0), reason: '宫格被滚出了视口');
 
     expect(tester.takeException(), isNull);
+  });
+  testWidgets('页面设计在夜场与经典之间切换时我的页立即重建', (tester) async {
+    await Hive.openBox<dynamic>('app_settings', bytes: Uint8List(0));
+    await HivePrefUtil.init();
+    ensureServices();
+    if (!Get.isRegistered<ThemeSettingsController>()) {
+      Get.put(ThemeSettingsController(), permanent: true);
+    }
+    final ThemeSettingsController theme = Get.find<ThemeSettingsController>();
+    theme.pageDesign.value = AppConsts.pageDesignNightHall;
+    addTearDown(() => theme.pageDesign.value = AppConsts.pageDesignClassic);
+
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(360, 800);
+    addTearDown(tester.view.reset);
+
+    await tester.pumpWidget(
+      EasyLocalization(
+        supportedLocales: const [Locale('zh'), Locale('en')],
+        path: 'assets/translations',
+        fallbackLocale: const Locale('zh'),
+        startLocale: const Locale('zh'),
+        child: GetMaterialApp(
+          locale: const Locale('zh'),
+          theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal)),
+          home: const MyPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('my-page-night-hall')), findsOneWidget);
+
+    theme.pageDesign.value = AppConsts.pageDesignClassic;
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('my-page-night-hall')), findsNothing);
+    expect(find.byIcon(Remix.play_fill), findsOneWidget);
   });
 }
