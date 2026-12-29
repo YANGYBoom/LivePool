@@ -1,6 +1,7 @@
 import 'dart:ui' show ImageFilter;
 
 import 'package:livepool/core/index.dart';
+import 'package:livepool/core/platform/glass_nav_bar.dart';
 
 /// One destination of the home bottom bar, already resolved for drawing.
 class HomeNavEntry {
@@ -450,8 +451,12 @@ class _NightDockBar extends StatelessWidget {
       }
     }
 
+    // 鸿蒙经典底栏是原生 GlassNavBar（距屏底固定 16vp），夜场 dock 必须与它
+    // 同一底部间距；MediaQuery 的 bottomInset 会把 dock 再抬高约 20vp，两者并排
+    // 切换时就会被看出「底部与导航条间距不一致」。其它平台仍避让系统手势区。
+    final double bottomPad = GlassNavBar.isSupported ? 16 : 12 + bottomInset;
     return Padding(
-      padding: EdgeInsets.fromLTRB(16, 0, 16, 12 + bottomInset),
+      padding: EdgeInsets.fromLTRB(16, 0, 16, bottomPad),
       child: SizedBox(
         height: 64,
         child: Stack(
