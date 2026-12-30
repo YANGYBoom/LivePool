@@ -5,7 +5,6 @@ import { GlassNavBar } from '../components/GlassNavBar';
 import { LaunchOverlay } from '../components/LaunchOverlay';
 import { GlassNavBridge, GlassNavItem } from '../common/GlassNavBridge';
 import { LaunchOverlayBridge } from '../common/LaunchOverlayBridge';
-import { BrandingBridge } from '../common/BrandingBridge';
 import { SystemBackBridge } from '../common/SystemBackBridge';
 
 let storage = LocalStorage.getShared()
@@ -109,7 +108,7 @@ struct Index {
 
       // 启动层压在最上面：白底是 Flutter 画的，必须连底栏一起盖住。
       if (this.launchMounted) {
-        LaunchOverlay({ layerOpacity: this.launchOpacity, nightHall: BrandingBridge.isNightHall(this.context) })
+        LaunchOverlay({ layerOpacity: this.launchOpacity })
       }
     }
     .width('100%')

@@ -3,7 +3,6 @@ import 'package:livepool/core/consts/app_consts.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:flex_color_picker/flex_color_picker.dart';
 import 'package:livepool/core/config/font_settings_controller.dart';
-import 'package:livepool/core/platform/app_branding.dart';
 
 class ThemeSettingsController extends GetxController {
   static const String defaultThemeModeName = 'System';
@@ -32,9 +31,6 @@ class ThemeSettingsController extends GetxController {
   final RxDouble mainAxisSpacing = hiveDouble('mainAxisSpacing', defaultSpacing);
   final RxString loadingStyle = hiveString('loadingStyle', AppConsts.defaultLoadingStyleKey);
   final RxString bottomNavStyle = hiveString('bottomNavStyle', AppConsts.defaultBottomNavStyleKey);
-
-  /// 页面设计：`classic` 经典 / `nightHall` 夜场放映厅。
-  final RxString pageDesign = hiveString('pageDesign', AppConsts.pageDesignClassic);
   final RxString loadingStyleColorSwitch = hiveString('loadingStyleColorSwitch', '');
 
   String get resolvedThemeModeName => normalizeThemeMode(themeModeName.v);
@@ -60,11 +56,6 @@ class ThemeSettingsController extends GetxController {
   double get liveGridMainAxisSpacing => resolvedMainAxisSpacing < 16 ? 16 : resolvedMainAxisSpacing;
   String get resolvedLoadingStyle => normalizeLoadingStyle(loadingStyle.v);
   String get resolvedBottomNavStyle => normalizeBottomNavStyle(bottomNavStyle.v);
-  String get resolvedPageDesign => normalizePageDesign(pageDesign.v);
-  bool get isNightHall => resolvedPageDesign == AppConsts.pageDesignNightHall;
-
-  /// 夜场设计固定按深色渲染，但不改写用户保存的深浅模式。
-  ThemeMode get effectiveThemeMode => isNightHall ? ThemeMode.dark : themeMode;
   String get resolvedLoadingStyleColorHex => normalizeLoadingStyleColor(loadingStyleColorSwitch.v);
   Color? get loadingStyleColor {
     final hex = resolvedLoadingStyleColorHex;
@@ -79,9 +70,6 @@ class ThemeSettingsController extends GetxController {
   void onInit() {
     super.onInit();
     _normalizeStoredTheme();
-    // 把当前页面设计同步给原生：下次冷启动按模式显示对应启动图，并在支持
-    // alternateIcons 的鸿蒙版本上切换到对应桌面图标。
-    AppBranding.syncPageDesignUnawaited(resolvedPageDesign);
     _workers.addAll([
       ever<String>(themeModeName, (value) => _repairString(themeModeName, value, normalizeThemeMode)),
       ever<String>(themeColorSwitch, (value) => _repairString(themeColorSwitch, value, normalizeThemeColor)),
@@ -89,10 +77,6 @@ class ThemeSettingsController extends GetxController {
       ever<String>(languageName, (value) => _repairString(languageName, value, normalizeLanguage)),
       ever<String>(loadingStyle, (value) => _repairString(loadingStyle, value, normalizeLoadingStyle)),
       ever<String>(bottomNavStyle, (value) => _repairString(bottomNavStyle, value, normalizeBottomNavStyle)),
-      ever<String>(pageDesign, (value) {
-        _repairString(pageDesign, value, normalizePageDesign);
-        AppBranding.syncPageDesignUnawaited(resolvedPageDesign);
-      }),
       ever<String>(
         loadingStyleColorSwitch,
         (value) => _repairString(loadingStyleColorSwitch, value, normalizeLoadingStyleColor),
@@ -165,24 +149,8 @@ class ThemeSettingsController extends GetxController {
     bottomNavStyle.v = normalizeBottomNavStyle(style);
   }
 
-  static String normalizePageDesign(String value) {
-    final String normalized = value.trim().toLowerCase();
-    return AppConsts.pageDesignKeys.firstWhere(
-      (String key) => key.toLowerCase() == normalized,
-      orElse: () => AppConsts.pageDesignClassic,
-    );
-  }
-
-  /// 切换到另一套页面设计：夜场强制深色，切回经典恢复用户原来的深浅模式。
-  void changePageDesign(String design) {
-    pageDesign.v = normalizePageDesign(design);
-    Get.changeThemeMode(effectiveThemeMode);
-    _pushTheme(_buildCurrentTheme());
-  }
-
-  /// Rebuilds the theme for the current palette / page-design settings.
+  /// Rebuilds the theme for the current palette / accent settings.
   MyTheme _buildCurrentTheme() {
-    if (isNightHall) return MyTheme(nightHall: true);
     final AppThemePreset? preset = themePreset;
     if (preset == null) return MyTheme(primaryColor: themeColor);
     return MyTheme(preset: preset);
@@ -210,7 +178,6 @@ class ThemeSettingsController extends GetxController {
     loadingStyle.v = resolvedLoadingStyle;
     loadingStyleColorSwitch.v = resolvedLoadingStyleColorHex;
     bottomNavStyle.v = resolvedBottomNavStyle;
-    pageDesign.v = resolvedPageDesign;
   }
 
   void _repairString(RxString setting, String value, String Function(String) normalize) {
@@ -286,7 +253,6 @@ class ThemeSettingsController extends GetxController {
       'loadingStyle': resolvedLoadingStyle,
       'loadingStyleColorSwitch': resolvedLoadingStyleColorHex,
       'bottomNavStyle': resolvedBottomNavStyle,
-      'pageDesign': resolvedPageDesign,
     };
   }
 
@@ -305,7 +271,6 @@ class ThemeSettingsController extends GetxController {
       'bottomNavStyle': normalizeBottomNavStyle(
         (json['bottomNavStyle'] ?? AppConsts.defaultBottomNavStyleKey) as String,
       ),
-      'pageDesign': normalizePageDesign((json['pageDesign'] ?? AppConsts.pageDesignClassic) as String),
     };
   }
 
@@ -321,7 +286,6 @@ class ThemeSettingsController extends GetxController {
     loadingStyle.v = parsed['loadingStyle'];
     loadingStyleColorSwitch.v = parsed['loadingStyleColorSwitch'];
     bottomNavStyle.v = parsed['bottomNavStyle'];
-    pageDesign.v = parsed['pageDesign'];
   }
 
   static Map<String, dynamic> extractConfig(Map<String, dynamic>? rootConfig) {
@@ -338,7 +302,6 @@ class ThemeSettingsController extends GetxController {
       'loadingStyle': parsed['loadingStyle'],
       'loadingStyleColorSwitch': parsed['loadingStyleColorSwitch'],
       'bottomNavStyle': parsed['bottomNavStyle'],
-      'pageDesign': parsed['pageDesign'],
     };
   }
 

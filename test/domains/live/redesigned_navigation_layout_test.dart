@@ -211,16 +211,13 @@ void main() {
       expect(ink.splashFactory, same(NoSplash.splashFactory));
     }
 
+    // 统一页面设计后平台栏只靠文字明暗/字重区分选中项，不再绘制胶囊选中底。
     final chipDecorations = tester
         .widgetList<Container>(find.descendant(of: find.byType(TabBar), matching: find.byType(Container)))
         .map((container) => container.decoration)
         .whereType<BoxDecoration>()
         .toList();
-    expect(chipDecorations, isNotEmpty);
-    expect(chipDecorations.first.borderRadius, BorderRadius.circular(20));
-    final colors = Theme.of(tester.element(find.byType(PlatformDropdownSelector))).colorScheme;
-    expect(chipDecorations.first.color, colors.primaryContainer);
-    expect(chipDecorations[1].color, colors.surfaceContainerLow);
+    expect(chipDecorations, isEmpty);
 
     // Both self-drawn-selection tab strips (platform filter and area category)
     // share these helpers; a rectangular selected overlay must never appear.

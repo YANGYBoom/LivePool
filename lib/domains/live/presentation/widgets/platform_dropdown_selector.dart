@@ -8,7 +8,7 @@ import 'package:livepool/domains/live/presentation/widgets/platform_tab.dart';
 /// The strip owns its 16 px content gutter. Most call sites drop it straight
 /// into a column or an AppBar bottom, with no wrapper of their own, so the
 /// gutter has to live here. A caller that also insets it horizontally will
-/// double the gutter and push the first chip to 32 px - see the alignment test
+/// double the gutter and push the first tab to 32 px - see the alignment test
 /// in `areas_page_alignment_test.dart`.
 class PlatformDropdownSelector extends StatefulWidget {
   const PlatformDropdownSelector({super.key, required this.sites, required this.controller, this.allSites});
@@ -105,8 +105,6 @@ class _PlatformDropdownSelectorState extends State<PlatformDropdownSelector> {
     final TabController controller = widget.controller;
     if (sites.isEmpty || controller.length == 0) return const SizedBox.shrink();
     final ColorScheme colors = Theme.of(context).colorScheme;
-    // GetX 未注册 SettingsService 的纯组件测试/预览场景按经典样式渲染。
-    final bool nightHall = Get.isRegistered<SettingsService>() && SettingsService.to.theme.isNightHall;
     final double height = PlatformDropdownSelector.heightFor(context);
     return AnimatedBuilder(
       animation: controller,
@@ -125,63 +123,31 @@ class _PlatformDropdownSelectorState extends State<PlatformDropdownSelector> {
                 indicatorPadding: EdgeInsets.zero,
                 dividerHeight: 0,
                 dividerColor: Colors.transparent,
-                // The tab's default InkWell overlay is rectangular. The chip
-                // below owns the selected background, so forwarding the
-                // overlay would briefly render a second square selection while
-                // a pointer is pressed or a tab animation is settling.
+                // 平台栏只靠文字明暗/字重区分选中项，不加下划线小横条，也不加
+                // 胶囊选中底；屏蔽默认的矩形按压水波纹，避免闪出第二层选中态。
                 overlayColor: ScrollableTabBar.noSelectionOverlay,
                 splashFactory: ScrollableTabBar.noSelectionSplash,
                 tabs: List.generate(sites.length, (int index) {
                   final bool selected = index == controller.index;
-                  if (nightHall) {
-                    // 夜场放映厅：只靠文字明暗/字重区分选中项，不加下划线小横条，
-                    // 并让平台文字与右侧「选择平台」按钮在同一垂直中线上。
-                    return Tab(
-                      height: height,
-                      child: Padding(
-                        padding: const EdgeInsets.only(right: 20),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          mainAxisSize: MainAxisSize.max,
-                          children: <Widget>[
-                            PlatformLogo(site: sites[index], size: 18),
-                            const SizedBox(width: 7),
-                            Text(
-                              sites[index].name,
-                              style: const TextStyle(fontSize: 14, height: 1.4).copyWith(
-                                color: selected ? colors.onSurface : colors.onSurfaceVariant,
-                                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    );
-                  }
+                  // 让平台文字与右侧「选择平台」按钮在同一垂直中线上。
                   return Tab(
                     height: height,
                     child: Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-                        decoration: BoxDecoration(
-                          color: selected ? colors.primaryContainer : colors.surfaceContainerLow,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            PlatformLogo(site: sites[index], size: 18),
-                            const SizedBox(width: 7),
-                            Text(
-                              sites[index].name,
-                              style: const TextStyle(fontSize: 14, height: 1.4).copyWith(
-                                color: selected ? colors.onPrimaryContainer : colors.onSurfaceVariant,
-                                fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
-                              ),
+                      padding: const EdgeInsets.only(right: 20),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        mainAxisSize: MainAxisSize.max,
+                        children: <Widget>[
+                          PlatformLogo(site: sites[index], size: 18),
+                          const SizedBox(width: 7),
+                          Text(
+                            sites[index].name,
+                            style: const TextStyle(fontSize: 14, height: 1.4).copyWith(
+                              color: selected ? colors.onSurface : colors.onSurfaceVariant,
+                              fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                             ),
-                          ],
-                        ),
+                          ),
+                        ],
                       ),
                     ),
                   );

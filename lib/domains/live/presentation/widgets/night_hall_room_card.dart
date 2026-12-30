@@ -5,8 +5,9 @@ import 'package:livepool/core/widgets/fallback_network_image.dart';
 import 'package:livepool/domains/live/data/platforms/sites.dart';
 import 'package:livepool/domains/live/presentation/widgets/platform_tab.dart';
 
-/// 「夜场放映厅」页面设计下的直播卡片：
-/// 封面满铺 + 底部渐变压字、右上 LIVE 胶囊、左下标题/主播、右下池青人气。
+/// 统一页面设计下的直播卡片：
+/// 封面满铺 + 底部渐变压字、右上 LIVE 胶囊、左下标题/主播、右下人气。
+/// 边框、阴影、占位与强调色跟随当前浅色 / 深色主题。
 class NightHallRoomCard extends StatelessWidget {
   const NightHallRoomCard({super.key, required this.room, this.large = false});
 
@@ -33,13 +34,14 @@ class NightHallRoomCard extends StatelessWidget {
   }
 
   Widget _cover(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final String coverUrl = normalizeNetworkImageUrl(room.cover);
     final double logicalWidth = MediaQuery.sizeOf(context).width;
     final int cacheWidth = (logicalWidth * MediaQuery.devicePixelRatioOf(context) * (large ? 1 : 0.5))
         .round()
         .clamp(240, 900)
         .toInt();
-    final Color placeholder = const Color(0xFF1B232C);
+    final Color placeholder = colors.surfaceContainerHigh;
     if (coverUrl.isEmpty) {
       return Container(color: placeholder);
     }
@@ -50,7 +52,7 @@ class NightHallRoomCard extends StatelessWidget {
       errorWidget: (_) => Container(
         color: placeholder,
         alignment: Alignment.center,
-        child: const Icon(Icons.live_tv_rounded, size: 28, color: Color(0xFF3A4A55)),
+        child: Icon(Icons.live_tv_rounded, size: 28, color: colors.onSurfaceVariant),
       ),
     );
   }
@@ -61,6 +63,14 @@ class NightHallRoomCard extends StatelessWidget {
     final String nick = (room.nick ?? '').trim();
     final String audience = _audienceText();
     final String platformId = room.normalizedPlatformId;
+    final colorScheme = Theme.of(context).colorScheme;
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    final Color cardColor = colorScheme.surfaceContainerLow;
+    final Color borderColor = colorScheme.outlineVariant.withValues(alpha: isDark ? 0.8 : 0.9);
+    final Color shadowColor = Colors.black.withValues(alpha: isDark ? 0.35 : 0.12);
+    // 人气数字压在封面底部暗色渐变上，用主题主色并略微提亮以保证对比度。
+    final Color audienceColor = Color.lerp(colorScheme.primary, Colors.white, isDark ? 0.35 : 0.2)!;
+    const Color liveRed = Color(0xFFFF4D5E);
 
     return Semantics(
       button: true,
@@ -73,10 +83,10 @@ class NightHallRoomCard extends StatelessWidget {
           child: Container(
             decoration: BoxDecoration(
               borderRadius: BorderRadius.circular(large ? 22 : 16),
-              color: NightHallPalette.card,
-              border: Border.all(color: const Color(0xFF24303B), width: 0.8),
+              color: cardColor,
+              border: Border.all(color: borderColor, width: 0.8),
               boxShadow: <BoxShadow>[
-                BoxShadow(color: Colors.black.withValues(alpha: 0.35), blurRadius: 14, offset: const Offset(0, 6)),
+                BoxShadow(color: shadowColor, blurRadius: 14, offset: const Offset(0, 6)),
               ],
             ),
             clipBehavior: Clip.antiAlias,
@@ -105,10 +115,10 @@ class NightHallRoomCard extends StatelessWidget {
                   child: Container(
                     padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
                     decoration: BoxDecoration(
-                      color: NightHallPalette.liveRed,
+                      color: liveRed,
                       borderRadius: BorderRadius.circular(20),
                       boxShadow: <BoxShadow>[
-                        BoxShadow(color: NightHallPalette.liveRed.withValues(alpha: 0.45), blurRadius: 10),
+                        BoxShadow(color: liveRed.withValues(alpha: 0.45), blurRadius: 10),
                       ],
                     ),
                     child: Row(
@@ -190,12 +200,12 @@ class NightHallRoomCard extends StatelessWidget {
                           ),
                           if (audience.isNotEmpty) ...<Widget>[
                             const SizedBox(width: 6),
-                            const Icon(Icons.people_alt_rounded, size: 12, color: NightHallPalette.accent),
+                            Icon(Icons.people_alt_rounded, size: 12, color: audienceColor),
                             const SizedBox(width: 3),
                             Text(
                               audience,
                               style: TextStyle(
-                                color: NightHallPalette.accent,
+                                color: audienceColor,
                                 fontSize: large ? 13 : 10.5,
                                 fontWeight: FontWeight.w700,
                               ),

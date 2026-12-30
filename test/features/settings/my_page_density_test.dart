@@ -6,8 +6,6 @@ import 'package:hive_ce/hive.dart';
 import 'package:livepool/core/config/danmaku_settings_controller.dart';
 import 'package:livepool/core/config/font_settings_controller.dart';
 import 'package:livepool/core/config/settings_service.dart';
-import 'package:livepool/core/config/theme_settings_controller.dart';
-import 'package:livepool/core/consts/app_consts.dart';
 import 'package:livepool/core/storage/hive_pref_util.dart';
 import 'package:livepool/domains/live/data/favorite_room_controller.dart';
 import 'package:livepool/domains/live/data/history_controller.dart';
@@ -79,16 +77,18 @@ void main() {
   testWidgets('身份卡和三格计数在 800 高的屏幕首屏内完整可见', (tester) async {
     await pumpMyPage(tester);
 
-    expect(find.text('LivePool'), findsOneWidget);
+    // 品牌字标用 RichText 双色拼接，按富文本查找。
+    final Finder brand = find.text('LivePool', findRichText: true);
+    expect(brand, findsOneWidget);
 
     // 三格计数是「关注 / 分区 / 历史」，三个 0 说明三格都渲染了，没有退化成占位符。
     expect(find.text('0'), findsNWidgets(3), reason: '三格计数没有全部渲染');
-    expect(tester.getRect(find.text('LivePool')).bottom, lessThan(800 - 40), reason: '身份卡被挤出首屏');
+    expect(tester.getRect(brand).bottom, lessThan(800 - 40), reason: '身份卡被挤出首屏');
 
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('「常用工具」用三列宫格，不再堆五行列表', (tester) async {
+  testWidgets('「常用工具」用卡片网格，不再堆五行列表', (tester) async {
     await pumpMyPage(tester);
 
     // 宫格里的图标不再包在 ListTile 里；用 ListTile 定位会找不到。
@@ -110,15 +110,11 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('列表入口行不再保留副标题', (tester) async {
+  testWidgets('平台与网络分组不再是旧版 ListTile 列表', (tester) async {
     await pumpMyPage(tester);
 
-    final Iterable<Element> rows = find.byType(ListTile).evaluate();
-    expect(rows, isNotEmpty, reason: '平台与网络分组应该还有列表行');
-    for (final Element element in rows) {
-      final ListTile tile = element.widget as ListTile;
-      expect(tile.subtitle, isNull, reason: '入口行不该再带副标题');
-    }
+    expect(find.byType(ListTile), findsNothing, reason: '统一后的我的页入口不再使用 ListTile');
+    expect(find.byKey(const ValueKey('my-page')), findsOneWidget);
 
     expect(tester.takeException(), isNull);
   });
@@ -127,13 +123,12 @@ void main() {
     await pumpMyPage(tester);
 
     double topOfIcon(IconData icon) {
-      // AppBar 右上角也有一个设置图标，限定在列表行里找。
-      final Finder entry = find.descendant(of: find.byType(ListTile), matching: find.byIcon(icon));
+      final Finder entry = find.byIcon(icon);
       expect(entry, findsOneWidget, reason: '缺少入口 $icon');
       return tester.getRect(entry).top;
     }
 
-    final double identity = tester.getRect(find.text('LivePool')).bottom;
+    final double identity = tester.getRect(find.text('LivePool', findRichText: true)).bottom;
     final double firstPlatform = topOfIcon(Remix.apps_2_fill);
     expect(identity, lessThan(firstPlatform), reason: '平台配置没有排在身份卡之后');
 
@@ -151,41 +146,5 @@ void main() {
     expect(tester.getRect(gridTool.first).top, greaterThan(0), reason: '宫格被滚出了视口');
 
     expect(tester.takeException(), isNull);
-  });
-  testWidgets('页面设计在夜场与经典之间切换时我的页立即重建', (tester) async {
-    await Hive.openBox<dynamic>('app_settings', bytes: Uint8List(0));
-    await HivePrefUtil.init();
-    ensureServices();
-    if (!Get.isRegistered<ThemeSettingsController>()) {
-      Get.put(ThemeSettingsController(), permanent: true);
-    }
-    final ThemeSettingsController theme = Get.find<ThemeSettingsController>();
-    theme.pageDesign.value = AppConsts.pageDesignNightHall;
-    addTearDown(() => theme.pageDesign.value = AppConsts.pageDesignClassic);
-
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(360, 800);
-    addTearDown(tester.view.reset);
-
-    await tester.pumpWidget(
-      EasyLocalization(
-        supportedLocales: const [Locale('zh'), Locale('en')],
-        path: 'assets/translations',
-        fallbackLocale: const Locale('zh'),
-        startLocale: const Locale('zh'),
-        child: GetMaterialApp(
-          locale: const Locale('zh'),
-          theme: ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: Colors.teal)),
-          home: const MyPage(),
-        ),
-      ),
-    );
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('my-page-night-hall')), findsOneWidget);
-
-    theme.pageDesign.value = AppConsts.pageDesignClassic;
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('my-page-night-hall')), findsNothing);
-    expect(find.byIcon(Remix.play_fill), findsOneWidget);
   });
 }

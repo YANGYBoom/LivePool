@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:livepool/core/config/theme_settings_controller.dart';
 import 'package:livepool/core/consts/app_consts.dart';
 import 'package:livepool/features/home/home_bottom_nav.dart';
 
@@ -14,16 +13,6 @@ void main() {
       expect(homeBottomNavStyleFromKey('classic'), isNull);
       expect(homeBottomNavStyleFromKey('nope'), isNull);
       expect(AppConsts.bottomNavStyleKeys, containsAll(<String>['classic', 'minimal', 'capsule', 'liquid']));
-    });
-  });
-
-  group('页面设计设置', () {
-    test('经典 / 夜场可识别，未知值回退经典', () {
-      expect(ThemeSettingsController.normalizePageDesign('nightHall'), AppConsts.pageDesignNightHall);
-      expect(ThemeSettingsController.normalizePageDesign('NIGHTHALL'), AppConsts.pageDesignNightHall);
-      expect(ThemeSettingsController.normalizePageDesign('classic'), AppConsts.pageDesignClassic);
-      expect(ThemeSettingsController.normalizePageDesign('nope'), AppConsts.pageDesignClassic);
-      expect(AppConsts.pageDesignKeys, <String>['classic', 'nightHall']);
     });
   });
 

@@ -142,13 +142,8 @@ class _HomeMobileViewState extends State<HomeMobileView> {
   }
 
   /// 非经典样式时悬浮在页面主体之上的 Flutter 底栏（三种样式由 [HomeBottomNavBar] 绘制）。
-  /// 夜场放映厅设计下，底栏保持「经典」时改用夜场 dock；其它样式照用户选择。
   HomeBottomNavStyle? _resolveHomeBarStyle() {
-    final theme = SettingsService.to.theme;
-    if (theme.isNightHall && theme.resolvedBottomNavStyle == AppConsts.defaultBottomNavStyleKey) {
-      return HomeBottomNavStyle.nightDock;
-    }
-    return homeBottomNavStyleFromKey(theme.resolvedBottomNavStyle);
+    return homeBottomNavStyleFromKey(SettingsService.to.theme.resolvedBottomNavStyle);
   }
 
   Widget _buildCustomBar(HomeBottomNavStyle style) {

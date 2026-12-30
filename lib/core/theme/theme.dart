@@ -3,31 +3,6 @@ import 'package:livepool/core/platform/platform_utils.dart';
 
 const Color defaultThemeAccent = Color(0xFF59C6F6);
 
-/// 「夜场放映厅」页面设计的色板：深炭底 + 池青强调色，LIVE 徽标用红色。
-class NightHallPalette {
-  NightHallPalette._();
-
-  static const Color accent = Color(0xFF2EE6C5);
-  static const Color canvas = Color(0xFF0B0F14);
-  static const Color card = Color(0xFF161A21);
-  static const Color liveRed = Color(0xFFFF4D5E);
-
-  static const AppThemeColors colors = AppThemeColors(
-    primary: accent,
-    onPrimary: Color(0xFF04211C),
-    primaryContainer: Color(0xFF123F37),
-    onPrimaryContainer: Color(0xFFB4F8EC),
-    surface: canvas,
-    surfaceContainer: Color(0xFF12171E),
-    surfaceContainerLow: card,
-    surfaceContainerHigh: Color(0xFF1D242E),
-    onSurface: Color(0xFFE8F2F0),
-    onSurfaceVariant: Color(0xFF8A9A97),
-    outline: Color(0xFF5C6F6C),
-    outlineVariant: Color(0xFF232E37),
-  );
-}
-
 /// 全局标题栏：返回按钮占位与标题间距保持紧凑。
 const double kCompactAppBarLeadingWidth = 40;
 const double kCompactAppBarTitleSpacing = 0;
@@ -645,11 +620,7 @@ class MyTheme {
   /// of from [primaryColor] plus the hard-coded grey-blue canvas.
   final AppThemePreset? preset;
 
-  /// 「夜场放映厅」页面设计：强制使用 [NightHallPalette] 且始终按深色渲染，
-  /// 不改动用户原先保存的深浅模式与主题预设。
-  final bool nightHall;
-
-  MyTheme({this.primaryColor, this.colorScheme, this.preset, this.nightHall = false})
+  MyTheme({this.primaryColor, this.colorScheme, this.preset})
     : assert(colorScheme == null || primaryColor == null);
 
   static const FontWeight regular = FontWeight.w400;
@@ -701,7 +672,7 @@ class MyTheme {
   }
 
   ThemeData _buildTheme(Brightness requestedBrightness) {
-    final Brightness brightness = nightHall ? Brightness.dark : requestedBrightness;
+    final Brightness brightness = requestedBrightness;
     final bool isDark = brightness == Brightness.dark;
 
     final customFonts = SettingsService.to.font.fontList.map((e) => e.id).toList();
@@ -719,7 +690,7 @@ class MyTheme {
     //
     // Path 1 exists because the old code always stamped the same grey-blue
     // surfaces over whatever accent was chosen, so every theme looked alike.
-    final AppThemeColors? presetColors = nightHall ? NightHallPalette.colors : preset?.of(brightness);
+    final AppThemeColors? presetColors = preset?.of(brightness);
     final bool usesPreset = presetColors != null;
 
     // Seed from the preset's own accent, not the bundled default. Secondary and

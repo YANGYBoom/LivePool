@@ -198,13 +198,4 @@ class AppConsts {
   static const String defaultBottomNavStyleKey = 'classic';
   static const List<String> bottomNavStyleKeys = <String>['classic', 'minimal', 'capsule', 'liquid'];
   static String bottomNavStyleLabel(String key) => 'bottom_nav_style_$key';
-
-  /// Page designs offered by the theme settings page.
-  ///
-  /// `classic` is the original look; `nightHall` is the 夜场放映厅 redesign:
-  /// deep charcoal canvas, pool-cyan accent, LIVE badges and floating dock.
-  static const String pageDesignClassic = 'classic';
-  static const String pageDesignNightHall = 'nightHall';
-  static const List<String> pageDesignKeys = <String>[pageDesignClassic, pageDesignNightHall];
-  static String pageDesignLabel(String key) => 'page_design_$key';
 }

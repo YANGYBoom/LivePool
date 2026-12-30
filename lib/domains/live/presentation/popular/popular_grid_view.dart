@@ -1,14 +1,13 @@
 import 'package:remixicon/remixicon.dart';
 import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 import 'package:livepool/core/index.dart';
+import 'package:livepool/core/consts/app_consts.dart';
 import 'package:livepool/core/platform/glass_nav_bar.dart';
 import 'package:livepool/core/source_check/source_check_result_store.dart';
-import 'package:livepool/domains/live/presentation/widgets/room_card.dart';
 import 'package:livepool/domains/live/presentation/widgets/night_hall_room_card.dart';
 import 'package:livepool/domains/live/presentation/widgets/source_check_status.dart';
 import 'package:livepool/domains/live/data/favorite_room_controller.dart';
 import 'package:livepool/domains/live/presentation/favorite/favorite_controller.dart';
-import 'package:livepool/core/consts/app_consts.dart';
 import 'package:livepool/domains/live/presentation/popular/favorite_room_rail.dart';
 
 @visibleForTesting
@@ -112,7 +111,6 @@ class _PopularGridViewState extends State<PopularGridView> {
                     final SourceCheckResultStore checkStore = SourceCheckResultStore.instance;
                     // 订阅检测结果与筛选值：检测结束或切换分类时列表立即重排。
                     checkStore.revision.value;
-                    SettingsService.to.theme.pageDesign.v;
                     final SourceCheckCategory? category = checkStore.hasAnyResult ? _checkFilter.value : null;
                     final List<LiveRoom> rooms = checkStore.arrange(list, category: category);
                     final spacing = SettingsService.to.theme.liveGridCrossAxisSpacing;
@@ -149,17 +147,11 @@ class _PopularGridViewState extends State<PopularGridView> {
                                   RepaintBoundary(
                                     child: IndexedSemantics(
                                       index: 0,
-                                      child: SettingsService.to.theme.isNightHall
-                                          ? NightHallRoomCard(
-                                              key: ValueKey('${rooms.first.platform}:${rooms.first.roomId}'),
-                                              room: rooms.first,
-                                              large: true,
-                                            )
-                                          : RoomCard(
-                                              key: ValueKey('${rooms.first.platform}:${rooms.first.roomId}'),
-                                              room: rooms.first,
-                                              dense: false,
-                                            ),
+                                      child: NightHallRoomCard(
+                                        key: ValueKey('${rooms.first.platform}:${rooms.first.roomId}'),
+                                        room: rooms.first,
+                                        large: true,
+                                      ),
                                     ),
                                   ),
                                 ],
@@ -230,20 +222,12 @@ class _PopularGridViewState extends State<PopularGridView> {
                                               ? RepaintBoundary(
                                                   child: IndexedSemantics(
                                                     index: row * crossAxisCount + column + featuredCount,
-                                                    child: SettingsService.to.theme.isNightHall
-                                                        ? NightHallRoomCard(
-                                                            key: ValueKey(
-                                                              '${rooms[row * crossAxisCount + column + featuredCount].platform}:${rooms[row * crossAxisCount + column + featuredCount].roomId}',
-                                                            ),
-                                                            room: rooms[row * crossAxisCount + column + featuredCount],
-                                                          )
-                                                        : RoomCard(
-                                                            key: ValueKey(
-                                                              '${rooms[row * crossAxisCount + column + featuredCount].platform}:${rooms[row * crossAxisCount + column + featuredCount].roomId}',
-                                                            ),
-                                                            room: rooms[row * crossAxisCount + column + featuredCount],
-                                                            dense: true,
-                                                          ),
+                                                    child: NightHallRoomCard(
+                                                      key: ValueKey(
+                                                        '${rooms[row * crossAxisCount + column + featuredCount].platform}:${rooms[row * crossAxisCount + column + featuredCount].roomId}',
+                                                      ),
+                                                      room: rooms[row * crossAxisCount + column + featuredCount],
+                                                    ),
                                                   ),
                                                 )
                                               : const SizedBox.shrink(),

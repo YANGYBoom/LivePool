@@ -9,12 +9,6 @@
     "versionCode": 11,
     "versionName": "1.6.0",
     "icon": "$media:app_icon",
-    "label": "$string:app_name",
-    "alternateIcons": [
-      {
-        "name": "classic",
-        "icon": "$media:app_icon_classic"
-      }
-    ]
+    "label": "$string:app_name"
   }
 }
