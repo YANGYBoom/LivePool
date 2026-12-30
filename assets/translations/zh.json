@@ -3152,5 +3152,8 @@
   "page_design_classic": "经典设计",
   "page_design_nightHall": "夜场放映厅",
   "night_hall_areas_subtitle": "发现更多精彩直播",
-  "night_hall_areas_enter": "进入分区探索直播"
+  "night_hall_areas_enter": "进入分区探索直播",
+  "proxy_type_label": "代理协议",
+  "proxy_username_label": "账号（可选）",
+  "proxy_password_label": "密码（可选）"
 }

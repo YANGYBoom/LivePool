@@ -3,10 +3,11 @@ import 'dart:io';
 import 'package:http/http.dart' as http;
 import 'package:http/io_client.dart';
 import 'package:flutter_cache_manager/flutter_cache_manager.dart';
+import 'package:livepool/core/network/proxy_http_client.dart';
+import 'package:livepool/core/network/proxy_routing.dart';
 
 class AppImageCacheManager {
   static const String key = 'livePoolImagesV2';
-  static String Function()? _proxyDirectiveProvider;
 
   static final CacheManager instance = _createManager();
 
@@ -20,13 +21,7 @@ class AppImageCacheManager {
         return true;
       };
 
-    client.findProxy = (_) {
-      try {
-        return _proxyDirectiveProvider?.call() ?? 'DIRECT';
-      } catch (_) {
-        return 'DIRECT';
-      }
-    };
+    applyProxyToHttpClient(client, (_) => currentAppProxyConfig(), onBadCertificate: (_) => true);
 
     return CacheManager(
       Config(
@@ -42,8 +37,7 @@ class AppImageCacheManager {
     );
   }
 
-  static Future<void> initialize({String Function()? proxyDirectiveProvider}) async {
-    _proxyDirectiveProvider = proxyDirectiveProvider;
+  static Future<void> initialize() async {
     instance;
   }
 

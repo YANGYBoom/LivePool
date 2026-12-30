@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io' as io;
 
+import 'package:livepool/core/network/proxy_http_client.dart';
+import 'package:livepool/core/network/proxy_routing.dart';
 import 'package:web_socket_channel/io.dart';
 import 'package:web_socket_channel/web_socket_channel.dart';
 
@@ -56,9 +58,15 @@ io.HttpClient? _createWebSocketHttpClient(Uri endpoint) {
   // HTTP upgrade future pending until connectTimeout on otherwise reachable
   // hosts. Keep the SDK's default client for DIRECT and create a custom client
   // only when this endpoint really needs a proxy.
-  if (resolveWebSocketProxyDirective(endpoint) == 'DIRECT') return null;
+  final config = currentAppProxyConfig();
+  if (!config.usable) return null;
   final client = io.HttpClient()..idleTimeout = const Duration(seconds: 30);
-  client.findProxy = resolveWebSocketProxyDirective;
+  applyProxyToHttpClient(
+    client,
+    (_) => currentAppProxyConfig(),
+    bypass: (uri) => config.isSocks5 ? false : resolveWebSocketProxyDirective(uri) == 'DIRECT',
+    onBadCertificate: (_) => true,
+  );
   return client;
 }
 

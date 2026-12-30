@@ -37,6 +37,65 @@ int? parseProxyPortInput(String value) {
 /// Invalid or incomplete values deliberately remain direct. This keeps a
 /// half-edited settings field from turning all application requests into an
 /// invalid proxy lookup.
+
+enum ProxyProtocol { http, socks5 }
+
+ProxyProtocol parseProxyProtocol(String? value) {
+  return value?.trim().toLowerCase() == 'socks5' ? ProxyProtocol.socks5 : ProxyProtocol.http;
+}
+
+String encodeProxyProtocol(ProxyProtocol protocol) => protocol == ProxyProtocol.socks5 ? 'socks5' : 'http';
+
+class ProxyConfig {
+  const ProxyConfig({
+    this.enabled = false,
+    this.protocol = ProxyProtocol.http,
+    this.host = '',
+    this.port = defaultProxyPort,
+    this.username = '',
+    this.password = '',
+  });
+
+  final bool enabled;
+  final ProxyProtocol protocol;
+  final String host;
+  final int port;
+  final String username;
+  final String password;
+
+  String get normalizedHost => normalizeProxyHost(host);
+
+  bool get usable => enabled && normalizedHost.isNotEmpty && isValidProxyPort(port);
+
+  bool get hasCredentials => username.isNotEmpty || password.isNotEmpty;
+
+  bool get isSocks5 => protocol == ProxyProtocol.socks5;
+}
+
+/// Global resolvers registered at bootstrap so network helpers (image cache,
+/// WebSocket, relays) can follow live settings without importing controllers.
+typedef ProxyConfigProvider = ProxyConfig Function();
+
+ProxyConfigProvider? _appProxyConfigProvider;
+ProxyConfigProvider? _pluginProxyConfigProvider;
+ProxyConfigProvider? _playerProxyConfigProvider;
+
+void configureProxyConfigProviders({
+  required ProxyConfigProvider app,
+  required ProxyConfigProvider plugin,
+  required ProxyConfigProvider player,
+}) {
+  _appProxyConfigProvider = app;
+  _pluginProxyConfigProvider = plugin;
+  _playerProxyConfigProvider = player;
+}
+
+ProxyConfig currentAppProxyConfig() => _appProxyConfigProvider?.call() ?? const ProxyConfig();
+
+ProxyConfig currentPluginProxyConfig() => _pluginProxyConfigProvider?.call() ?? currentAppProxyConfig();
+
+ProxyConfig currentPlayerProxyConfig() => _playerProxyConfigProvider?.call() ?? currentAppProxyConfig();
+
 String buildProxyDirective({required bool enabled, required String host, required int port}) {
   if (host.contains(';') || host.contains('\r') || host.contains('\n')) {
     return 'DIRECT';
@@ -50,6 +109,23 @@ String buildProxyDirective({required bool enabled, required String host, require
       ? '[$normalizedHost]'
       : normalizedHost;
   return 'PROXY $endpointHost:$port';
+}
+
+String buildProxyDirectiveFromConfig(ProxyConfig config) {
+  if (!config.usable || config.isSocks5) return 'DIRECT';
+  return buildProxyDirective(enabled: true, host: config.host, port: config.port);
+}
+
+/// Native player / WebView style proxy URL. Credentials are percent-encoded.
+String buildProxyUrlFromConfig(ProxyConfig config, {bool socks5Scheme = false}) {
+  if (!config.usable) return '';
+  final host = config.normalizedHost;
+  final endpointHost = host.contains(':') && !host.startsWith('[') && !host.endsWith(']') ? '[$host]' : host;
+  final auth = config.hasCredentials
+      ? '${Uri.encodeComponent(config.username)}:${Uri.encodeComponent(config.password)}@'
+      : '';
+  final scheme = socks5Scheme && config.isSocks5 ? 'socks5' : 'http';
+  return '$scheme://$auth$endpointHost:${config.port}';
 }
 
 /// 「软件应用层代理」卡片里的主机/端口字段是否要显示。

@@ -102,14 +102,14 @@ class AppInitializer {
       final restored = await Get.find<BackupController>().recoverAndDelete(File(configFilePath));
       log('Windows multi-instance settings ${restored ? 'restored' : 'restore failed'}: $configFilePath');
     }
+    configureProxyConfigProviders(
+      app: () => SettingsService.to.proxy.appProxyConfig,
+      plugin: () => SettingsService.to.proxy.pluginProxyConfig,
+      player: () => SettingsService.to.proxy.playerProxyConfig,
+    );
     configureUpstreamProxyRouting((uri) {
       if (playsDirectBehindProxy(uri)) return 'DIRECT';
-      final proxy = SettingsService.to.proxy;
-      return buildProxyDirective(
-        enabled: proxy.enableAppProxy.v,
-        host: proxy.appProxyHost.v,
-        port: proxy.appProxyPort.v,
-      );
+      return buildProxyDirectiveFromConfig(SettingsService.to.proxy.appProxyConfig);
     });
     // The ingest pipelines remux a source FFmpeg understands better than the
     // player does; they run on the recorder's FFmpegKit build instead of linking
@@ -136,16 +136,7 @@ class AppInitializer {
         port: proxy.appProxyPort.v,
       );
     });
-    await AppImageCacheManager.initialize(
-      proxyDirectiveProvider: () {
-        final proxy = SettingsService.to.proxy;
-        return buildProxyDirective(
-          enabled: proxy.enableAppProxy.v,
-          host: proxy.appProxyHost.v,
-          port: proxy.appProxyPort.v,
-        );
-      },
-    );
+    await AppImageCacheManager.initialize();
     // Android FFmpegKit must begin native initialization during application
     // startup. Deferring it until after the first frame reintroduced the
     // upstream-recorded I/O failure on the first recording attempt. Keep this

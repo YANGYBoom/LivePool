@@ -1,4 +1,5 @@
 import 'package:livepool/core/config/settings_service.dart';
+import 'package:livepool/core/network/local_socks5_player_proxy.dart';
 import 'package:livepool/core/network/proxy_routing.dart';
 import 'package:livepool/core/platform/windows_system_proxy.dart';
 
@@ -14,14 +15,17 @@ bool playsDirectBehindProxy(Uri uri) {
 class PlaybackProxyPolicy {
   const PlaybackProxyPolicy._();
 
+  static ProxyConfig currentConfig() {
+    try {
+      return SettingsService.to.proxy.playerProxyConfig;
+    } catch (_) {
+      return currentPlayerProxyConfig();
+    }
+  }
+
   static String currentDirective() {
     try {
-      final proxy = SettingsService.to.proxy;
-      final directive = buildProxyDirective(
-        enabled: proxy.enableProxy.value,
-        host: proxy.proxyHost.value,
-        port: proxy.proxyPort.value,
-      );
+      final directive = buildProxyDirectiveFromConfig(currentConfig());
       if (directive != 'DIRECT') return directive;
       return WindowsSystemProxy.directive();
     } catch (_) {
@@ -34,6 +38,15 @@ class PlaybackProxyPolicy {
     return 'http://${directive.substring(6)}';
   }
 
-  static String currentNativeUrl({required bool privateInput}) =>
-      privateInput ? '' : nativeUrl(currentDirective(), privateInput: false);
+  static String currentNativeUrl({required bool privateInput}) {
+    if (privateInput) return '';
+    final config = currentConfig();
+    if (config.usable) {
+      if (config.isSocks5) {
+        return LocalSocks5PlayerProxy.instance.url;
+      }
+      return buildProxyUrlFromConfig(config);
+    }
+    return nativeUrl(currentDirective(), privateInput: false);
+  }
 }

@@ -22,6 +22,32 @@ void main() {
       expect(parsed['enableAngelProxy'], isTrue);
     });
 
+    test('协议与账号密码随备份恢复，旧备份默认 HTTP 空账号', () {
+      final old = ProxySettingsController.parseConfig(<String, dynamic>{
+        'appProxyHost': '127.0.0.1',
+        'appProxyPort': 1080,
+      });
+      expect(old['appProxyProtocol'], 'http');
+      expect(old['proxyProtocol'], 'http');
+      expect(old['appProxyUsername'], '');
+      expect(old['proxyPassword'], '');
+
+      final restored = ProxySettingsController.parseConfig(<String, dynamic>{
+        'appProxyProtocol': 'socks5',
+        'appProxyUsername': 'alice',
+        'appProxyPassword': 'secret',
+        'proxyProtocol': 'socks5',
+        'proxyUsername': 'bob',
+        'proxyPassword': 'pw',
+      });
+      expect(restored['appProxyProtocol'], 'socks5');
+      expect(restored['appProxyUsername'], 'alice');
+      expect(restored['appProxyPassword'], 'secret');
+      expect(restored['proxyProtocol'], 'socks5');
+      expect(restored['proxyUsername'], 'bob');
+      expect(restored['proxyPassword'], 'pw');
+    });
+
     test('备份段里的插件代理字段会出现在允许键集合中', () {
       expect(ProxySettingsController.extractConfig(<String, dynamic>{}).containsKey('enableAngelProxy'), isTrue);
       expect(

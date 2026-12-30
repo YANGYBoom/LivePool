@@ -3152,5 +3152,8 @@
   "page_design_classic": "Classic",
   "page_design_nightHall": "Night Hall",
   "night_hall_areas_subtitle": "Discover more live streams",
-  "night_hall_areas_enter": "Open areas"
+  "night_hall_areas_enter": "Open areas",
+  "proxy_type_label": "Proxy Protocol",
+  "proxy_username_label": "Username (optional)",
+  "proxy_password_label": "Password (optional)"
 }

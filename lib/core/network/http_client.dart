@@ -5,6 +5,7 @@ import 'package:dio/io.dart';
 import 'package:dio/dio.dart';
 import 'package:livepool/core/network/core_error.dart';
 import 'package:livepool/core/network/custom_interceptor.dart';
+import 'package:livepool/core/network/proxy_http_client.dart';
 import 'package:livepool/core/network/proxy_routing.dart';
 import 'package:livepool/core/config/settings_service.dart';
 
@@ -42,12 +43,9 @@ class HttpClient {
   late Dio pluginDio = _createDio(pluginTraffic: true);
 
   Dio _createDio({bool pluginTraffic = false}) {
-    bool proxyEnabled() {
+    ProxyConfig resolveConfig(Uri _) {
       final proxyCtrl = SettingsService.to.proxy;
-      if (pluginTraffic) {
-        return proxyCtrl.enableAngelProxy.value || proxyCtrl.enableAppProxy.value;
-      }
-      return proxyCtrl.enableAppProxy.value;
+      return pluginTraffic ? proxyCtrl.pluginProxyConfig : proxyCtrl.appProxyConfig;
     }
 
     return Dio(BaseOptions(connectTimeout: _connectTimeout, receiveTimeout: _receiveTimeout, sendTimeout: _sendTimeout))
@@ -61,15 +59,8 @@ class HttpClient {
           // the system trust chain, so every request through the proxy would
           // fail with HandshakeException. The user explicitly enabled the
           // proxy, so we trust the proxy's certificate.
-          client.badCertificateCallback = (cert, host, port) => proxyEnabled();
-          client.findProxy = (uri) {
-            final proxyCtrl = SettingsService.to.proxy;
-            return buildProxyDirective(
-              enabled: proxyEnabled(),
-              host: proxyCtrl.appProxyHost.value,
-              port: proxyCtrl.appProxyPort.value,
-            );
-          };
+          client.badCertificateCallback = (cert, host, port) => resolveConfig(Uri()).usable;
+          applyProxyToHttpClient(client, resolveConfig, onBadCertificate: (cert) => resolveConfig(Uri()).usable);
           return client;
         },
       )

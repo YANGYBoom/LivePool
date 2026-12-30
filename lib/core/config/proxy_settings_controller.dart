@@ -1,7 +1,9 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:livepool/core/index.dart';
 import 'package:livepool/core/network/http_client.dart';
+import 'package:livepool/core/network/local_socks5_player_proxy.dart';
 import 'package:livepool/core/network/proxy_routing.dart' as proxy_routing;
 import 'package:livepool/core/platform/local_network_access.dart';
 
@@ -11,11 +13,17 @@ class ProxySettingsController extends GetxController {
   final RxBool enableProxy = hiveBool('enableProxy', false);
   final RxString proxyHost = hiveString('proxyHost', '');
   final RxInt proxyPort = hiveInt('proxyPort', defaultProxyPort);
+  final RxString proxyProtocol = hiveString('proxyProtocol', 'http');
+  final RxString proxyUsername = hiveString('proxyUsername', '');
+  final RxString proxyPassword = hiveString('proxyPassword', '');
 
   // app proxy settings
   final RxBool enableAppProxy = hiveBool('enableAppProxy', false);
   final RxString appProxyHost = hiveString('appProxyHost', '');
   final RxInt appProxyPort = hiveInt('appProxyPort', defaultProxyPort);
+  final RxString appProxyProtocol = hiveString('appProxyProtocol', 'http');
+  final RxString appProxyUsername = hiveString('appProxyUsername', '');
+  final RxString appProxyPassword = hiveString('appProxyPassword', '');
 
   // third-party plugin proxy settings：只控制 AngelLive 插件请求的出口，
   // 主机和端口沿用应用代理（同一台本机代理）。
@@ -37,7 +45,17 @@ class ProxySettingsController extends GetxController {
     ever<bool>(enableAppProxy, (_) => _refreshDioConnections());
     ever<String>(appProxyHost, (_) => _refreshDioConnections());
     ever<int>(appProxyPort, (_) => _refreshDioConnections());
+    ever<String>(appProxyProtocol, (_) => _refreshDioConnections());
+    ever<String>(appProxyUsername, (_) => _refreshDioConnections());
+    ever<String>(appProxyPassword, (_) => _refreshDioConnections());
     ever<bool>(enableAngelProxy, (_) => _refreshDioConnections());
+    ever<bool>(enableProxy, (_) => _syncPlayerSocksBridge());
+    ever<String>(proxyHost, (_) => _syncPlayerSocksBridge());
+    ever<int>(proxyPort, (_) => _syncPlayerSocksBridge());
+    ever<String>(proxyProtocol, (_) => _syncPlayerSocksBridge());
+    ever<String>(proxyUsername, (_) => _syncPlayerSocksBridge());
+    ever<String>(proxyPassword, (_) => _syncPlayerSocksBridge());
+    _syncPlayerSocksBridge();
 
     // Hosts are saved per keystroke; ask for local-network access once the
     // user has stopped typing, and at start-up for an existing LAN proxy.
@@ -63,6 +81,37 @@ class ProxySettingsController extends GetxController {
     ]);
   }
 
+  proxy_routing.ProxyConfig get appProxyConfig => proxy_routing.ProxyConfig(
+    enabled: enableAppProxy.v,
+    protocol: proxy_routing.parseProxyProtocol(appProxyProtocol.v),
+    host: appProxyHost.v,
+    port: appProxyPort.v,
+    username: appProxyUsername.v,
+    password: appProxyPassword.v,
+  );
+
+  proxy_routing.ProxyConfig get pluginProxyConfig => proxy_routing.ProxyConfig(
+    enabled: enableAngelProxy.v || enableAppProxy.v,
+    protocol: proxy_routing.parseProxyProtocol(appProxyProtocol.v),
+    host: appProxyHost.v,
+    port: appProxyPort.v,
+    username: appProxyUsername.v,
+    password: appProxyPassword.v,
+  );
+
+  proxy_routing.ProxyConfig get playerProxyConfig => proxy_routing.ProxyConfig(
+    enabled: enableProxy.v,
+    protocol: proxy_routing.parseProxyProtocol(proxyProtocol.v),
+    host: proxyHost.v,
+    port: proxyPort.v,
+    username: proxyUsername.v,
+    password: proxyPassword.v,
+  );
+
+  void _syncPlayerSocksBridge() {
+    unawaited(LocalSocks5PlayerProxy.instance.configure(playerProxyConfig));
+  }
+
   void _refreshDioConnections() {
     try {
       HttpClient.instance.rebuildDio();
@@ -74,9 +123,15 @@ class ProxySettingsController extends GetxController {
       'enableProxy': enableProxy.v,
       'proxyHost': proxy_routing.normalizeProxyHost(proxyHost.v),
       'proxyPort': proxy_routing.normalizeStoredProxyPort(proxyPort.v),
+      'proxyProtocol': proxy_routing.encodeProxyProtocol(proxy_routing.parseProxyProtocol(proxyProtocol.v)),
+      'proxyUsername': proxyUsername.v,
+      'proxyPassword': proxyPassword.v,
       'enableAppProxy': enableAppProxy.v,
       'appProxyHost': proxy_routing.normalizeProxyHost(appProxyHost.v),
       'appProxyPort': proxy_routing.normalizeStoredProxyPort(appProxyPort.v),
+      'appProxyProtocol': proxy_routing.encodeProxyProtocol(proxy_routing.parseProxyProtocol(appProxyProtocol.v)),
+      'appProxyUsername': appProxyUsername.v,
+      'appProxyPassword': appProxyPassword.v,
       'enableAngelProxy': enableAngelProxy.v,
     };
   }
@@ -87,9 +142,19 @@ class ProxySettingsController extends GetxController {
       'enableProxy': (json['enableProxy'] ?? false) as bool,
       'proxyHost': proxy_routing.normalizeProxyHost((json['proxyHost'] ?? '') as String),
       'proxyPort': proxy_routing.normalizeStoredProxyPort((json['proxyPort'] ?? defaultProxyPort) as int),
+      'proxyProtocol': proxy_routing.encodeProxyProtocol(
+        proxy_routing.parseProxyProtocol((json['proxyProtocol'] ?? 'http').toString()),
+      ),
+      'proxyUsername': (json['proxyUsername'] ?? '').toString(),
+      'proxyPassword': (json['proxyPassword'] ?? '').toString(),
       'enableAppProxy': (json['enableAppProxy'] ?? false) as bool,
       'appProxyHost': proxy_routing.normalizeProxyHost((json['appProxyHost'] ?? '') as String),
       'appProxyPort': proxy_routing.normalizeStoredProxyPort((json['appProxyPort'] ?? defaultProxyPort) as int),
+      'appProxyProtocol': proxy_routing.encodeProxyProtocol(
+        proxy_routing.parseProxyProtocol((json['appProxyProtocol'] ?? 'http').toString()),
+      ),
+      'appProxyUsername': (json['appProxyUsername'] ?? '').toString(),
+      'appProxyPassword': (json['appProxyPassword'] ?? '').toString(),
       // 旧备份里没有这一项：默认关闭，插件请求保持直连。
       'enableAngelProxy': (json['enableAngelProxy'] ?? false) as bool,
     };
@@ -100,9 +165,15 @@ class ProxySettingsController extends GetxController {
     enableProxy.v = parsed['enableProxy'];
     proxyHost.v = parsed['proxyHost'];
     proxyPort.v = parsed['proxyPort'];
+    proxyProtocol.v = parsed['proxyProtocol'];
+    proxyUsername.v = parsed['proxyUsername'];
+    proxyPassword.v = parsed['proxyPassword'];
     enableAppProxy.v = parsed['enableAppProxy'];
     appProxyHost.v = parsed['appProxyHost'];
     appProxyPort.v = parsed['appProxyPort'];
+    appProxyProtocol.v = parsed['appProxyProtocol'];
+    appProxyUsername.v = parsed['appProxyUsername'];
+    appProxyPassword.v = parsed['appProxyPassword'];
     enableAngelProxy.v = parsed['enableAngelProxy'];
   }
 
@@ -112,9 +183,19 @@ class ProxySettingsController extends GetxController {
       'enableProxy': proxy['enableProxy'] ?? false,
       'proxyHost': proxy_routing.normalizeProxyHost((proxy['proxyHost'] ?? '') as String),
       'proxyPort': proxy_routing.normalizeStoredProxyPort((proxy['proxyPort'] ?? defaultProxyPort) as int),
+      'proxyProtocol': proxy_routing.encodeProxyProtocol(
+        proxy_routing.parseProxyProtocol((proxy['proxyProtocol'] ?? 'http').toString()),
+      ),
+      'proxyUsername': (proxy['proxyUsername'] ?? '').toString(),
+      'proxyPassword': (proxy['proxyPassword'] ?? '').toString(),
       'enableAppProxy': proxy['enableAppProxy'] ?? false,
       'appProxyHost': proxy_routing.normalizeProxyHost((proxy['appProxyHost'] ?? '') as String),
       'appProxyPort': proxy_routing.normalizeStoredProxyPort((proxy['appProxyPort'] ?? defaultProxyPort) as int),
+      'appProxyProtocol': proxy_routing.encodeProxyProtocol(
+        proxy_routing.parseProxyProtocol((proxy['appProxyProtocol'] ?? 'http').toString()),
+      ),
+      'appProxyUsername': (proxy['appProxyUsername'] ?? '').toString(),
+      'appProxyPassword': (proxy['appProxyPassword'] ?? '').toString(),
       'enableAngelProxy': proxy['enableAngelProxy'] ?? false,
     };
   }

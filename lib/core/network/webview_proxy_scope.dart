@@ -43,7 +43,11 @@ class WebViewProxyScope {
     try {
       final proxy = SettingsService.to.proxy;
       if (!proxy.enableAppProxy.value) return null;
-      return proxyRule(host: proxy.appProxyHost.value, port: proxy.appProxyPort.value);
+      // Android WebView 的 ProxyRule 不接受 SOCKS5 与认证；这类代理下保持直连，
+      // 避免把 SOCKS5 端口误当 HTTP 代理。
+      final config = proxy.appProxyConfig;
+      if (!config.usable || config.isSocks5 || config.hasCredentials) return null;
+      return proxyRule(host: config.host, port: config.port);
     } catch (_) {
       return null;
     }

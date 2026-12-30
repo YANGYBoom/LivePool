@@ -25,8 +25,12 @@ class _NetworkProxySettingsPageState extends State<NetworkProxySettingsPage> {
 
   late final TextEditingController _appHostController;
   late final TextEditingController _appPortController;
+  late final TextEditingController _appUsernameController;
+  late final TextEditingController _appPasswordController;
   late final TextEditingController _playerHostController;
   late final TextEditingController _playerPortController;
+  late final TextEditingController _playerUsernameController;
+  late final TextEditingController _playerPasswordController;
   bool _appPortInvalid = false;
   bool _playerPortInvalid = false;
 
@@ -35,8 +39,12 @@ class _NetworkProxySettingsPageState extends State<NetworkProxySettingsPage> {
     super.initState();
     _appHostController = TextEditingController(text: proxyCtrl.appProxyHost.v);
     _appPortController = TextEditingController(text: proxyCtrl.appProxyPort.v.toString());
+    _appUsernameController = TextEditingController(text: proxyCtrl.appProxyUsername.v);
+    _appPasswordController = TextEditingController(text: proxyCtrl.appProxyPassword.v);
     _playerHostController = TextEditingController(text: proxyCtrl.proxyHost.v);
     _playerPortController = TextEditingController(text: proxyCtrl.proxyPort.v.toString());
+    _playerUsernameController = TextEditingController(text: proxyCtrl.proxyUsername.v);
+    _playerPasswordController = TextEditingController(text: proxyCtrl.proxyPassword.v);
     _appPortInvalid = parseProxyPortInput(_appPortController.text) == null;
     _playerPortInvalid = parseProxyPortInput(_playerPortController.text) == null;
   }
@@ -45,8 +53,12 @@ class _NetworkProxySettingsPageState extends State<NetworkProxySettingsPage> {
   void dispose() {
     _appHostController.dispose();
     _appPortController.dispose();
+    _appUsernameController.dispose();
+    _appPasswordController.dispose();
     _playerHostController.dispose();
     _playerPortController.dispose();
+    _playerUsernameController.dispose();
+    _playerPasswordController.dispose();
     super.dispose();
   }
 
@@ -64,13 +76,69 @@ class _NetworkProxySettingsPageState extends State<NetworkProxySettingsPage> {
 
   Widget _buildEndpointFields({
     required String keyPrefix,
+    required ProxyProtocol protocol,
+    required ValueChanged<ProxyProtocol> onProtocolChanged,
     required TextEditingController hostController,
     required TextEditingController portController,
+    required TextEditingController usernameController,
+    required TextEditingController passwordController,
     required bool portInvalid,
     required ValueChanged<String> onHostChanged,
     required ValueChanged<String> onPortChanged,
+    required ValueChanged<String> onUsernameChanged,
+    required ValueChanged<String> onPasswordChanged,
     required String portHint,
   }) {
+    final protocolField = Row(
+      children: [
+        Expanded(child: Text(i18n('proxy_type_label'), style: Theme.of(context).textTheme.bodyMedium)),
+        SegmentedButton<ProxyProtocol>(
+          showSelectedIcon: false,
+          segments: [
+            ButtonSegment(value: ProxyProtocol.http, label: Text('HTTP')),
+            ButtonSegment(value: ProxyProtocol.socks5, label: Text('SOCKS5')),
+          ],
+          selected: {protocol},
+          onSelectionChanged: (selection) {
+            if (selection.isNotEmpty) onProtocolChanged(selection.first);
+          },
+        ),
+      ],
+    );
+    final authFields = Row(
+      children: [
+        Expanded(
+          child: TextField(
+            key: ValueKey('$keyPrefix-username'),
+            controller: usernameController,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: InputDecoration(
+              labelText: i18n('proxy_username_label'),
+              border: const OutlineInputBorder(),
+              isDense: true,
+            ),
+            onChanged: onUsernameChanged,
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: TextField(
+            key: ValueKey('$keyPrefix-password'),
+            controller: passwordController,
+            obscureText: true,
+            autocorrect: false,
+            enableSuggestions: false,
+            decoration: InputDecoration(
+              labelText: i18n('proxy_password_label'),
+              border: const OutlineInputBorder(),
+              isDense: true,
+            ),
+            onChanged: onPasswordChanged,
+          ),
+        ),
+      ],
+    );
     final hostField = TextField(
       key: ValueKey('$keyPrefix-host'),
       controller: hostController,
@@ -108,19 +176,22 @@ class _NetworkProxySettingsPageState extends State<NetworkProxySettingsPage> {
         builder: (context, constraints) {
           final mediaQuery = MediaQuery.of(context);
           final stackFields = constraints.maxWidth < 420 || mediaQuery.textScaler.scale(13) > 18;
-          if (stackFields) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [hostField, const SizedBox(height: 12), portField],
-            );
-          }
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(flex: 3, child: hostField),
-              const SizedBox(width: 12),
-              Expanded(flex: 2, child: portField),
-            ],
+          final endpoint = stackFields
+              ? Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [hostField, const SizedBox(height: 12), portField],
+                )
+              : Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(flex: 3, child: hostField),
+                    const SizedBox(width: 12),
+                    Expanded(flex: 2, child: portField),
+                  ],
+                );
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [protocolField, const SizedBox(height: 12), endpoint, const SizedBox(height: 12), authFields],
           );
         },
       ),
@@ -155,11 +226,17 @@ class _NetworkProxySettingsPageState extends State<NetworkProxySettingsPage> {
               )) ...[
                 _buildEndpointFields(
                   keyPrefix: 'app-proxy',
+                  protocol: parseProxyProtocol(proxyCtrl.appProxyProtocol.v),
+                  onProtocolChanged: (value) => proxyCtrl.appProxyProtocol.v = encodeProxyProtocol(value),
                   hostController: _appHostController,
                   portController: _appPortController,
+                  usernameController: _appUsernameController,
+                  passwordController: _appPasswordController,
                   portInvalid: _appPortInvalid,
                   onHostChanged: (value) => proxyCtrl.appProxyHost.v = normalizeProxyHost(value),
                   onPortChanged: (value) => _updatePort(value, isAppProxy: true),
+                  onUsernameChanged: (value) => proxyCtrl.appProxyUsername.v = value,
+                  onPasswordChanged: (value) => proxyCtrl.appProxyPassword.v = value,
                   portHint: '7890',
                 ),
                 // 应用层代理关着、只靠插件代理时，说明这组字段是给插件代理用的。
@@ -209,11 +286,17 @@ class _NetworkProxySettingsPageState extends State<NetworkProxySettingsPage> {
               if (proxyCtrl.enableProxy.v) ...[
                 _buildEndpointFields(
                   keyPrefix: 'player-proxy',
+                  protocol: parseProxyProtocol(proxyCtrl.proxyProtocol.v),
+                  onProtocolChanged: (value) => proxyCtrl.proxyProtocol.v = encodeProxyProtocol(value),
                   hostController: _playerHostController,
                   portController: _playerPortController,
+                  usernameController: _playerUsernameController,
+                  passwordController: _playerPasswordController,
                   portInvalid: _playerPortInvalid,
                   onHostChanged: (value) => proxyCtrl.proxyHost.v = normalizeProxyHost(value),
                   onPortChanged: (value) => _updatePort(value, isAppProxy: false),
+                  onUsernameChanged: (value) => proxyCtrl.proxyUsername.v = value,
+                  onPasswordChanged: (value) => proxyCtrl.proxyPassword.v = value,
                   portHint: '1080',
                 ),
               ],
