@@ -96,17 +96,27 @@ class GlassNavBar {
     bool visible = true,
     bool isDarkTheme = false,
     Color primaryColor = const Color(0xFF59C6F6),
+    Color? barSurfaceColor,
+    Color? barIdleColor,
+    Color? barOutlineColor,
     double viewportWidth = 0,
   }) async {
     if (!isSupported) return;
     if (viewportWidth > 0) _viewportWidth = viewportWidth;
     await _ensureHandler();
+    String colorHex(Color color) => '#${color.toARGB32().toRadixString(16).padLeft(8, '0').toUpperCase()}';
+    final Color resolvedSurface = barSurfaceColor ?? (isDarkTheme ? const Color(0xEB1B222A) : const Color(0xF0F8FAFC));
+    final Color resolvedInactive = barIdleColor ?? (isDarkTheme ? const Color(0xD1B7C1CC) : const Color(0xD1536273));
+    final Color resolvedOutline = barOutlineColor ?? (isDarkTheme ? const Color(0x38303943) : const Color(0x80FFFFFF));
     final String payload = jsonEncode(<String, dynamic>{
       'items': items.map((GlassNavItem item) => item.toJson()).toList(),
       'selected': selectedIndex,
       'visible': visible,
       'isDarkTheme': isDarkTheme,
-      'primaryColor': '#${primaryColor.toARGB32().toRadixString(16).padLeft(8, '0').toUpperCase()}',
+      'primaryColor': colorHex(primaryColor),
+      'barSurfaceColor': colorHex(resolvedSurface),
+      'barIdleColor': colorHex(resolvedInactive),
+      'barOutlineColor': colorHex(resolvedOutline),
       'viewportWidth': _viewportWidth,
     });
     if (payload == _lastPayload) return;

@@ -25,6 +25,9 @@ struct Index {
   @StorageLink('glassNavVisible') navVisible: boolean = false;
   @StorageLink('glassNavDark') navDark: boolean = false;
   @StorageLink('glassNavPrimaryColor') navPrimaryColor: string = '#FF3478A8';
+  @StorageLink('glassNavBarSurface') navBarSurface: string = '#EB1B222A';
+  @StorageLink('glassNavBarIdle') navBarIdle: string = '#D1B7C1CC';
+  @StorageLink('glassNavBarOutline') navBarOutline: string = '#38303943';
   /** Flutter 上报的逻辑窗口宽度（vp），用于在宽屏上放大底栏。 */
   @StorageLink('glassNavViewportWidth') navViewportWidth: number = 360;
 
@@ -94,6 +97,9 @@ struct Index {
           selectedIndex: this.navSelected,
           isDarkTheme: this.navDark,
           primaryColor: this.navPrimaryColor,
+          barSurfaceColor: this.navBarSurface,
+          barIdleColor: this.navBarIdle,
+          barOutlineColor: this.navBarOutline,
           viewportWidth: this.navViewportWidth,
           onSelect: (index: number): void => {
             GlassNavBridge.getInstance().select(index);

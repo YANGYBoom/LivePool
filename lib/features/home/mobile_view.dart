@@ -309,14 +309,19 @@ class _HomeMobileViewState extends State<HomeMobileView> {
       if (selected == -1) selected = 0;
 
       final bool visible = _visible && items.length > 1;
+      final ColorScheme colors = Theme.of(context).colorScheme;
+      final bool dark = Theme.of(context).brightness == Brightness.dark;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         GlassNavBar.configure(
           items: items,
           selectedIndex: selected,
           visible: visible,
-          isDarkTheme: Theme.of(context).brightness == Brightness.dark,
-          primaryColor: Theme.of(context).colorScheme.primary,
+          isDarkTheme: dark,
+          primaryColor: colors.primary,
+          barSurfaceColor: dark ? colors.surfaceContainer.withValues(alpha: 0.92) : colors.surface.withValues(alpha: 0.94),
+          barIdleColor: colors.onSurfaceVariant.withValues(alpha: 0.82),
+          barOutlineColor: colors.outlineVariant.withValues(alpha: dark ? 0.22 : 0.5),
           viewportWidth: MediaQuery.sizeOf(context).width,
         );
       });

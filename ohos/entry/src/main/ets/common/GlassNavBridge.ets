@@ -18,6 +18,9 @@ export const GLASS_NAV_SELECTED_KEY: string = 'glassNavSelected';
 export const GLASS_NAV_VISIBLE_KEY: string = 'glassNavVisible';
 export const GLASS_NAV_DARK_KEY: string = 'glassNavDark';
 export const GLASS_NAV_PRIMARY_COLOR_KEY: string = 'glassNavPrimaryColor';
+export const GLASS_NAV_BAR_SURFACE_KEY: string = 'glassNavBarSurface';
+export const GLASS_NAV_BAR_IDLE_KEY: string = 'glassNavBarIdle';
+export const GLASS_NAV_BAR_OUTLINE_KEY: string = 'glassNavBarOutline';
 export const GLASS_NAV_VIEWPORT_WIDTH_KEY: string = 'glassNavViewportWidth';
 
 export interface GlassNavItem {
@@ -31,6 +34,9 @@ interface ConfigurePayload {
   visible: boolean;
   isDarkTheme: boolean;
   primaryColor: string;
+  barSurfaceColor?: string;
+  barIdleColor?: string;
+  barOutlineColor?: string;
   viewportWidth: number;
 }
 
@@ -100,6 +106,16 @@ export class GlassNavBridge {
       const primaryColor: string = payload.primaryColor === undefined || payload.primaryColor === null
         ? '#FF3478A8' : payload.primaryColor;
       AppStorage.setOrCreate<string>(GLASS_NAV_PRIMARY_COLOR_KEY, primaryColor);
+      const isDark: boolean = payload.isDarkTheme === true;
+      const surfaceColor: string = payload.barSurfaceColor === undefined || payload.barSurfaceColor === null
+        ? (isDark ? '#EB1B222A' : '#F0F8FAFC') : payload.barSurfaceColor;
+      AppStorage.setOrCreate<string>(GLASS_NAV_BAR_SURFACE_KEY, surfaceColor);
+      const inactiveColor: string = payload.barIdleColor === undefined || payload.barIdleColor === null
+        ? (isDark ? '#D1B7C1CC' : '#D1536273') : payload.barIdleColor;
+      AppStorage.setOrCreate<string>(GLASS_NAV_BAR_IDLE_KEY, inactiveColor);
+      const outlineColor: string = payload.barOutlineColor === undefined || payload.barOutlineColor === null
+        ? (isDark ? '#38303943' : '#80FFFFFF') : payload.barOutlineColor;
+      AppStorage.setOrCreate<string>(GLASS_NAV_BAR_OUTLINE_KEY, outlineColor);
       const viewportWidth: number = payload.viewportWidth === undefined || payload.viewportWidth === null
         ? 360 : payload.viewportWidth;
       AppStorage.setOrCreate<number>(GLASS_NAV_VIEWPORT_WIDTH_KEY, viewportWidth);

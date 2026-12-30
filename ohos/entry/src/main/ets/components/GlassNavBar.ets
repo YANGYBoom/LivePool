@@ -37,6 +37,9 @@ export struct GlassNavBar {
   @Prop selectedIndex: number = 0;
   @Prop isDarkTheme: boolean = false;
   @Prop primaryColor: string = '#FF159B65';
+  @Prop barSurfaceColor: string = '#EB1B222A';
+  @Prop barIdleColor: string = '#D1B7C1CC';
+  @Prop barOutlineColor: string = '#38303943';
   /** Flutter 上报的逻辑窗口宽度（vp）。宽屏（Pura X 内屏 / 折叠屏展开）按档放大底栏。 */
   @Prop viewportWidth: number = 360;
   onSelect: (index: number) => void = (index: number): void => {
@@ -125,10 +128,6 @@ export struct GlassNavBar {
     return this.primaryColor;
   }
 
-  private inactiveColor(): string {
-    return this.isDarkTheme ? '#FFB7C1CC' : '#FF536273';
-  }
-
   private glowColor(): string {
     if (this.primaryColor.length === 9 && this.primaryColor.startsWith('#')) {
       return '#33' + this.primaryColor.substring(3);
@@ -139,7 +138,7 @@ export struct GlassNavBar {
   private tabStyle(item: GlassNavItem): BottomTabBarStyle {
     const symbol: TabBarSymbol = {
       normal: new SymbolGlyphModifier(this.symbolFor(item.key, false))
-        .fontColor([this.inactiveColor()])
+        .fontColor([this.barIdleColor])
         .fontSize(22),
       selected: new SymbolGlyphModifier(this.symbolFor(item.key, true))
         .fontColor([this.activeColor()])
@@ -148,7 +147,7 @@ export struct GlassNavBar {
     const style: BottomTabBarStyle = new BottomTabBarStyle(symbol, item.label);
     const label: LabelStyle = {
       selectedColor: this.activeColor(),
-      unselectedColor: this.inactiveColor()
+      unselectedColor: this.barIdleColor
     };
     style.labelStyle(label);
     return style;
@@ -186,10 +185,10 @@ export struct GlassNavBar {
       ForEach(this.items, (item: GlassNavItem, index: number) => {
         Column({ space: Math.round(this.sizeScale()) }) {
           SymbolGlyph(this.symbolFor(item.key, index === this.selectedIndex))
-            .fontColor([index === this.selectedIndex ? this.activeColor() : this.inactiveColor()])
+            .fontColor([index === this.selectedIndex ? this.activeColor() : this.barIdleColor])
             .fontSize(this.iconSize())
           Text(item.label)
-            .fontColor(index === this.selectedIndex ? this.activeColor() : this.inactiveColor())
+            .fontColor(index === this.selectedIndex ? this.activeColor() : this.barIdleColor)
             .fontSize(this.labelSize())
         }
         .layoutWeight(1)
@@ -204,9 +203,9 @@ export struct GlassNavBar {
     .width(this.barWidth())
     .height(this.barHeight())
     .padding({ left: Math.round(8 * this.sizeScale()), right: Math.round(8 * this.sizeScale()) })
-    .backgroundColor(this.isDarkTheme ? '#FF1B222A' : '#E6F8FAFC')
+    .backgroundColor(this.barSurfaceColor)
     .borderRadius(this.barHeight() / 2)
-    .border({ width: 1, color: this.isDarkTheme ? '#FF303943' : '#80FFFFFF' })
+    .border({ width: 1, color: this.barOutlineColor })
     // The system blur material follows the *system* appearance. When the app
     // is dark while the system stays light it painted a light frosted capsule
     // over the dark page (and ignored the dark background colour). Keep the
