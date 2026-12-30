@@ -9,7 +9,7 @@
 一款开源的第三方直播聚合播放器，基于 [pure_live](https://github.com/liuchuancong/pure_live) 独立维护：提供 **HarmonyOS NEXT（鸿蒙）原生适配**，同时维护 **Android 与 Windows 桌面端**。
 
 [![License](https://img.shields.io/github/license/YANGYBoom/LivePool?style=flat-square&label=License&color=3b82f6)](LICENSE)
-[![Version](https://img.shields.io/badge/version-1.6.0-22d3ee?style=flat-square)](https://github.com/YANGYBoom/LivePool/releases)
+[![Version](https://img.shields.io/badge/version-2.0.0-22d3ee?style=flat-square)](https://github.com/YANGYBoom/LivePool/releases)
 [![Platform](https://img.shields.io/badge/platform-HarmonyOS%20NEXT%20%7C%20Android%20%7C%20Windows-0A59F7?style=flat-square)](#-快速开始)
 [![Flutter](https://img.shields.io/badge/Flutter-3.47-02569B?style=flat-square)](https://flutter.dev)
 [![Stars](https://img.shields.io/github/stars/YANGYBoom/LivePool?style=flat-square&logo=github&label=Stars)](https://github.com/YANGYBoom/LivePool/stargazers)
@@ -52,7 +52,7 @@
 
 ### 下载安装
 
-前往 [Releases](https://github.com/YANGYBoom/LivePool/releases) 下载最新版本 HAP（当前为 `LivePool-1.6.0-unsigned.hap`，对应 tag `v1.6.0-build.11`）。
+前往 [Releases](https://github.com/YANGYBoom/LivePool/releases) 下载最新版本 HAP（当前为 `LivePool-2.0.0-unsigned.hap`，对应 tag `v2.0.0-build.12`）。
 
 > [!IMPORTANT]
 > 发布包**未签名**，`hdc install` 会直接拒绝，需要用自己的发布证书签名后再安装。
@@ -67,10 +67,10 @@ java -jar "$DEVECO_SDK_HOME/default/openharmony/toolchains/lib/hap-sign-tool.jar
   -keyAlias "<alias>" -keyPwd "<keyPwd>" \
   -keystoreFile "<release.p12>" -keystorePwd "<storePwd>" \
   -appCertFile "<release.cer>" -profileFile "<release.p7b>" \
-  -inFile LivePool-1.6.0-unsigned.hap -outFile LivePool-1.6.0.hap
+  -inFile LivePool-2.0.0-unsigned.hap -outFile LivePool-2.0.0.hap
 
 # 2. 安装并启动
-hdc install -r LivePool-1.6.0.hap
+hdc install -r LivePool-2.0.0.hap
 hdc shell aa start -b com.livepool.live_pool -a EntryAbility
 ```
 

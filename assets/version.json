@@ -1,23 +1,23 @@
 {
-  "version": "1.6.0",
-  "build_number": 11,
-  "version_num": 1060000,
+  "version": "2.0.0",
+  "build_number": 12,
+  "version_num": 2000000,
   "android_abis": [
     "armeabi-v7a",
     "arm64-v8a",
     "x86_64"
   ],
-  "version_desc": "version: 1.6.0\n版本更新：\n- 新增「夜场放映厅」页面设计，可在主题设置里与经典设计切换\n- 底部导航栏新增极简 / 细胶囊 / 液态玻璃三种样式\n- 桌面图标与启动图跟随页面设计自动切换，并重绘应用图标\n- 统一各底栏与系统导航条的间距，简化夜场我的页与分区页\n- 修复夜场底栏奇数栏目时多画面按钮遮挡入口、切回经典设计我的页未刷新",
+  "version_desc": "version: 2.0.0\n版本更新：\n- 统一页面设计，移除经典/夜场页面设计切换，并换用新版应用图标与启动图\n- 备份新增 IPTV 数据库、录制、本地互动与浏览器下载分区，敏感分区醒目标注\n- 网络与代理支持 HTTP/SOCKS5、多配置与三通道独立选择\n- 恢复备份后缺失字体/背景自动回退；修复鸿蒙画中画、悬浮小窗与播放控制栏问题",
   "prerelease": false,
-  "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.6.0-build.11",
+  "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v2.0.0-build.12",
   "platforms": {
     "android": {
-      "version": "1.6.0",
-      "build_number": 11,
-      "version_num": 1060000,
-      "version_desc": "version: 1.6.0\n版本更新：\n- 新增「夜场放映厅」页面设计，可在主题设置里与经典设计切换\n- 底部导航栏新增极简 / 细胶囊 / 液态玻璃三种样式\n- 桌面图标与启动图跟随页面设计自动切换，并重绘应用图标\n- 统一各底栏与系统导航条的间距，简化夜场我的页与分区页\n- 修复夜场底栏奇数栏目时多画面按钮遮挡入口、切回经典设计我的页未刷新",
+      "version": "2.0.0",
+      "build_number": 12,
+      "version_num": 2000000,
+      "version_desc": "version: 2.0.0\n版本更新：\n- 统一页面设计，移除经典/夜场页面设计切换，并换用新版应用图标与启动图\n- 备份新增 IPTV 数据库、录制、本地互动与浏览器下载分区，敏感分区醒目标注\n- 网络与代理支持 HTTP/SOCKS5、多配置与三通道独立选择\n- 恢复备份后缺失字体/背景自动回退；修复鸿蒙画中画、悬浮小窗与播放控制栏问题",
       "prerelease": false,
-      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.6.0-build.11",
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v2.0.0-build.12",
       "android_abis": [
         "armeabi-v7a",
         "arm64-v8a",
@@ -25,37 +25,37 @@
       ]
     },
     "windows": {
-      "version": "1.6.0",
-      "build_number": 11,
-      "version_num": 1060000,
-      "version_desc": "version: 1.6.0\n版本更新：\n- 新增「夜场放映厅」页面设计，可在主题设置里与经典设计切换\n- 底部导航栏新增极简 / 细胶囊 / 液态玻璃三种样式\n- 桌面图标与启动图跟随页面设计自动切换，并重绘应用图标\n- 统一各底栏与系统导航条的间距，简化夜场我的页与分区页\n- 修复夜场底栏奇数栏目时多画面按钮遮挡入口、切回经典设计我的页未刷新",
+      "version": "2.0.0",
+      "build_number": 12,
+      "version_num": 2000000,
+      "version_desc": "version: 2.0.0\n版本更新：\n- 统一页面设计，移除经典/夜场页面设计切换，并换用新版应用图标与启动图\n- 备份新增 IPTV 数据库、录制、本地互动与浏览器下载分区，敏感分区醒目标注\n- 网络与代理支持 HTTP/SOCKS5、多配置与三通道独立选择\n- 恢复备份后缺失字体/背景自动回退；修复鸿蒙画中画、悬浮小窗与播放控制栏问题",
       "prerelease": false,
-      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.6.0-build.11",
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v2.0.0-build.12",
       "windows_msix_available": false
     },
     "linux": {
-      "version": "1.6.0",
-      "build_number": 11,
-      "version_num": 1060000,
-      "version_desc": "version: 1.6.0\n版本更新：\n- 新增「夜场放映厅」页面设计，可在主题设置里与经典设计切换\n- 底部导航栏新增极简 / 细胶囊 / 液态玻璃三种样式\n- 桌面图标与启动图跟随页面设计自动切换，并重绘应用图标\n- 统一各底栏与系统导航条的间距，简化夜场我的页与分区页\n- 修复夜场底栏奇数栏目时多画面按钮遮挡入口、切回经典设计我的页未刷新",
+      "version": "2.0.0",
+      "build_number": 12,
+      "version_num": 2000000,
+      "version_desc": "version: 2.0.0\n版本更新：\n- 统一页面设计，移除经典/夜场页面设计切换，并换用新版应用图标与启动图\n- 备份新增 IPTV 数据库、录制、本地互动与浏览器下载分区，敏感分区醒目标注\n- 网络与代理支持 HTTP/SOCKS5、多配置与三通道独立选择\n- 恢复备份后缺失字体/背景自动回退；修复鸿蒙画中画、悬浮小窗与播放控制栏问题",
       "prerelease": false,
-      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.6.0-build.11"
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v2.0.0-build.12"
     },
     "macos": {
-      "version": "1.6.0",
-      "build_number": 11,
-      "version_num": 1060000,
-      "version_desc": "version: 1.6.0\n版本更新：\n- 新增「夜场放映厅」页面设计，可在主题设置里与经典设计切换\n- 底部导航栏新增极简 / 细胶囊 / 液态玻璃三种样式\n- 桌面图标与启动图跟随页面设计自动切换，并重绘应用图标\n- 统一各底栏与系统导航条的间距，简化夜场我的页与分区页\n- 修复夜场底栏奇数栏目时多画面按钮遮挡入口、切回经典设计我的页未刷新",
+      "version": "2.0.0",
+      "build_number": 12,
+      "version_num": 2000000,
+      "version_desc": "version: 2.0.0\n版本更新：\n- 统一页面设计，移除经典/夜场页面设计切换，并换用新版应用图标与启动图\n- 备份新增 IPTV 数据库、录制、本地互动与浏览器下载分区，敏感分区醒目标注\n- 网络与代理支持 HTTP/SOCKS5、多配置与三通道独立选择\n- 恢复备份后缺失字体/背景自动回退；修复鸿蒙画中画、悬浮小窗与播放控制栏问题",
       "prerelease": false,
-      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.6.0-build.11"
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v2.0.0-build.12"
     },
     "ios": {
-      "version": "1.6.0",
-      "build_number": 11,
-      "version_num": 1060000,
-      "version_desc": "version: 1.6.0\n版本更新：\n- 新增「夜场放映厅」页面设计，可在主题设置里与经典设计切换\n- 底部导航栏新增极简 / 细胶囊 / 液态玻璃三种样式\n- 桌面图标与启动图跟随页面设计自动切换，并重绘应用图标\n- 统一各底栏与系统导航条的间距，简化夜场我的页与分区页\n- 修复夜场底栏奇数栏目时多画面按钮遮挡入口、切回经典设计我的页未刷新",
+      "version": "2.0.0",
+      "build_number": 12,
+      "version_num": 2000000,
+      "version_desc": "version: 2.0.0\n版本更新：\n- 统一页面设计，移除经典/夜场页面设计切换，并换用新版应用图标与启动图\n- 备份新增 IPTV 数据库、录制、本地互动与浏览器下载分区，敏感分区醒目标注\n- 网络与代理支持 HTTP/SOCKS5、多配置与三通道独立选择\n- 恢复备份后缺失字体/背景自动回退；修复鸿蒙画中画、悬浮小窗与播放控制栏问题",
       "prerelease": false,
-      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v1.6.0-build.11"
+      "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v2.0.0-build.12"
     }
   }
 }
