@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:livepool/core/index.dart';
@@ -35,6 +36,23 @@ HomeBottomNavStyle? homeBottomNavStyleFromKey(String key) {
 /// higher, so switching styles changed the gap to the system navigation bar.
 double _bottomPad(double fallback) {
   return GlassNavBar.isSupported ? 16 : fallback;
+}
+
+/// 细胶囊宽度：鸿蒙上对齐原生 `GlassNavBar` 的 `barWidth()` 公式。
+///
+/// 经典底栏由 ArkTS 绘制，宽度是 `clamp(max(base, 72% 视口), …, 520)` 且左右
+/// 至少留 16vp（5 个栏目 base=300，普通手机约 300vp）；细胶囊此前只在内层留
+/// 14vp，宽度接近满屏（约 视口-28vp），两者切换时胶囊会明显忽宽忽窄。
+/// 非鸿蒙平台经典底栏是满宽的 Material NavigationBar，保持原来的 14vp 边距。
+double _capsuleBarWidth(BuildContext context, List<HomeNavEntry> entries) {
+  final double viewport = MediaQuery.sizeOf(context).width;
+  if (!GlassNavBar.isSupported) return viewport - 28;
+  const double sideMargin = 16;
+  final double base = entries.length >= 5
+      ? 300
+      : (entries.any((HomeNavEntry item) => item.label.length > 2) ? 320 : 288);
+  final double preferred = math.min(math.max(base, viewport * 0.72), 520);
+  return math.min(viewport - sideMargin * 2, preferred);
 }
 
 /// Flutter-drawn home bottom bar used when the user picks a non-classic style.
@@ -198,97 +216,106 @@ class _CapsuleBar extends StatelessWidget {
     final Color highlight = colors.primary;
     final Color idle = colors.onSurfaceVariant.withValues(alpha: 0.82);
 
+    final double barWidth = _capsuleBarWidth(context, entries);
     return Padding(
-      padding: EdgeInsets.fromLTRB(14, 0, 14, _bottomPad(12 + bottomInset)),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.end,
-        children: [
-          if (onMultiview != null)
-            Padding(
-              padding: const EdgeInsets.only(right: 2, bottom: 8),
-              child: Semantics(
-                button: true,
-                label: i18n('multiview_title'),
-                child: GestureDetector(
-                  onTap: onMultiview,
-                  child: Container(
-                    width: 46,
-                    height: 46,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      gradient: LinearGradient(
-                        begin: Alignment.topLeft,
-                        end: Alignment.bottomRight,
-                        colors: <Color>[colors.primary, Color.lerp(colors.primary, Colors.white, 0.22)!],
-                      ),
-                      boxShadow: <BoxShadow>[
-                        BoxShadow(
-                          color: colors.primary.withValues(alpha: 0.45),
-                          blurRadius: 18,
-                          offset: const Offset(0, 4),
-                        ),
-                      ],
-                    ),
-                    child: Icon(Icons.grid_view_rounded, size: 22, color: colors.onPrimary),
-                  ),
-                ),
-              ),
-            ),
-          Container(
-            height: 56,
-            decoration: BoxDecoration(
-              color: dark ? colors.surfaceContainer.withValues(alpha: 0.92) : colors.surface.withValues(alpha: 0.94),
-              borderRadius: BorderRadius.circular(28),
-              border: Border.all(color: colors.outlineVariant.withValues(alpha: dark ? 0.22 : 0.5), width: 0.8),
-              boxShadow: <BoxShadow>[
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: dark ? 0.42 : 0.12),
-                  blurRadius: 22,
-                  offset: const Offset(0, 6),
-                ),
-              ],
-            ),
-            child: Row(
-              children: [
-                for (int i = 0; i < entries.length; i++)
-                  Expanded(
-                    child: Semantics(
-                      button: true,
-                      selected: i == selectedIndex,
-                      label: entries[i].label,
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(28),
-                        onTap: () => onSelected(i),
-                        child: Column(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              i == selectedIndex ? entries[i].selectedIcon : entries[i].icon,
-                              size: 21,
-                              color: i == selectedIndex ? highlight : idle,
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              entries[i].label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 10.5,
-                                height: 1.1,
-                                fontWeight: i == selectedIndex ? FontWeight.w600 : FontWeight.w500,
-                                color: i == selectedIndex ? highlight : idle,
-                              ),
+      padding: EdgeInsets.only(bottom: _bottomPad(12 + bottomInset)),
+      child: Center(
+        heightFactor: 1,
+        child: SizedBox(
+          width: barWidth,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              if (onMultiview != null)
+                Padding(
+                  padding: const EdgeInsets.only(right: 2, bottom: 8),
+                  child: Semantics(
+                    button: true,
+                    label: i18n('multiview_title'),
+                    child: GestureDetector(
+                      onTap: onMultiview,
+                      child: Container(
+                        width: 46,
+                        height: 46,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: <Color>[colors.primary, Color.lerp(colors.primary, Colors.white, 0.22)!],
+                          ),
+                          boxShadow: <BoxShadow>[
+                            BoxShadow(
+                              color: colors.primary.withValues(alpha: 0.45),
+                              blurRadius: 18,
+                              offset: const Offset(0, 4),
                             ),
                           ],
                         ),
+                        child: Icon(Icons.grid_view_rounded, size: 22, color: colors.onPrimary),
                       ),
                     ),
                   ),
-              ],
-            ),
+                ),
+              Container(
+                height: 56,
+                decoration: BoxDecoration(
+                  color: dark
+                      ? colors.surfaceContainer.withValues(alpha: 0.92)
+                      : colors.surface.withValues(alpha: 0.94),
+                  borderRadius: BorderRadius.circular(28),
+                  border: Border.all(color: colors.outlineVariant.withValues(alpha: dark ? 0.22 : 0.5), width: 0.8),
+                  boxShadow: <BoxShadow>[
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: dark ? 0.42 : 0.12),
+                      blurRadius: 22,
+                      offset: const Offset(0, 6),
+                    ),
+                  ],
+                ),
+                child: Row(
+                  children: [
+                    for (int i = 0; i < entries.length; i++)
+                      Expanded(
+                        child: Semantics(
+                          button: true,
+                          selected: i == selectedIndex,
+                          label: entries[i].label,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(28),
+                            onTap: () => onSelected(i),
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Icon(
+                                  i == selectedIndex ? entries[i].selectedIcon : entries[i].icon,
+                                  size: 21,
+                                  color: i == selectedIndex ? highlight : idle,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  entries[i].label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 10.5,
+                                    height: 1.1,
+                                    fontWeight: i == selectedIndex ? FontWeight.w600 : FontWeight.w500,
+                                    color: i == selectedIndex ? highlight : idle,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
@@ -408,7 +435,7 @@ class _NightDockBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color accent = NightHallPalette.accent;
+    final Color accent = Theme.of(context).colorScheme.primary;
     final Color idle = const Color(0xFF9FB0AD);
     final bool showCenter = onMultiview != null && entries.length >= 3;
     // 中央悬浮按钮会占掉一个「槽位」：栏目数为偶数时左右各一半，天然对称；
