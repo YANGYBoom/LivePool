@@ -52,73 +52,86 @@ class PipBusinessError extends Error {
  * 只记录本轮起窗（ABOUT_TO_START 之后）真正创建并完成布局的 surface：
  * prepare 阶段节点是在前台建好的，那时的 surface（如果有）不能被起窗复用。
  */
-class PipSurfaceTracker extends XComponentController {
-  private readyId: string = '';
-  private rectWidth: number = 0;
-  private rectHeight: number = 0;
-  private armed: boolean = false;
+/** XComponentController 子类在原生回调里拿到的 `this` 不是 JS 里保存的那个实例（字段不共享），
+ *  所以 surface 状态放在模块级对象里，arm 与回调读写的是同一份。 */
+interface PipSurfaceState {
+  armed: boolean;
+  readyId: string;
+  rectWidth: number;
+  rectHeight: number;
+}
 
+const pipSurfaceState: PipSurfaceState = {
+  armed: false,
+  readyId: '',
+  rectWidth: 0,
+  rectHeight: 0,
+};
+
+class PipSurfaceTracker extends XComponentController {
   /** 新一次小窗会话开始：丢掉上一轮残留的 surface 信息。 */
   arm(): void {
-    this.armed = true;
-    this.readyId = '';
-    this.rectWidth = 0;
-    this.rectHeight = 0;
+    pipSurfaceState.armed = true;
+    pipSurfaceState.readyId = '';
+    pipSurfaceState.rectWidth = 0;
+    pipSurfaceState.rectHeight = 0;
+    hilog.info(DOMAIN, TAG, 'xcomponent surface tracker arm');
   }
 
   disarm(): void {
-    this.armed = false;
-    this.readyId = '';
-    this.rectWidth = 0;
-    this.rectHeight = 0;
+    pipSurfaceState.armed = false;
+    pipSurfaceState.readyId = '';
+    pipSurfaceState.rectWidth = 0;
+    pipSurfaceState.rectHeight = 0;
+    hilog.info(DOMAIN, TAG, 'xcomponent surface tracker disarm');
   }
 
   onSurfaceCreated(surfaceId: string): void {
     hilog.info(DOMAIN, TAG, 'xcomponent surface created id=%{public}s armed=%{public}s',
-      surfaceId, this.armed ? 'true' : 'false');
-    if (!this.armed) {
+      surfaceId, pipSurfaceState.armed ? 'true' : 'false');
+    if (!pipSurfaceState.armed) {
       return;
     }
-    this.readyId = surfaceId;
-    this.rectWidth = 0;
-    this.rectHeight = 0;
+    pipSurfaceState.readyId = surfaceId;
+    pipSurfaceState.rectWidth = 0;
+    pipSurfaceState.rectHeight = 0;
   }
 
   onSurfaceChanged(surfaceId: string, rect: SurfaceRect): void {
     hilog.info(DOMAIN, TAG, 'xcomponent surface changed id=%{public}s size=%{public}dx%{public}d armed=%{public}s',
-      surfaceId, rect.surfaceWidth, rect.surfaceHeight, this.armed ? 'true' : 'false');
-    if (!this.armed) {
+      surfaceId, rect.surfaceWidth, rect.surfaceHeight, pipSurfaceState.armed ? 'true' : 'false');
+    if (!pipSurfaceState.armed) {
       return;
     }
-    this.readyId = surfaceId;
-    this.rectWidth = rect.surfaceWidth;
-    this.rectHeight = rect.surfaceHeight;
+    pipSurfaceState.readyId = surfaceId;
+    pipSurfaceState.rectWidth = rect.surfaceWidth;
+    pipSurfaceState.rectHeight = rect.surfaceHeight;
   }
 
   onSurfaceDestroyed(surfaceId: string): void {
     hilog.info(DOMAIN, TAG, 'xcomponent surface destroyed id=%{public}s', surfaceId);
-    if (this.readyId === surfaceId) {
-      this.readyId = '';
-      this.rectWidth = 0;
-      this.rectHeight = 0;
+    if (pipSurfaceState.readyId === surfaceId) {
+      pipSurfaceState.readyId = '';
+      pipSurfaceState.rectWidth = 0;
+      pipSurfaceState.rectHeight = 0;
     }
   }
 
   /** 本轮起窗创建且布局尺寸有效的 surfaceId；没有就返回空串继续等。 */
   readySurfaceId(): string {
-    if (!this.armed || this.readyId.length === 0) {
+    if (!pipSurfaceState.armed || pipSurfaceState.readyId.length === 0) {
       return '';
     }
-    if (this.rectWidth <= 0 || this.rectHeight <= 0) {
+    if (pipSurfaceState.rectWidth <= 0 || pipSurfaceState.rectHeight <= 0) {
       return '';
     }
-    return this.readyId;
+    return pipSurfaceState.readyId;
   }
 
   /** 兜底：拿当前已知 surfaceId（回调缺失的机型用）。 */
   fallbackSurfaceId(): string {
-    if (this.readyId.length > 0) {
-      return this.readyId;
+    if (pipSurfaceState.readyId.length > 0) {
+      return pipSurfaceState.readyId;
     }
     try {
       return this.getXComponentSurfaceId();
@@ -338,6 +351,13 @@ export class PipBridge {
       if (gen !== this.generation) {
         return this.failedPayload('stopped');
       }
+      // 窗口建好就立刻把应用收到后台：和「上滑自动进小窗」一样，系统马上走
+      // 小窗过渡动画，而不是把暂停住的前台画面晾在房间里等播放器慢慢起播。
+      // 起播在后台继续跑，起播完成后再补发 active 状态。
+      await this.moveAppToBackground();
+      if (gen !== this.generation) {
+        return this.failedPayload('stopped');
+      }
       await this.playIntoPipSurface(url, gen);
       if (gen !== this.generation) {
         // 起窗途中用户已经把窗口关了：别再报 active=true，否则 Dart 会把主播放器暂停住。
@@ -345,10 +365,6 @@ export class PipBridge {
         return this.failedPayload('stopped');
       }
       this.emitState(true, 'started');
-      // 手动点「小窗」按钮起窗后要把应用让出去：鸿蒙的 startPiP() 只建窗，
-      // 不负责把应用收到后台（真机上小窗会盖在房间页上、房间画面还停在让声的
-      // 暂停帧上）。这里主动收后台，效果与用户自己上滑一致。
-      await this.moveAppToBackground();
       return this.startedPayload();
     } catch (error) {
       const err = error as BusinessError;
