@@ -46,6 +46,113 @@ ProxyProtocol parseProxyProtocol(String? value) {
 
 String encodeProxyProtocol(ProxyProtocol protocol) => protocol == ProxyProtocol.socks5 ? 'socks5' : 'http';
 
+enum ProxyChannel { app, plugin, player }
+
+/// A reusable, user-editable proxy endpoint. Multiple profiles can be stored
+/// and each traffic channel (app / plugin / player) selects one independently.
+class ProxyProfile {
+  const ProxyProfile({
+    required this.id,
+    this.name = '',
+    this.protocol = ProxyProtocol.http,
+    this.host = '',
+    this.port = defaultProxyPort,
+    this.username = '',
+    this.password = '',
+  });
+
+  final String id;
+  final String name;
+  final ProxyProtocol protocol;
+  final String host;
+  final int port;
+  final String username;
+  final String password;
+
+  String get normalizedHost => normalizeProxyHost(host);
+
+  bool get hasCredentials => username.isNotEmpty || password.isNotEmpty;
+
+  String get displayName {
+    final trimmed = name.trim();
+    if (trimmed.isNotEmpty) return trimmed;
+    return '$normalizedHost:$port';
+  }
+
+  String get endpointLabel {
+    final hostText = normalizedHost.contains(':') && !normalizedHost.startsWith('[') && !normalizedHost.endsWith(']')
+        ? '[$normalizedHost]'
+        : normalizedHost;
+    return '${encodeProxyProtocol(protocol).toUpperCase()} · $hostText:$port';
+  }
+
+  ProxyConfig toConfig({bool enabled = true}) {
+    return ProxyConfig(
+      enabled: enabled,
+      protocol: protocol,
+      host: normalizedHost,
+      port: port,
+      username: username,
+      password: password,
+    );
+  }
+
+  bool sameEndpoint(ProxyProfile other) {
+    return protocol == other.protocol &&
+        normalizedHost == other.normalizedHost &&
+        port == other.port &&
+        username == other.username &&
+        password == other.password;
+  }
+
+  Map<String, dynamic> toJson() {
+    return {
+      'id': id,
+      'name': name.trim(),
+      'protocol': encodeProxyProtocol(protocol),
+      'host': normalizedHost,
+      'port': normalizeStoredProxyPort(port),
+      'username': username,
+      'password': password,
+    };
+  }
+
+  static ProxyProfile? fromJson(dynamic raw, {String fallbackId = ''}) {
+    if (raw is! Map) return null;
+    final map = Map<String, dynamic>.from(raw);
+    final host = normalizeProxyHost((map['host'] ?? '').toString());
+    if (host.isEmpty) return null;
+    var id = (map['id'] ?? '').toString().trim();
+    if (id.isEmpty) id = fallbackId;
+    if (id.isEmpty) return null;
+    final rawPort = map['port'];
+    final port = normalizeStoredProxyPort(
+      rawPort is num ? rawPort.toInt() : int.tryParse('$rawPort') ?? defaultProxyPort,
+    );
+    return ProxyProfile(
+      id: id,
+      name: (map['name'] ?? '').toString().trim(),
+      protocol: parseProxyProtocol((map['protocol'] ?? 'http').toString()),
+      host: host,
+      port: port,
+      username: (map['username'] ?? '').toString(),
+      password: (map['password'] ?? '').toString(),
+    );
+  }
+
+  static List<ProxyProfile> parseList(dynamic raw) {
+    if (raw is! List) return const [];
+    final result = <ProxyProfile>[];
+    final seen = <String>{};
+    for (var i = 0; i < raw.length; i++) {
+      final profile = fromJson(raw[i], fallbackId: 'profile-${i + 1}');
+      if (profile == null || !seen.add(profile.id)) continue;
+      result.add(profile);
+    }
+    return result;
+  }
+}
+
 class ProxyConfig {
   const ProxyConfig({
     this.enabled = false,

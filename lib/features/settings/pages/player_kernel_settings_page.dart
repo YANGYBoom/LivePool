@@ -1,18 +1,17 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:remixicon/remixicon.dart';
 import 'package:url_launcher/url_launcher_string.dart';
 
 import 'package:livepool/core/index.dart';
 import 'package:livepool/core/config/player_settings_controller.dart';
-import 'package:livepool/core/network/proxy_routing.dart';
 import 'package:livepool/core/player/kernel/player_preset.dart';
 import 'package:livepool/core/player/models/player_engine.dart';
 import 'package:livepool/core/player/kernel/mpv_option_labels.dart';
 import 'package:livepool/core/player/kernel/player_consts.dart';
 import 'package:livepool/features/settings/pages/mpv_option_page.dart';
+import 'package:livepool/features/settings/pages/network_proxy_settings_page.dart';
 import 'package:livepool/features/settings/pages/player_guide_page.dart';
 import 'package:livepool/features/settings/pages/player_preset_page.dart';
 import 'package:livepool/features/settings/pages/player_super_resolution_page.dart';
@@ -156,7 +155,7 @@ class PlayerKernelSettingsPage extends GetView<SettingsService> {
         icon: Remix.global_line,
         title: i18n("network_proxy"),
         subtitle: i18n("network_proxy_subtitle"),
-        onTap: () => showProxySettingsDialog(context),
+        onTap: () => Get.to(() => const NetworkProxySettingsPage()),
         trailing: Text(
           SettingsService.to.proxy.enableProxy.v ? i18n("enabled") : i18n("disabled"),
           style: AppTextStyles.t13.copyWith(
@@ -432,110 +431,6 @@ class PlayerKernelSettingsPage extends GetView<SettingsService> {
           ],
         );
       },
-    );
-  }
-
-  void showProxySettingsDialog(BuildContext context) {
-    showDialog(context: context, builder: (context) => const _PlayerProxySettingsDialog());
-  }
-}
-
-final TextInputFormatter _playerProxyHostInputFormatter = TextInputFormatter.withFunction((oldValue, newValue) {
-  final normalized = normalizeProxyHost(newValue.text);
-  if (normalized == newValue.text) return newValue;
-  return TextEditingValue(
-    text: normalized,
-    selection: TextSelection.collapsed(offset: normalized.length),
-    composing: TextRange.empty,
-  );
-});
-
-class _PlayerProxySettingsDialog extends StatefulWidget {
-  const _PlayerProxySettingsDialog();
-
-  @override
-  State<_PlayerProxySettingsDialog> createState() => _PlayerProxySettingsDialogState();
-}
-
-class _PlayerProxySettingsDialogState extends State<_PlayerProxySettingsDialog> {
-  final proxy = SettingsService.to.proxy;
-  late final TextEditingController _hostController;
-  late final TextEditingController _portController;
-  bool _portInvalid = false;
-
-  @override
-  void initState() {
-    super.initState();
-    _hostController = TextEditingController(text: proxy.proxyHost.v);
-    _portController = TextEditingController(text: proxy.proxyPort.v.toString());
-    _portInvalid = parseProxyPortInput(_portController.text) == null;
-  }
-
-  @override
-  void dispose() {
-    _hostController.dispose();
-    _portController.dispose();
-    super.dispose();
-  }
-
-  void _updatePort(String rawValue) {
-    final port = parseProxyPortInput(rawValue);
-    final invalid = port == null;
-    if (_portInvalid != invalid) setState(() => _portInvalid = invalid);
-    if (port != null) proxy.proxyPort.v = port;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return AlertDialog(
-      scrollable: true,
-      insetPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 24),
-      title: Text(i18n("proxy_settings")),
-      content: Obx(
-        () => Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            context.buildSwitchTile(
-              icon: Remix.shield_keyhole_line,
-              title: i18n("enable_player_proxy"),
-              value: proxy.enableProxy,
-            ),
-            const SizedBox(height: 12),
-            TextField(
-              key: const ValueKey('player-proxy-dialog-host'),
-              controller: _hostController,
-              enabled: proxy.enableProxy.v,
-              keyboardType: TextInputType.url,
-              autocorrect: false,
-              enableSuggestions: false,
-              inputFormatters: [_playerProxyHostInputFormatter],
-              decoration: InputDecoration(
-                labelText: i18n("proxy_host"),
-                prefixIcon: const Icon(Remix.global_line, size: 20),
-                border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
-              ),
-              onChanged: (value) => proxy.proxyHost.v = normalizeProxyHost(value),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              key: const ValueKey('player-proxy-dialog-port'),
-              controller: _portController,
-              enabled: proxy.enableProxy.v,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: InputDecoration(
-                labelText: i18n("proxy_port"),
-                prefixIcon: const Icon(Remix.links_line, size: 20),
-                errorText: _portInvalid ? i18n('proxy_port_invalid') : null,
-                errorMaxLines: 3,
-                border: const OutlineInputBorder(borderRadius: BorderRadius.all(Radius.circular(12))),
-              ),
-              onChanged: _updatePort,
-            ),
-          ],
-        ),
-      ),
-      actions: [TextButton(onPressed: () => Navigator.pop(context), child: Text(i18n("confirm")))],
     );
   }
 }
