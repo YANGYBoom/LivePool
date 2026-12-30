@@ -41,7 +41,6 @@ import 'package:media_core_better_player/media_core_better_player.dart' show kBe
 import 'package:media_core_ijk_player/media_core_ijk_player.dart' show kIjkPlayerBackendId;
 import 'package:media_core_avplayer/media_core_avplayer.dart' show AvPlayerChannel, kAvPlayerBackendId;
 import 'package:livepool/core/platform/platform_utils.dart' as pure_platform;
-import 'package:livepool/domains/live/domain/ohos_pip_on_background.dart';
 
 final class LivePlayerFacade {
   LivePlayerFacade({
@@ -892,9 +891,6 @@ final class LivePlayerFacade {
   /// 最近一次成功下发 PiP 预备时用的画面宽高比；首帧真实尺寸到达后据此触发重预备。
   double? _ohosPipPreparedAspect;
 
-  /// 因小窗让声而暂停的时刻：回到前台要不要重开流，取决于已经离开直播边缘多久。
-  DateTime? _ohosPipPausedAt;
-
   bool get isOhosPipPaused => _ohosPipPaused;
   final RxBool isPipPreparing = false.obs;
   final RxInt videoPresentationRevision = 0.obs;
@@ -1097,8 +1093,16 @@ final class LivePlayerFacade {
     if (url.isEmpty) {
       throw StateError('pip: no playback source');
     }
+    if (_ohosPipActive) return;
     isPipPreparing.value = true;
+    // 先让主播放器让声并释放解码器/带宽，再起原生小窗：前台手动进小窗时
+    // 两路 AVPlayer 同时拉同一路直播流会互相抢资源，小窗起播那几秒就卡顿。
+    // 这里提前置位小窗状态，避免 pause() 触发的预备同步把正在起的窗 stop 掉。
+    _ohosPipActive = true;
+    _ohosPipPaused = true;
+    isInPip.value = true;
     try {
+      await pause();
       final double ratio = currentPresentationAspectRatio;
       final int height = 1280;
       final String? failure = await PipBridge.start(
@@ -1112,7 +1116,16 @@ final class LivePlayerFacade {
       if (failure != null) {
         throw StateError('pip: $failure');
       }
-      await handleOhosPipState(true);
+    } catch (error) {
+      _ohosPipActive = false;
+      _ohosPipPaused = false;
+      isInPip.value = false;
+      if (!_closed && !_disposed) {
+        try {
+          await resume();
+        } catch (_) {}
+      }
+      rethrow;
     } finally {
       isPipPreparing.value = false;
     }
@@ -1163,7 +1176,6 @@ final class LivePlayerFacade {
       isInPip.value = true;
       // 小窗自己出声音，主播放器让出来，否则两路声音会叠在一起。
       _ohosPipPaused = true;
-      _ohosPipPausedAt = DateTime.now();
       await pause();
       return;
     }
@@ -1211,28 +1223,15 @@ final class LivePlayerFacade {
     await _resumeAfterPip();
   }
 
-  /// 从小窗回到前台：直播要回到直播边缘，而不是接着暂停点放。
+  /// 从小窗回到前台：原地恢复主播放器，不重新开流。
   ///
-  /// 小窗出画的是另一条原生 AVPlayer，一直在直播边缘；主播放器暂停在「进小窗
-  /// 那一拍」，原地 resume 就会永远落后小窗（用户看到的就是前台比小窗慢）。
-  /// 离开得够久就重新开流（`retry` 会从当前源重新 open），从直播边缘接上；
-  /// 一秒内快速进出则原地恢复，省掉一次重连黑窗。
+  /// 重新 open 会把已缓冲的画面全部丢掉、再走一遍起播等待，用户看到的就是
+  /// 回前台重新缓冲/转圈，遇到签名地址过期还会直接弹解码失败。主播放器只是
+  /// 在小窗期间暂停，缓冲还在，直接 resume 立刻出画；小窗与前台之间那点直播
+  /// 进度差交给直播流自身追帧，不再以重连为代价。
   Future<void> _resumeAfterPip() async {
-    final DateTime? pausedAt = _ohosPipPausedAt;
-    _ohosPipPausedAt = null;
-    final Duration away = pausedAt == null ? Duration.zero : DateTime.now().difference(pausedAt);
-    if (!shouldReopenAtLiveEdge(away)) {
-      plTrace('[pip] resume from pip: quick toggle ${away.inMilliseconds}ms, plain resume');
-      await resume();
-      return;
-    }
-    plTrace('[pip] resume from pip: reopen for live edge after ${away.inMilliseconds}ms');
-    _recovery.cancelForUserAction();
-    await _controller.retry();
-    // 重新 open 等于换了一个播放器：固定静音/房间音量必须在这里再落一次，
-    // 否则回前台第一声会按默认 100% 出来。
-    final room = _room;
-    if (room != null) await setVolume(_openVolumeFor(room));
+    plTrace('[pip] resume from pip: plain resume');
+    await resume();
   }
 
   Widget buildPiPOverlay({Widget? pictureCover}) => _PipOverlayView(
