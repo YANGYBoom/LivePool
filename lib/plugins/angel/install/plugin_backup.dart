@@ -1,9 +1,13 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
 
+import 'package:livepool/core/platform/app_path_manager.dart';
 import 'package:livepool/core/storage/hive_pref_util.dart';
 import 'package:livepool/plugins/angel/install/plugin_credentials.dart';
 import 'package:livepool/plugins/angel/install/plugin_sources.dart';
 import 'package:livepool/plugins/angel/site/plugin_site_catalog.dart';
+import 'package:path/path.dart' as p;
 
 /// Angel 插件设置的备份快照：来源列表、启停开关、版本锁定与登录 Cookie。
 ///
@@ -149,4 +153,107 @@ abstract final class AngelPluginBackup {
   }
 
   static String _normalizeId(String raw) => raw.trim().toLowerCase();
+
+  /// 内置/已安装包的处理标记：键形如 `angelBundled_<pluginId>_<version>`。
+  /// 导出它是为了让用户删除内置插件的记忆跟着备份走。
+  static const String bundledMarkerPrefix = 'angelBundled_';
+
+  static List<String> exportBundledMarkers() {
+    final List<String> keys = HivePrefUtil.keysWithPrefix(bundledMarkerPrefix).toList()..sort();
+    return keys;
+  }
+
+  static List<String> parseBundledMarkers(Object? raw) {
+    if (raw == null) return <String>[];
+    if (raw is! List || raw.any((Object? item) => item is! String)) {
+      throw const FormatException('Invalid backup field: angelPluginBundledMarkers');
+    }
+    final List<String> result = <String>[];
+    for (final String item in raw.cast<String>()) {
+      final String trimmed = item.trim();
+      if (trimmed.startsWith(bundledMarkerPrefix) &&
+          trimmed.length > bundledMarkerPrefix.length &&
+          !result.contains(trimmed)) {
+        result.add(trimmed);
+      }
+    }
+    return result;
+  }
+
+  /// 同步扫描本地插件目录，得到每个插件已安装的版本列表（不读取脚本本体）。
+  static Map<String, List<String>> exportInstalledVersions() {
+    final Map<String, List<String>> result = <String, List<String>>{};
+    try {
+      final Directory root = Directory(p.join(AppPathManager().basePath, AppPathManager.dirAngelPlugins));
+      if (!root.existsSync()) return result;
+      for (final FileSystemEntity entity in root.listSync()) {
+        if (entity is! Directory) continue;
+        final String pluginDirName = p.basename(entity.path);
+        final List<File> manifests = <File>[];
+        final File direct = File(p.join(entity.path, 'manifest.json'));
+        if (direct.existsSync()) manifests.add(direct);
+        for (final FileSystemEntity child in entity.listSync()) {
+          if (child is! Directory) continue;
+          final File manifest = File(p.join(child.path, 'manifest.json'));
+          if (manifest.existsSync()) manifests.add(manifest);
+        }
+        for (final File manifest in manifests) {
+          try {
+            final Object? decoded = jsonDecode(manifest.readAsStringSync());
+            if (decoded is! Map) continue;
+            final String id = _normalizeId((decoded['pluginId'] ?? pluginDirName).toString());
+            final String version = (decoded['version'] ?? '').toString().trim();
+            final String fallbackVersion = p.basename(manifest.parent.path);
+            final String effectiveVersion = version.isNotEmpty ? version : fallbackVersion;
+            if (id.isEmpty || effectiveVersion.isEmpty || effectiveVersion == pluginDirName) continue;
+            final List<String> versions = result.putIfAbsent(id, () => <String>[]);
+            if (!versions.contains(effectiveVersion)) versions.add(effectiveVersion);
+          } catch (_) {}
+        }
+      }
+      for (final List<String> versions in result.values) {
+        versions.sort();
+      }
+    } catch (_) {}
+    return result;
+  }
+
+  static Map<String, List<String>> parseInstalledVersions(Object? raw) {
+    if (raw == null) return <String, List<String>>{};
+    if (raw is! Map || raw.keys.any((Object? key) => key is! String)) {
+      throw const FormatException('Invalid backup field: angelPluginInstalledVersions');
+    }
+    final Map<String, List<String>> result = <String, List<String>>{};
+    for (final MapEntry<dynamic, dynamic> entry in raw.entries) {
+      final String id = _normalizeId(entry.key as String);
+      final Object? value = entry.value;
+      if (id.isEmpty || value is! List || value.any((Object? item) => item is! String)) {
+        throw const FormatException('Invalid backup field: angelPluginInstalledVersions');
+      }
+      final List<String> versions = <String>[];
+      for (final String item in value.cast<String>()) {
+        final String trimmed = item.trim();
+        if (trimmed.isNotEmpty && !versions.contains(trimmed)) versions.add(trimmed);
+      }
+      result[id] = versions;
+    }
+    return result;
+  }
+
+  /// 合并内置插件处理标记。只恢复本机当前仍有安装包对应的插件标记，避免在新
+  /// 设备上阻断内置插件首次落盘。
+  static void importBundledMarkers(List<String> markers) {
+    if (markers.isEmpty) return;
+    final Set<String> installedIds = exportInstalledVersions().keys.toSet();
+    final Map<String, dynamic> updates = <String, dynamic>{};
+    for (final String marker in markers) {
+      for (final String id in installedIds) {
+        if (marker.startsWith('$bundledMarkerPrefix${id}_')) {
+          updates[marker] = true;
+          break;
+        }
+      }
+    }
+    if (updates.isNotEmpty) unawaited(HivePrefUtil.setPrefs(updates));
+  }
 }

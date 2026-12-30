@@ -4,6 +4,11 @@ enum BackupSectionDirection { export, import }
 
 String backupSectionLabel(String name) => i18n('backup_section_$name');
 
+/// 备份中包含账号、密码或 Cookie 的分区，选择页给出明显提示。
+const Set<String> backupSensitiveSections = <String>{'webdav', 'cookie', 'proxy'};
+
+bool backupSectionIsSensitive(String name) => backupSensitiveSections.contains(name);
+
 Future<List<String>?> pickBackupSections({
   required BackupSectionDirection direction,
   required List<String> available,
@@ -70,20 +75,34 @@ class _BackupSectionPickerPageState extends State<BackupSectionPickerPage> {
             child: Column(
               children: [
                 for (final name in widget.available)
-                  CheckboxListTile(
-                    key: ValueKey('backup-section-$name'),
-                    dense: false,
-                    controlAffinity: ListTileControlAffinity.leading,
-                    title: Text(backupSectionLabel(name)),
-                    subtitle: Text(name, style: AppTextStyles.t12.copyWith(color: theme.hintColor)),
-                    value: _selected.contains(name),
-                    onChanged: (value) => setState(() {
-                      if (value == true) {
-                        _selected.add(name);
-                      } else {
-                        _selected.remove(name);
-                      }
-                    }),
+                  Builder(
+                    builder: (context) {
+                      final sensitive = backupSectionIsSensitive(name);
+                      final errorColor = theme.colorScheme.error;
+                      return CheckboxListTile(
+                        key: ValueKey('backup-section-$name'),
+                        dense: false,
+                        controlAffinity: ListTileControlAffinity.leading,
+                        activeColor: sensitive ? errorColor : null,
+                        title: Text(
+                          backupSectionLabel(name),
+                          style: sensitive ? TextStyle(color: errorColor, fontWeight: FontWeight.w600) : null,
+                        ),
+                        subtitle: Text(
+                          sensitive ? '$name · ${i18n('backup_section_sensitive_badge')}' : name,
+                          style: AppTextStyles.t12.copyWith(color: sensitive ? errorColor : theme.hintColor),
+                        ),
+                        secondary: sensitive ? Icon(Icons.error_outline, color: errorColor) : null,
+                        value: _selected.contains(name),
+                        onChanged: (value) => setState(() {
+                          if (value == true) {
+                            _selected.add(name);
+                          } else {
+                            _selected.remove(name);
+                          }
+                        }),
+                      );
+                    },
                   ),
               ],
             ),

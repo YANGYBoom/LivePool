@@ -29,7 +29,7 @@ class RemoteSyncService extends GetxController {
 
   /// Asks the user whether [remoteAddress] may read ('export') or overwrite
   /// ('import') this device's settings. Requests are refused without it.
-  Future<bool> Function(String action, String remoteAddress)? confirmRequest;
+  Future<bool> Function(String action, String remoteAddress, List<String>? sections)? confirmRequest;
 
   // ---------------------------------------------------------------------------
   // Internal
@@ -496,7 +496,8 @@ class RemoteSyncService extends GetxController {
       'POST' => 'import',
       _ => null,
     };
-    if (action != null && !await _confirm(action, request)) {
+    final requestedSections = request.method == 'GET' ? _requestedSections(request) : null;
+    if (action != null && !await _confirm(action, request, sections: requestedSections)) {
       request.response.statusCode = HttpStatus.forbidden;
       await _writeResponse(request.response, {'code': 403, 'msg': 'Rejected on the device', 'data': false});
       return;
@@ -521,11 +522,26 @@ class RemoteSyncService extends GetxController {
   // Used when this device receives settings from another device.
   // ---------------------------------------------------------------------------
 
+  /// 拉取方可通过 `?sections=a,b` 指定要导出的分区；未携带时保持旧行为全量导出。
+  List<String>? _requestedSections(HttpRequest request) {
+    final values = request.uri.queryParametersAll[RemoteSyncProtocol.sectionsQueryParam];
+    if (values == null) return null;
+    final known = BackupController.sectionNames.toSet();
+    final names = <String>{};
+    for (final value in values) {
+      for (final part in value.split(',')) {
+        final name = part.trim();
+        if (known.contains(name)) names.add(name);
+      }
+    }
+    return names.toList(growable: false);
+  }
+
   Future<void> _handleGetSettings(HttpRequest request) async {
     try {
       final backup = Get.find<BackupController>();
 
-      final settings = backup.exportAllSettings();
+      final settings = backup.exportAllSettings(sections: _requestedSections(request));
 
       await _writeResponse(request.response, {'code': 200, 'msg': 'ok', 'data': settings});
     } catch (_) {
@@ -605,12 +621,12 @@ class RemoteSyncService extends GetxController {
     }
   }
 
-  Future<bool> _confirm(String action, HttpRequest request) async {
+  Future<bool> _confirm(String action, HttpRequest request, {List<String>? sections}) async {
     final ask = confirmRequest;
     if (ask == null || _disposed) return false;
     final remote = request.connectionInfo?.remoteAddress.address ?? '';
     try {
-      return await ask(action, remote);
+      return await ask(action, remote, sections);
     } catch (_) {
       return false;
     }
@@ -626,7 +642,7 @@ class RemoteSyncService extends GetxController {
     try {
       final backup = Get.find<BackupController>();
 
-      backup.importAllSettings(settings);
+      await backup.restoreAllSettings(settings);
 
       return true;
     } catch (_) {
@@ -1062,7 +1078,7 @@ class RemoteSyncService extends GetxController {
   // This uses GET /settings, not GET /status.
   // ---------------------------------------------------------------------------
 
-  Future<Map<String, dynamic>?> getRemoteSettings(String ip, int port) async {
+  Future<Map<String, dynamic>?> getRemoteSettings(String ip, int port, {Iterable<String>? sections}) async {
     if (_disposed) {
       return null;
     }
@@ -1071,12 +1087,14 @@ class RemoteSyncService extends GetxController {
       final client = HttpClient();
 
       try {
-        final request = await client.getUrl(
-          Uri.parse(
-            'http://$ip:$port'
-            '${RemoteSyncProtocol.apiSettings}',
-          ),
+        var uri = Uri.parse(
+          'http://$ip:$port'
+          '${RemoteSyncProtocol.apiSettings}',
         );
+        if (sections != null) {
+          uri = uri.replace(queryParameters: {RemoteSyncProtocol.sectionsQueryParam: sections.join(',')});
+        }
+        final request = await client.getUrl(uri);
 
         final response = await request.close();
 

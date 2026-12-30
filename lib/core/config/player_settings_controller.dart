@@ -523,6 +523,9 @@ class PlayerSettingsController extends GetxController {
       'rememberPortraitRoomOverride': rememberPortraitRoomOverride.v,
       'showPortraitDiagnostics': showPortraitDiagnostics.v,
       'portraitRoomOverrides': Map<String, String>.from(portraitRoomOverrides),
+      'superResolutionMode': superResolutionMode.v,
+      'landscapeDanmakuHeight': landscapeDanmakuHeight.v,
+      'ohosPipOnBackground': ohosPipOnBackground.v,
     };
   }
 
@@ -590,7 +593,20 @@ class PlayerSettingsController extends GetxController {
       ),
       'rememberPortraitRoomOverride': typed<bool>(json['rememberPortraitRoomOverride'] ?? true),
       'showPortraitDiagnostics': typed<bool>(json['showPortraitDiagnostics'] ?? false),
+      'superResolutionMode': SuperResolutionMode.fromName(json['superResolutionMode']?.toString()).name,
+      'landscapeDanmakuHeight': _normalizeLandscapeDanmakuHeight(json['landscapeDanmakuHeight']),
+      'ohosPipOnBackground': typed<bool>(json['ohosPipOnBackground'] ?? true),
     };
+  }
+
+  static const double minLandscapeDanmakuHeight = 120.0;
+  static const double maxLandscapeDanmakuHeight = 480.0;
+  static const double defaultLandscapeDanmakuHeight = 220.0;
+
+  static double _normalizeLandscapeDanmakuHeight(Object? raw) {
+    final double? value = raw is num ? raw.toDouble() : double.tryParse(raw?.toString() ?? '');
+    if (value == null || !value.isFinite) return defaultLandscapeDanmakuHeight;
+    return value.clamp(minLandscapeDanmakuHeight, maxLandscapeDanmakuHeight).toDouble();
   }
 
   void fromJson(Map<String, dynamic> json) {
@@ -622,6 +638,9 @@ class PlayerSettingsController extends GetxController {
     portraitDanmakuModeName.v = parsed['portraitDanmakuModeName'];
     rememberPortraitRoomOverride.v = parsed['rememberPortraitRoomOverride'];
     showPortraitDiagnostics.v = parsed['showPortraitDiagnostics'];
+    superResolutionMode.v = parsed['superResolutionMode'];
+    landscapeDanmakuHeight.v = parsed['landscapeDanmakuHeight'];
+    ohosPipOnBackground.v = parsed['ohosPipOnBackground'];
     portraitRoomOverrides.assignAll(parsed['portraitRoomOverrides']);
     _persistPortraitRoomOverrides();
     engineOutputsFromJson(json['engineOutputs']);
@@ -691,6 +710,9 @@ class PlayerSettingsController extends GetxController {
       'rememberPortraitRoomOverride': player['rememberPortraitRoomOverride'] ?? true,
       'showPortraitDiagnostics': player['showPortraitDiagnostics'] ?? false,
       'portraitRoomOverrides': player['portraitRoomOverrides'] ?? {},
+      'superResolutionMode': SuperResolutionMode.fromName(player['superResolutionMode']?.toString()).name,
+      'landscapeDanmakuHeight': _normalizeLandscapeDanmakuHeight(player['landscapeDanmakuHeight']),
+      'ohosPipOnBackground': player['ohosPipOnBackground'] ?? true,
     };
   }
 

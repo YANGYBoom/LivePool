@@ -409,7 +409,11 @@ class WebDavPageController extends GetxController {
 
       await _backupController.restoreAllSettings(backup, sections: sections);
       if (!_ownsService(service, epoch) || dirPath.value != path) return;
-      _feedback(i18n('webdav_sync_success'));
+      _feedback(
+        i18n(
+          _backupController.lastRestoreResetAttachments.v ? 'backup_restore_attachment_reset' : 'webdav_sync_success',
+        ),
+      );
     } catch (e) {
       if (!_ownsService(service, epoch) || dirPath.value != path) return;
       _feedback('${i18n("webdav_download_failed")}: $e', isError: true);

@@ -293,5 +293,17 @@ void main() {
         containsAll(<String>['platformSettings', 'areaVisibility', 'areaCoverMapping']),
       );
     });
+
+    test('IPTV 隐藏时备份分区不再提供 IPTV 项', () {
+      expect(BackupController.sectionNames, isNot(contains('iptv')));
+      expect(BackupController.tvSectionNames, isNot(contains('iptv')));
+      expect(
+        BackupController.presentSections(<String, dynamic>{
+          'iptv': <String, dynamic>{},
+          'history': <String, dynamic>{},
+        }),
+        <String>['history'],
+      );
+    });
   });
 }

@@ -1,4 +1,5 @@
 import 'package:livepool/core/index.dart';
+import 'package:livepool/domains/live/data/platforms/sites.dart';
 import 'package:livepool/domains/live/presentation/playback/widgets/local_interaction/local_interaction_controller.dart';
 import 'package:livepool/domains/live/presentation/playback/widgets/local_interaction/local_danmaku_style_editor.dart';
 
@@ -65,6 +66,7 @@ class _LocalInteractionSettingsPageState extends State<LocalInteractionSettingsP
                           spacing: 8,
                           runSpacing: 8,
                           children: LocalInteractionController.platformPacks
+                              .where((pack) => Sites.isSupported(pack.id))
                               .map(
                                 (pack) => ChoiceChip(
                                   key: ValueKey('local-platform-pack-${pack.id}'),

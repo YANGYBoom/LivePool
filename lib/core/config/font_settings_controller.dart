@@ -295,6 +295,49 @@ class FontSettingsController extends GetxController {
     danmakuFontFamilyFileName.v = '';
   }
 
+  /// 恢复备份后检查字体文件是否在本机存在：存在则加载，不存在则回退默认字体。
+  /// 返回是否发生了回退。
+  Future<bool> repairMissingAttachmentsAfterRestore() async {
+    bool changed = false;
+    bool isBuiltInFont(String id) => id == defaultFontFamilyName || id == 'MI_Sans_Regular' || id == 'Microsoft YaHei';
+
+    Future<bool> ensureFontLoaded(String id, String fileName) async {
+      if (isBuiltInFont(id)) return true;
+      try {
+        if (!await FontDownloadManager.instance.checkFontDownloaded(id)) return false;
+        var loaded = await FontDownloadManager.instance.loadFont(id, fileName: fileName);
+        if (!loaded && fileName.isNotEmpty) {
+          loaded = await FontDownloadManager.instance.loadFont(id);
+        }
+        return loaded;
+      } catch (_) {
+        return false;
+      }
+    }
+
+    final String appFontId = fontFamilyName.v;
+    if (!isBuiltInFont(appFontId)) {
+      final bool loaded = await ensureFontLoaded(appFontId, fontFamilyFileName.v);
+      if (!loaded) {
+        await resetAppFontFamily();
+        changed = true;
+      }
+    }
+
+    if (Get.isRegistered<DanmakuSettingsController>()) {
+      final DanmakuSettingsController danmaku = Get.find<DanmakuSettingsController>();
+      final String danmakuId = danmaku.danmakuFontFamilyName.v;
+      if (!isBuiltInFont(danmakuId)) {
+        final bool loaded = await ensureFontLoaded(danmakuId, danmakuFontFamilyFileName.v);
+        if (!loaded) {
+          await resetDanmakuFontFamily();
+          changed = true;
+        }
+      }
+    }
+    return changed;
+  }
+
   Future<void> refreshFontDiskSizes({bool force = false}) {
     final inFlight = _fontDiskSizeRefresh;
     if (inFlight != null) return inFlight;
@@ -354,9 +397,7 @@ class FontSettingsController extends GetxController {
     // null. The first ThemeData already reads the initialized settings, so
     // an early fire has nothing to refresh; re-run once the navigator exists.
     if (!GetRootState.isMounted) return;
-    final theme = SettingsService.to.theme.isNightHall
-        ? MyTheme(nightHall: true)
-        : MyTheme(primaryColor: Get.theme.primaryColor);
+    final theme = MyTheme(primaryColor: Get.theme.primaryColor);
     Get.changeTheme(Get.isDarkMode ? theme.darkThemeData : theme.lightThemeData);
   }
 

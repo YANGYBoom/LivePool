@@ -4,6 +4,7 @@ import 'dart:developer' as developer;
 
 import 'package:livepool/core/index.dart';
 import 'package:livepool/core/platform/file_utils.dart';
+import 'package:livepool/core/storage/hive_pref_util.dart';
 import 'package:livepool/domains/recorder/data/consts/recorder_keys.dart';
 import 'package:livepool/domains/recorder/data/consts/recorder_config.dart';
 import 'package:livepool/domains/recorder/data/services/cache_service.dart';
@@ -65,6 +66,29 @@ class RecordSettingsController extends GetxController {
   final recordDanmaku = hiveBool(RecorderKeys.recordDanmaku, RecorderConfig.defaultRecordDanmaku);
 
   final enableCacheLimit = hiveBool(RecorderKeys.enableCacheLimit, RecorderConfig.defaultEnableCacheLimit);
+
+  /// 恢复备份后把偏好同步到已创建的控制器，界面回到设置页即可看到新值。
+  void reloadFromConfig() {
+    defaultQuality.value = RecorderConfig.defaultQuality;
+    recordSavePath.value = RecorderConfig.recordSavePath;
+    maxCacheMB.value = RecorderConfig.maxCacheMB;
+    segmentTime.value = RecorderConfig.segmentTime;
+    maxTaskCount.value = RecorderConfig.maxTaskCount;
+    preferBestStream.value = RecorderConfig.preferBestStream;
+    rwTimeout.value = RecorderConfig.rwTimeout;
+    threadQueueSize.value = RecorderConfig.threadQueueSize;
+    autoReconnect.value = RecorderConfig.autoReconnect;
+    maxRetryCount.value = RecorderConfig.maxRetryCount;
+    retryDelay.value = RecorderConfig.retryDelay;
+    enablePolling.value = RecorderConfig.enablePolling;
+    liveCheckInterval.value = RecorderConfig.liveCheckInterval;
+    enableBackoff.value = RecorderConfig.enableBackoff;
+    maxCheckInterval.value = RecorderConfig.maxCheckInterval;
+    autoStartOnBoot.value = RecorderConfig.autoStartOnBoot;
+    usePinyinForFolder.value = RecorderConfig.usePinyinForFolder;
+    recordDanmaku.value = HivePrefUtil.getBool(RecorderKeys.recordDanmaku) ?? RecorderConfig.defaultRecordDanmaku;
+    enableCacheLimit.value = RecorderConfig.enableCacheLimit;
+  }
 
   @override
   void onInit() {

@@ -19,6 +19,7 @@ import 'package:livepool/domains/live/presentation/areas/area_cover_pack_store.d
 import 'package:livepool/plugins/angel/install/plugin_backup.dart';
 import 'package:livepool/core/config/font_settings_controller.dart';
 import 'package:livepool/domains/iptv/data/iptv_settings_controller.dart';
+import 'package:livepool/domains/live/data/platforms/sites.dart';
 import 'package:livepool/core/config/exit_settings_controller.dart';
 import 'package:livepool/core/config/page_settings_controller.dart';
 import 'package:livepool/core/config/refresh_config_controller.dart';
@@ -35,11 +36,21 @@ import 'package:livepool/features/browser/browser_settings_controller.dart';
 import 'package:livepool/features/browser/browser_site_controller.dart';
 import 'package:livepool/features/browser/web_bookmark_controller.dart';
 import 'package:livepool/core/platform/file_system_bridge.dart';
+import 'package:livepool/domains/recorder/data/recorder_backup.dart';
+import 'package:livepool/domains/live/presentation/playback/widgets/local_interaction/local_interaction_backup.dart';
+import 'package:livepool/features/browser/browser_download_backup.dart';
+import 'package:livepool/domains/iptv/data/iptv_database_backup.dart';
 
 class BackupController extends GetxController {
   static BackupController get to => Get.find();
 
-  static const int backupVersion = 3;
+  static const int backupVersion = 4;
+
+  /// 不展示在选择页、但导出时始终附带并随恢复写回的隐藏分区。
+  static const String hiddenAngelSection = 'angelPluginState';
+
+  /// 恢复后背景或字体文件本机不存在并已回退默认时为 true，供完成提示使用。
+  final RxBool lastRestoreResetAttachments = false.obs;
   static bool _restoreInProgress = false;
   final Lock _directoryMutationLock = Lock();
 
@@ -80,7 +91,6 @@ class BackupController extends GetxController {
       'favorite': Get.find<FavoriteRoomController>().toJson(),
       'history': Get.find<HistoryController>().toJson(),
       'iptv': Get.find<IptvSettingsController>().toJson(),
-      'proxy': Get.find<ProxySettingsController>().toJson(),
       'windowSize': Get.find<WindowSizeController>().toJson(),
       'exit': Get.find<ExitSettingsController>().toJson(),
       'startup': Get.find<StartupController>().toJson(),
@@ -92,15 +102,25 @@ class BackupController extends GetxController {
 
     // 平台显示与授权、分区管理与映射合集：这些设置不归单个 Rx 控制器管理，
     // 单独成节，选中任一模块即可独立导出/恢复。
-    data['platformSettings'] = _exportPlatformSettings(includeSensitiveData: includeSensitiveData);
+    data['platformSettings'] = _exportPlatformSettings();
+    data[hiddenAngelSection] = _exportHiddenAngelState(includeSensitiveData: includeSensitiveData);
     data['areaVisibility'] = AreaVisibilityStore.instance.exportState();
     data['areaCoverMapping'] = _exportAreaCoverMapping();
+    data['recorder'] = RecorderBackup.exportState();
+    data['localInteraction'] = LocalInteractionBackup.exportState();
 
     // 站点浏览器数据：设置、收藏、站点宫格与浏览记录，密码与站点登录态不进备份。
     data['browserSettings'] = _ensureBrowser(BrowserSettingsController.new).toJson();
     data['browserBookmarks'] = _ensureBrowser(WebBookmarkController.new).toJson();
     data['browserSites'] = _ensureBrowser(BrowserSiteController.new).toJson();
     data['browserHistory'] = _ensureBrowser(BrowserHistoryController.new).toJson();
+    data['browserDownloads'] = BrowserDownloadBackup.exportState();
+    if (Sites.supportsIptv) {
+      data['iptvDatabase'] = IptvDatabaseBackup.exportState();
+    }
+
+    final proxy = Get.find<ProxySettingsController>().toJson();
+    data['proxy'] = includeSensitiveData ? proxy : _stripProxyPasswords(proxy);
 
     if (includeSensitiveData) {
       data['webdav'] = Get.find<WebDavController>().toJson();
@@ -113,20 +133,104 @@ class BackupController extends GetxController {
           includeSensitiveData &&
           (filtered.containsKey('webdav') ||
               filtered.containsKey('cookie') ||
-              _platformSettingsIncludeCredentials(filtered['platformSettings']));
+              _platformSettingsIncludeCredentials(filtered['platformSettings']) ||
+              _hiddenAngelIncludeCredentials(filtered[hiddenAngelSection]) ||
+              _proxyIncludePasswords(filtered['proxy']));
     }
     return filtered;
   }
 
-  static Map<String, dynamic> _exportPlatformSettings({required bool includeSensitiveData}) {
+  static Map<String, dynamic> _exportPlatformSettings() {
     final favorites = Get.find<FavoriteRoomController>();
     return <String, dynamic>{
       'hotAreasList': List<String>.from(favorites.hotAreasList),
       'hiddenPlatformIds': List<String>.from(favorites.hiddenPlatformIds),
       'preferPlatform': favorites.preferPlatform.v,
-      'angelPluginOptionVisible': Get.find<AppSettingsController>().angelPluginOptionVisible.v,
-      'angelPlugins': AngelPluginBackup.exportState(includeCredentials: includeSensitiveData),
     };
+  }
+
+  static Map<String, dynamic> _exportHiddenAngelState({required bool includeSensitiveData}) {
+    return <String, dynamic>{
+      'optionVisible': Get.find<AppSettingsController>().angelPluginOptionVisible.v,
+      'plugins': AngelPluginBackup.exportState(includeCredentials: includeSensitiveData),
+      'installedVersions': AngelPluginBackup.exportInstalledVersions(),
+      'bundledMarkers': AngelPluginBackup.exportBundledMarkers(),
+    };
+  }
+
+  static Map<String, dynamic> parseHiddenAngelState(Object? raw) {
+    if (raw is! Map || raw.keys.any((Object? key) => key is! String)) {
+      throw const FormatException('Invalid backup section: hiddenPluginState');
+    }
+    final Object? optionVisible = raw['optionVisible'];
+    if (optionVisible != null && optionVisible is! bool) {
+      throw const FormatException('Invalid backup field: hiddenPluginState.optionVisible');
+    }
+    final Object? pluginsRaw = raw['plugins'];
+    return <String, dynamic>{
+      'optionVisible': optionVisible as bool?,
+      'plugins': pluginsRaw == null ? null : AngelPluginBackup.parseState(pluginsRaw),
+      'installedVersions': AngelPluginBackup.parseInstalledVersions(raw['installedVersions']),
+      'bundledMarkers': AngelPluginBackup.parseBundledMarkers(raw['bundledMarkers']),
+    };
+  }
+
+  static void _importHiddenAngelState(Map<String, dynamic> parsed) {
+    final Object? optionVisible = parsed['optionVisible'];
+    if (optionVisible is bool) {
+      Get.find<AppSettingsController>().angelPluginOptionVisible.v = optionVisible;
+    }
+    final Object? plugins = parsed['plugins'];
+    if (plugins != null) {
+      AngelPluginBackup.importState(plugins);
+    }
+    AngelPluginBackup.importBundledMarkers(parsed['bundledMarkers'] as List<String>);
+  }
+
+  static bool _hiddenAngelIncludeCredentials(Object? hidden) {
+    if (hidden is! Map) return false;
+    final Object? plugins = hidden['plugins'];
+    return plugins is Map && plugins.containsKey('credentials');
+  }
+
+  static Map<String, dynamic> _stripProxyPasswords(Object? proxy) {
+    if (proxy is! Map) return <String, dynamic>{};
+    final cleaned = Map<String, dynamic>.from(proxy);
+    cleaned.forEach((String key, dynamic value) {
+      if (key.toLowerCase().contains('password') && value is String) {
+        cleaned[key] = '';
+      }
+    });
+    final Object? profiles = cleaned['proxyProfiles'];
+    if (profiles is List) {
+      cleaned['proxyProfiles'] = profiles.map((dynamic item) {
+        if (item is! Map) return item;
+        final Map<String, dynamic> copy = Map<String, dynamic>.from(item);
+        if (copy['password'] is String) copy['password'] = '';
+        return copy;
+      }).toList();
+    }
+    return cleaned;
+  }
+
+  static bool _proxyIncludePasswords(Object? proxy) {
+    if (proxy is! Map) return false;
+    for (final MapEntry<dynamic, dynamic> entry in proxy.entries) {
+      if (entry.key.toString().toLowerCase().contains('password') &&
+          entry.value is String &&
+          (entry.value as String).isNotEmpty) {
+        return true;
+      }
+    }
+    final Object? profiles = proxy['proxyProfiles'];
+    if (profiles is List) {
+      for (final Object? item in profiles) {
+        if (item is Map && item['password'] is String && (item['password'] as String).isNotEmpty) {
+          return true;
+        }
+      }
+    }
+    return false;
   }
 
   static const String _coverPackActiveKey = 'area_cover_pack_active_id';
@@ -206,18 +310,39 @@ class BackupController extends GetxController {
       }
       result['platformSettings'] = cleaned;
     }
+    final Object? hidden = result[hiddenAngelSection];
+    if (hidden is Map) {
+      final Map<String, dynamic> cleaned = Map<String, dynamic>.from(hidden);
+      final Object? plugins = cleaned['plugins'];
+      if (plugins is Map) {
+        cleaned['plugins'] = Map<String, dynamic>.from(plugins)..remove('credentials');
+      }
+      result[hiddenAngelSection] = cleaned;
+    }
+    if (result['proxy'] is Map) {
+      result['proxy'] = _stripProxyPasswords(result['proxy']);
+    }
     result['sensitiveDataIncluded'] = false;
     return result;
   }
 
-  static List<String> get sectionNames => List<String>.unmodifiable(_sectionKeys.keys);
+  static bool _sectionVisible(String name) => (name != 'iptv' && name != 'iptvDatabase') || Sites.supportsIptv;
 
-  static const List<String> tvSectionNames = <String>['danmaku', 'favorite', 'history', 'iptv', 'cookie'];
+  static List<String> get sectionNames => List<String>.unmodifiable(_sectionKeys.keys.where(_sectionVisible));
+
+  /// IPTV 被整体隐藏时，备份分区选择页不再列出 IPTV 项。
+  static List<String> get tvSectionNames => <String>[
+    'danmaku',
+    'favorite',
+    'history',
+    if (Sites.supportsIptv) 'iptv',
+    'cookie',
+  ];
 
   static List<String> presentSections(Map<String, dynamic> data) {
     return [
       for (final name in _sectionKeys.keys)
-        if (data.containsKey(name)) name,
+        if (data.containsKey(name) && _sectionVisible(name)) name,
     ];
   }
 
@@ -236,7 +361,8 @@ class BackupController extends GetxController {
     final selected = sections.toSet();
     return <String, dynamic>{
       for (final entry in data.entries)
-        if (_metaKeys.contains(entry.key) || selected.contains(entry.key)) entry.key: entry.value,
+        if (_metaKeys.contains(entry.key) || entry.key == hiddenAngelSection || selected.contains(entry.key))
+          entry.key: entry.value,
     };
   }
 
@@ -260,22 +386,19 @@ class BackupController extends GetxController {
     'volume': VolumeSettingsController.extractConfig(null).keys.toSet(),
     'favorite': FavoriteRoomController.extractConfig(null).keys.toSet(),
     'history': HistoryController.extractConfig(null).keys.toSet(),
-    'platformSettings': <String>{
-      'hotAreasList',
-      'hiddenPlatformIds',
-      'preferPlatform',
-      'angelPluginOptionVisible',
-      'angelPlugins',
-    },
+    'platformSettings': <String>{'hotAreasList', 'hiddenPlatformIds', 'preferPlatform'},
     'areaVisibility': <String>{'hiddenAreas', 'hiddenAll', 'allowedAreas'},
     'areaCoverMapping': <String>{'platforms', 'saved'},
     'webdav': WebDavController.extractConfig(null).keys.toSet(),
     'iptv': IptvSettingsController.extractConfig(null).keys.toSet(),
+    'iptvDatabase': IptvDatabaseBackup.sectionKeys,
     'cookie': CookieSettingsController.extractConfig(null).keys.toSet(),
     'proxy': ProxySettingsController.extractConfig(null).keys.toSet(),
     'windowSize': WindowSizeController.extractConfig(null).keys.toSet(),
     'exit': ExitSettingsController.extractConfig(null).keys.toSet(),
     'startup': StartupController.extractConfig(null).keys.toSet(),
+    'recorder': RecorderBackup.sectionKeys,
+    'localInteraction': LocalInteractionBackup.sectionKeys,
     'refresh': RefreshConfigController.extractConfig(null).keys.toSet(),
     'page': PageSettingsController.extractConfig(null).keys.toSet(),
     'background': BackgroundController.extractConfig(null).keys.toSet(),
@@ -283,7 +406,12 @@ class BackupController extends GetxController {
     'browserBookmarks': WebBookmarkController.extractConfig(null).keys.toSet(),
     'browserSites': BrowserSiteController.extractConfig(null).keys.toSet(),
     'browserHistory': BrowserHistoryController.extractConfig(null).keys.toSet(),
+    'browserDownloads': BrowserDownloadBackup.sectionKeys,
     'tags': {'tags', 'roomTagsMap'},
+  };
+
+  static const Map<String, Set<String>> _hiddenSectionKeys = <String, Set<String>>{
+    hiddenAngelSection: <String>{'optionVisible', 'plugins', 'installedVersions', 'bundledMarkers'},
   };
 
   static int countConfigSections(Map<String, dynamic> data) {
@@ -310,6 +438,10 @@ class BackupController extends GetxController {
         final section = data[entry.key];
         return section is Map && section.keys.any(entry.value.contains);
       });
+      if (!recognized) {
+        final Object? hidden = data[hiddenAngelSection];
+        recognized = hidden is Map && hidden.keys.any(_hiddenSectionKeys[hiddenAngelSection]!.contains);
+      }
     }
     if (!recognized) throw const FormatException('No recognized backup settings');
   }
@@ -347,6 +479,10 @@ class BackupController extends GetxController {
       'webdav': WebDavController.parseConfig,
       'page': PageSettingsController.parseConfig,
       'background': BackgroundController.parseConfig,
+      'recorder': RecorderBackup.parseConfig,
+      'localInteraction': LocalInteractionBackup.parseConfig,
+      'browserDownloads': BrowserDownloadBackup.parseConfig,
+      'iptvDatabase': IptvDatabaseBackup.parseConfig,
     };
     for (final entry in parsers.entries) {
       if (version == null) {
@@ -396,13 +532,23 @@ class BackupController extends GetxController {
     final Map<String, dynamic>? platformSettings = data.containsKey('platformSettings')
         ? parsePlatformSettings(data['platformSettings'])
         : null;
+    final Map<String, dynamic>? hiddenAngelState = data.containsKey(hiddenAngelSection)
+        ? parseHiddenAngelState(data[hiddenAngelSection])
+        : null;
     if (platformSettings != null) {
-      // 先恢复解锁标记与插件状态，再整理平台显示，插件平台才能按原样保留。
-      appSettings.angelPluginOptionVisible.v = platformSettings['angelPluginOptionVisible'] as bool;
-      final Object? angelPlugins = platformSettings['angelPlugins'];
-      if (angelPlugins != null) {
-        AngelPluginBackup.importState(angelPlugins);
+      // 旧备份把解锁标记与插件状态放在 platformSettings 里，继续兼容恢复。
+      final Object? legacyVisible = platformSettings['angelPluginOptionVisible'];
+      if (legacyVisible is bool) {
+        appSettings.angelPluginOptionVisible.v = legacyVisible;
       }
+      final Object? legacyAngelPlugins = platformSettings['angelPlugins'];
+      if (legacyAngelPlugins != null) {
+        AngelPluginBackup.importState(legacyAngelPlugins);
+      }
+    }
+    if (hiddenAngelState != null) {
+      // 隐藏分区在旧备份兼容字段之后写入，以新备份的值为准。
+      _importHiddenAngelState(hiddenAngelState);
     }
 
     Get.find<ThemeSettingsController>().fromJson(Map<String, dynamic>.from(data['theme'] ?? {}));
@@ -461,6 +607,7 @@ class BackupController extends GetxController {
 
     _importBrowserSections(data);
     _importPlatformFeatureSections(data);
+    _importAdditionalSections(data);
 
     if (!Get.isRegistered<TagManagementController>()) {
       Get.put(TagManagementController());
@@ -485,6 +632,19 @@ class BackupController extends GetxController {
     }
     if (data['browserHistory'] is Map) {
       _ensureBrowser(BrowserHistoryController.new).fromJson(Map<String, dynamic>.from(data['browserHistory'] as Map));
+    }
+  }
+
+  /// 录制、本地互动与浏览器下载记录只在出现在备份里时覆盖。
+  void _importAdditionalSections(Map<String, dynamic> data) {
+    if (data.containsKey('recorder')) {
+      RecorderBackup.importState(data['recorder']);
+    }
+    if (data.containsKey('localInteraction')) {
+      LocalInteractionBackup.importState(data['localInteraction']);
+    }
+    if (data.containsKey('browserDownloads')) {
+      BrowserDownloadBackup.importState(data['browserDownloads']);
     }
   }
 
@@ -552,6 +712,10 @@ class BackupController extends GetxController {
       'browserBookmarks',
       'browserSites',
       'browserHistory',
+      'browserDownloads',
+      'recorder',
+      'localInteraction',
+      'iptvDatabase',
       'tags',
     ];
     for (final name in sections) {
@@ -562,8 +726,21 @@ class BackupController extends GetxController {
       }
     }
     if (data['platformSettings'] != null) parsePlatformSettings(data['platformSettings']);
+    if (data[hiddenAngelSection] != null) parseHiddenAngelState(data[hiddenAngelSection]);
     if (data['areaVisibility'] != null) AreaVisibilityStore.validateState(data['areaVisibility']);
     if (data['areaCoverMapping'] != null) parseAreaCoverMapping(data['areaCoverMapping']);
+    if (data['recorder'] is Map) {
+      RecorderBackup.parseConfig(Map<String, dynamic>.from(data['recorder'] as Map));
+    }
+    if (data['localInteraction'] is Map) {
+      LocalInteractionBackup.parseConfig(Map<String, dynamic>.from(data['localInteraction'] as Map));
+    }
+    if (data['browserDownloads'] is Map) {
+      BrowserDownloadBackup.parseConfig(Map<String, dynamic>.from(data['browserDownloads'] as Map));
+    }
+    if (data['iptvDatabase'] is Map) {
+      IptvDatabaseBackup.parseConfig(Map<String, dynamic>.from(data['iptvDatabase'] as Map));
+    }
   }
 
   static Map<String, dynamic> parsePlatformSettings(Object? raw) {
@@ -595,8 +772,8 @@ class BackupController extends GetxController {
       'hotAreasList': List<String>.from(hotAreasList.cast<String>()),
       'hiddenPlatformIds': List<String>.from(hiddenPlatformIds.cast<String>()),
       'preferPlatform': preferPlatform,
-      'angelPluginOptionVisible': angelPluginOptionVisible as bool? ?? false,
-      'angelPlugins': parsedAngelPlugins,
+      'angelPluginOptionVisible': ?angelPluginOptionVisible,
+      'angelPlugins': ?parsedAngelPlugins,
     };
   }
 
@@ -691,7 +868,37 @@ class BackupController extends GetxController {
     if (data['backupScope'] == 'favorites') {
       throw const FormatException('Favorites-only backup requires favorites restore');
     }
+    lastRestoreResetAttachments.v = false;
     await _persistRestore(() => importAllSettings(data, sections: sections));
+    final Map<String, dynamic> filtered = filterBackupSections(data, sections);
+    if (Sites.supportsIptv && filtered.containsKey('iptvDatabase')) {
+      await IptvDatabaseBackup.restoreState(filtered['iptvDatabase']);
+    }
+    lastRestoreResetAttachments.v = await _repairMissingAttachmentsAfterRestore();
+  }
+
+  /// 本地背景/壁纸文件与自定义字体文件不随备份打包；恢复后本机缺失时回退默认。
+  Future<bool> _repairMissingAttachmentsAfterRestore() async {
+    bool repaired = false;
+    if (Get.isRegistered<BackgroundController>()) {
+      final BackgroundController background = Get.find<BackgroundController>();
+      final state = background.state;
+      if (state.isImage && state.imagePath.isNotEmpty && !File(state.imagePath).existsSync()) {
+        background.setNone();
+        repaired = true;
+      } else if (state.isVideo && state.videoPath.isNotEmpty && !File(state.videoPath).existsSync()) {
+        background.setNone();
+        repaired = true;
+      }
+    }
+    if (Get.isRegistered<FontSettingsController>()) {
+      try {
+        if (await Get.find<FontSettingsController>().repairMissingAttachmentsAfterRestore()) {
+          repaired = true;
+        }
+      } catch (_) {}
+    }
+    return repaired;
   }
 
   Future<void> _persistRestore(void Function() restore) async {
@@ -746,6 +953,11 @@ class BackupController extends GetxController {
         return false;
       }
       importAllSettings(data);
+      if (Sites.supportsIptv && data['iptvDatabase'] is Map) {
+        try {
+          await IptvDatabaseBackup.restoreState(data['iptvDatabase']);
+        } catch (_) {}
+      }
       return true;
     } catch (_) {
       return false;

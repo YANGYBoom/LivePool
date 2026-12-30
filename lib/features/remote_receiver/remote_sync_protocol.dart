@@ -8,6 +8,9 @@ class RemoteSyncProtocol {
   static const String apiStatus = '/api/remote-sync/status';
   static const String apiSettings = '/api/remote-sync/settings';
 
+  /// GET /settings 的可选查询参数：只导出指定分区，与本地备份的选择页一致。
+  static const String sectionsQueryParam = 'sections';
+
   /// QR code for this device's sync endpoint: address and port only.
   ///
   /// A 6-digit pairing code used to travel here as well. It is gone on purpose:

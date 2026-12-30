@@ -35,18 +35,27 @@ class _RemoteSyncPageState extends State<RemoteSyncPage> {
   }
 
   /// Another device asks to read or overwrite this device's settings.
-  Future<bool> _confirmIncoming(String action, String remoteAddress) async {
+  Future<bool> _confirmIncoming(String action, String remoteAddress, List<String>? sections) async {
     if (!mounted) return false;
+    String message;
+    if (action == 'export' && sections != null) {
+      final modules = sections.map(backupSectionLabel).join('、');
+      final sensitive = sections.any(backupSectionIsSensitive);
+      message = i18n(
+        sensitive ? 'remote_sync_incoming_export_sections_sensitive' : 'remote_sync_incoming_export_sections',
+        args: {'address': remoteAddress, 'modules': modules},
+      );
+    } else {
+      message = i18n(
+        action == 'import' ? 'remote_sync_incoming_import' : 'remote_sync_incoming_export',
+        args: {'address': remoteAddress},
+      );
+    }
     final allowed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: Text(i18n('remote_sync')),
-        content: Text(
-          i18n(
-            action == 'import' ? 'remote_sync_incoming_import' : 'remote_sync_incoming_export',
-            args: {'address': remoteAddress},
-          ),
-        ),
+        content: Text(message),
         actions: [
           TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: Text(i18n('cancel'))),
           FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: Text(i18n('confirm'))),
@@ -70,17 +79,18 @@ class _RemoteSyncPageState extends State<RemoteSyncPage> {
   }
 
   Future<void> _receiveFromDevice(String ip, int port) async {
-    final settings = await service.getRemoteSettings(ip, port);
+    // 与创建本地备份、发送到设备共用同一套导出选择页；勾选后只向对方请求这些模块，
+    // 收到数据后直接恢复所选模块（隐藏分区由控制器始终附带）。
+    final sections = await pickBackupSections(
+      direction: BackupSectionDirection.export,
+      available: BackupController.sectionNames,
+    );
+    if (sections == null) return;
+
+    final settings = await service.getRemoteSettings(ip, port, sections: sections);
     if (settings == null) {
       ToastUtil.show(i18n('remote_sync_receive_failed'));
       return;
-    }
-
-    final available = BackupController.presentSections(settings);
-    List<String>? sections;
-    if (available.isNotEmpty) {
-      sections = await pickBackupSections(direction: BackupSectionDirection.import, available: available);
-      if (sections == null) return;
     }
 
     final success = await service.applyRemoteSettings(settings, sections: sections);

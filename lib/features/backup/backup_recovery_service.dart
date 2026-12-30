@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:convert';
 
 import '../../core/platform/file_utils.dart';
+
 import 'package:livepool/core/platform/platform_utils.dart';
 import 'package:livepool/core/platform/import_file_picker.dart';
 
@@ -91,7 +92,9 @@ class BackupRecoveryService {
     }
 
     if (await backup.recover(file, sections: sections)) {
-      ToastUtil.show(i18n("recover_backup_success"));
+      ToastUtil.show(
+        i18n(backup.lastRestoreResetAttachments.v ? 'backup_restore_attachment_reset' : 'recover_backup_success'),
+      );
     } else {
       ToastUtil.show(i18n("recover_backup_failed"));
     }
