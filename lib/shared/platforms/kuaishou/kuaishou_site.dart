@@ -316,6 +316,7 @@ class KuaishouSite
             var author = titem["author"];
             var gameInfo = titem["gameInfo"];
             final liveStreamId = titem['id']?.toString() ?? '';
+            final isReplay = titem['type']?.toString().toLowerCase() == 'replay' || titem['isReplay'] == true;
             var roomItems = LiveRoom(
               cover: gameInfo['poster'].toString(),
               watching: titem["watchingCount"].toString(),
@@ -328,8 +329,9 @@ class KuaishouSite
               avatar: author["avatar"].toString(),
               introduction: author["description"] != null ? author["description"].replaceAll("\n", " ") : '',
               notice: author["description"],
-              status: true,
-              liveStatus: LiveStatus.live,
+              status: !isReplay,
+              liveStatus: isReplay ? LiveStatus.replay : LiveStatus.live,
+              isRecord: isReplay,
               platform: PlatformIds.kuaishou,
               link: liveStreamId,
               danmakuData: liveStreamId.isEmpty
@@ -500,8 +502,7 @@ class KuaishouSite
   }
 
   static Map<String, String> _emojiTable(Map<String, dynamic> state) {
-    Map<dynamic, dynamic> fields(Object? value) =>
-        value is Map ? value : const <dynamic, dynamic>{};
+    Map<dynamic, dynamic> fields(Object? value) => value is Map ? value : const <dynamic, dynamic>{};
     final pcConfig = fields(state['pcConfig']);
     final inner = fields(pcConfig['pcConfig']);
     final config = fields(inner['config']);
@@ -555,11 +556,7 @@ class KuaishouSite
       link: liveStreamId,
       danmakuData: liveStreamId.isEmpty
           ? null
-          : KuaishouDanmakuArgs(
-              liveStreamId: liveStreamId,
-              cookie: _effectiveCookie,
-              emotes: _emojiTable(jsonObj),
-            ),
+          : KuaishouDanmakuArgs(liveStreamId: liveStreamId, cookie: _effectiveCookie, emotes: _emojiTable(jsonObj)),
       data: includePlaybackData ? liveStream["playUrls"] : null,
     );
   }

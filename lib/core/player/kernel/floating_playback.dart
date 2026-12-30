@@ -1,7 +1,7 @@
 import 'dart:async';
 
-import 'package:flutter/foundation.dart';
 import 'package:livepool/core/index.dart';
+import 'package:livepool/core/platform/platform_utils.dart';
 import 'package:livepool/core/player/presentation/compact_source_orientation.dart';
 import 'package:livepool/core/config/float_window_geometry.dart';
 import 'package:media_core_floating/media_core_floating.dart';
@@ -176,8 +176,9 @@ class _FloatingSurfaceState extends State<_FloatingSurface> {
   bool _pinned = false;
   Timer? _hideTimer;
 
-  bool get _isTouchDevice =>
-      defaultTargetPlatform == TargetPlatform.android || defaultTargetPlatform == TargetPlatform.iOS;
+  // 鸿蒙（OHOS）也是触屏设备：按 TargetPlatform 判断会把鸿蒙当成桌面端，
+  // 控制层只认鼠标悬停，手指点按永远看不到右上角的返回/关闭按钮。
+  bool get _isTouchDevice => PlatformUtils.isMobile;
 
   bool get _showControls => _isTouchDevice ? _pinned : _hovered;
 

@@ -366,7 +366,7 @@ class LiveRoom {
     this.data,
     this.danmakuData,
     this.isRecord = false,
-    this.status = false,
+    bool? status = false,
     String? notice,
     String? introduction,
     this.epgId,
@@ -386,7 +386,10 @@ class LiveRoom {
     this.restriction,
     this.isPk,
     List<String>? tagIds,
-  }) : liveStatus = liveStatus ?? _legacyStatusToLiveStatus(status: status, isRecord: isRecord),
+  }) : liveStatus = isRecord == true
+           ? LiveStatus.replay
+           : (liveStatus ?? _legacyStatusToLiveStatus(status: status, isRecord: isRecord)),
+       status = isRecord == true ? false : status,
        tagIds = tagIds ?? [],
        startedAt = startedAt?.toUtc(),
        title = stripInvisiblePlaceholders(title ?? ''),
@@ -435,6 +438,10 @@ class LiveRoom {
       lastWatchedAt = json['lastWatchedAt'] is num ? (json['lastWatchedAt'] as num).toInt() : null,
       startedAt = _timeFromJson(json['startedAt']),
       restriction = json['restriction'] == null ? null : LiveRestriction.fromName(json['restriction']) {
+    if (isRecord == true) {
+      status = false;
+      liveStatus = LiveStatus.replay;
+    }
     // Earlier builds stored Huya's userCount/URI 8006 popularity in the
     // concurrent-viewer field. Current captures confirm both are popularity.
     if (normalizedPlatformId == 'huya' && _hasExplicitAudienceValue(onlineViewers)) {

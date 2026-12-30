@@ -362,7 +362,11 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
   ///
   /// 试探上限 [maxRecommendAreaProbes]：都是封面同款的平台最后仍用原来的第一个
   /// 分区，行为与改造前一致。选中的分区在实例内记住，翻页不会来回换。
-  Future<List<LiveRoom>> _recommendRoomsFromAreas(List<LiveArea> areas, {required int page, required int pageSize}) async {
+  Future<List<LiveRoom>> _recommendRoomsFromAreas(
+    List<LiveArea> areas, {
+    required int page,
+    required int pageSize,
+  }) async {
     final String? pinnedId = _recommendAreaId;
     if (pinnedId != null && pinnedId.isNotEmpty) {
       for (final LiveArea area in areas) {
@@ -460,10 +464,12 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
   Future<LiveRoom> getRoomDetail(LiveRoom liveroom) async {
     final String roomId = liveroom.roomId ?? '';
     final String userId = _userIdFor(liveroom);
-    PluginRoomDto detail = await _callRoomScoped<PluginRoomDto>('getRoomDetail', <String, Object?>{
-      'roomId': roomId,
-      'userId': userId,
-    }, PluginRoomDto.fromJson, roomId);
+    PluginRoomDto detail = await _callRoomScoped<PluginRoomDto>(
+      'getRoomDetail',
+      <String, Object?>{'roomId': roomId, 'userId': userId},
+      PluginRoomDto.fromJson,
+      roomId,
+    );
     detail = await _recoverMetadata(liveroom, detail, timeout: statusCallTimeout);
     // 播放头必须挂在房间上：插件的每条线路都可能要求独立的 UA / Referer，
     // 而纯播放层只从 LiveRoom.httpHeaders 取。这里走缓存（TTL 见
@@ -936,9 +942,7 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
   /// 会话重建，或插件自己的 5 分钟缓存过期后，缓存是空的，任何房间都会报
   /// `NOT_FOUND` —— 表现就是「直播间详情打不开、点了也不播」。
   bool _isRoomNotFoundError(Object error) {
-    final String text = error is AngelPluginException
-        ? '${error.code} ${error.message}'
-        : error.toString();
+    final String text = error is AngelPluginException ? '${error.code} ${error.message}' : error.toString();
     final String lower = text.toLowerCase();
     return lower.contains('not_found') || lower.contains('not found') || lower.contains('room not exist');
   }
@@ -974,11 +978,12 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
       }
       Future<void> warmOne(String areaId) async {
         try {
-          await _call<List<PluginRoomDto>>('getRooms', <String, Object?>{
-            'id': areaId,
-            'parentId': '',
-            'page': 1,
-          }, (Object? json) => _asList(json).map(PluginRoomDto.fromJson).toList(), timeout: _warmCallTimeout);
+          await _call<List<PluginRoomDto>>(
+            'getRooms',
+            <String, Object?>{'id': areaId, 'parentId': '', 'page': 1},
+            (Object? json) => _asList(json).map(PluginRoomDto.fromJson).toList(),
+            timeout: _warmCallTimeout,
+          );
         } on Object {
           // 单个分区预热失败不影响其它分区。
         }
@@ -1045,6 +1050,7 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
       avatar = cover;
     }
     _rememberMetadata(roomId: roomId, title: title, nick: nick, cover: cover, avatar: avatar);
+    final LiveStatus listStatus = _liveStatusOf(dto.liveState, assumeLiveWhenBlank: true);
     return LiveRoom(
       roomId: dto.roomId,
       userId: dto.userId,
@@ -1057,7 +1063,9 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
       danmakuData: dto.roomId,
       // 分类/搜索列表里的房间本来就是在播房间，插件常常留空状态；内置适配器
       // 也是这么处理的（列表先按在播渲染，真正的状态交给详情刷新）。
-      liveStatus: _liveStatusOf(dto.liveState, assumeLiveWhenBlank: true),
+      liveStatus: listStatus,
+      status: listStatus == LiveStatus.live,
+      isRecord: listStatus == LiveStatus.replay,
     );
   }
 
@@ -1493,6 +1501,7 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
     }
     _rememberMetadata(roomId: room.roomId ?? roomId, title: title, nick: nick, cover: cover, avatar: avatar);
 
+    final LiveStatus mergedStatus = _liveStatusOf(dto.liveState);
     return room.copyWith(
       roomId: dto.roomId.isEmpty ? room.roomId : dto.roomId,
       userId: dto.userId.isEmpty ? room.userId : dto.userId,
@@ -1502,7 +1511,10 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
       avatar: avatar,
       watching: dto.liveWatchedCount ?? room.watching,
       platform: id,
-      liveStatus: _liveStatusOf(dto.liveState),
+      liveStatus: mergedStatus,
+      // 录播绝不算开播：插件明确报 replay 时落成录播；明确在播时清掉旧录播
+      // 标记；状态未知则保留上一次的录播标记，交给后续刷新确认。
+      isRecord: mergedStatus == LiveStatus.replay ? true : (mergedStatus == LiveStatus.live ? false : room.isRecord),
       httpHeaders: headers ?? room.httpHeaders,
       danmakuData: dto.roomId.isEmpty ? room.danmakuData : dto.roomId,
     );
@@ -1561,9 +1573,6 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
     'stripchat',
   };
 
-  /// 数字状态码 `2` 表示「回放」而不是「在播」的插件。
-  static const Set<String> _kReplayStateTwoPlugins = <String>{'huajiao', 'binance', 'okx'};
-
   /// 数字状态码 `2` 表示「门票房/购票房」的插件：既不是公开直播也不是回放，
   /// 只能算状态待确认（插件合约里也只有 `1` 是可播状态）。
   static const Set<String> _kGatedStateTwoPlugins = <String>{'stripchat'};
@@ -1603,9 +1612,11 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
         return _kUnknownStateThreePlugins.contains(plugin) ? LiveStatus.unknown : LiveStatus.offline;
       case '2':
         if (plugin.contains('douyu')) return LiveStatus.carousel;
-        if (_kReplayStateTwoPlugins.contains(plugin)) return LiveStatus.replay;
         if (_kGatedStateTwoPlugins.contains(plugin)) return LiveStatus.unknown;
-        return LiveStatus.live;
+        // 插件合约只有 `1` 明确表示在播；`2` 在 huajiao/Binance/OKX 等
+        // 插件里表示回放，其余插件没有「2=直播」的约定。按录播处理，
+        // 绝不能把录播房间当成开播。
+        return LiveStatus.replay;
       case 'video':
         // 斗鱼插件的 videoLoop 轮播房：内置斗鱼适配器同样按回放处理。
         return plugin.contains('douyu') ? LiveStatus.replay : LiveStatus.unknown;
