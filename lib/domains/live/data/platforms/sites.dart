@@ -205,10 +205,11 @@ class Sites {
 
   /// 某平台在当前系统形态下是否可用。
   ///
-  /// 鸿蒙端启动时不初始化 Drift/SQLite（`DbService` 未注册），IPTV 的分区、
-  /// 取流与 EPG 都依赖它，因此 IPTV 不进入可选平台、默认关注列表与设置入口。
+  /// IPTV 已从应用中整体隐藏：平台入口、播放页的电视专属控件、设置里的
+  /// IPTV 管理入口，以及历史和备份里的 IPTV 内容都不再展示；相关代码保留，
+  /// 以后需要恢复时只需重新放开这里的开关。原先仅鸿蒙端关闭，现在所有端统一关闭。
   static bool isSiteAvailableOnPlatform(String siteId, {required bool isOhos}) {
-    if (siteId.trim().toLowerCase() == iptvSite) return !isOhos;
+    if (siteId.trim().toLowerCase() == iptvSite) return false;
     return true;
   }
 

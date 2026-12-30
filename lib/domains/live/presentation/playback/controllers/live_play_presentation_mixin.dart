@@ -67,6 +67,10 @@ mixin LivePlayPresentationMixin on GetxController {
       setNormalScreen();
       player.isWindowFullscreen.value = false;
       player.isWebFullscreen.value = false;
+      // 全屏锁定状态必须跟着展示态一起清掉：窗口全屏退出不一定经过
+      // VideoController.exitFullScreen（系统返回只改全局全屏标记），
+      // 残留的 showLocked 会让回到普通页后顶栏底栏永远不显示。
+      state.value.player.videoController?.resetControllerLock();
 
       if (wasFullscreen) {
         final videoController = state.value.player.videoController;

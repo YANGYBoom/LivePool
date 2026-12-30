@@ -610,7 +610,7 @@ class VideoController with ChangeNotifier implements DanmakuSettingsSource, Play
 
     _setupDefaultFullscreen();
 
-    if (room.platform == Sites.iptvSite) {
+    if (Sites.supportsIptv && room.platform == Sites.iptvSite) {
       await loadFullChannelSchedule(room.epgId);
     }
 
@@ -1000,11 +1000,23 @@ class VideoController with ChangeNotifier implements DanmakuSettingsSource, Play
 
   void enableController() {
     if (_isDisposed) return;
+    // 只从隐藏态呼出时重新起算宽限期。不能在每次调用都重置：鼠标悬停 /
+    // 触摸事件会高频调用这里，重置后 `canTapToHideController` 永远为 false，
+    // 表现就是点画面再也收不起控制栏，只能等 8 秒自动隐藏。
     if (!showController.value) {
       _controllerShownAtMs = _controllerIdleClock.elapsedMilliseconds;
     }
     showController.value = true;
     _armControllerHide();
+  }
+
+  /// 退出全屏展示态时解除控制栏锁定。
+  ///
+  /// 锁定按钮只在全屏可见；如果带着锁定状态退出全屏，顶栏和底栏会一直被
+  /// `showLocked` 压住，而解锁入口已经隐藏，表现就是「怎么点画面都不出控制栏」。
+  void resetControllerLock() {
+    if (_isDisposed) return;
+    if (showLocked.value) showLocked.value = false;
   }
 
   /// 控制栏这一次已经亮了多久。用于区分「叫出控制栏的第一次点击」和
@@ -1496,6 +1508,7 @@ class VideoController with ChangeNotifier implements DanmakuSettingsSource, Play
   }
 
   Future<void> exitFullScreen() async {
+    resetControllerLock();
     await exitFullscreenWithOrientationRestore(
       state: _fullscreenOrientationRestore,
       exitFullscreen: WindowService().doExitFullScreen,
@@ -1851,7 +1864,10 @@ class VideoController with ChangeNotifier implements DanmakuSettingsSource, Play
   int? _controllerHideDeadlineMs;
 
   /// 控制栏本轮的亮起时刻（与 [_controllerIdleClock] 同一时间基）。
-  int? _controllerShownAtMs;
+  ///
+  /// 进房时 [showController] 默认就是显示态，这里给 0 让它从第一帧开始正常
+  /// 走 1.5 秒宽限期；否则 null 会被当成整段宽限期，第一次点画面反而先收起。
+  int? _controllerShownAtMs = 0;
   final _controlHoverOwners = <Object>{};
   final _legacyControlHoverOwner = Object();
   bool get _isMouseOverController => _controlHoverOwners.isNotEmpty;

@@ -2,6 +2,7 @@ import 'package:livepool/app/router/page_bindings.dart';
 import 'package:livepool/core/index.dart';
 import 'package:livepool/features/home/home_page.dart';
 import 'package:livepool/domains/iptv/presentation/iptv_page.dart';
+import 'package:livepool/domains/live/data/platforms/sites.dart';
 import 'package:livepool/features/about/about_page.dart';
 import 'package:livepool/domains/live/presentation/areas/areas_page.dart';
 import 'package:livepool/domains/live/presentation/search/search_page.dart';
@@ -60,7 +61,7 @@ class AppPages {
     GetPage(name: RoutePath.kHistory, page: _smoothPage(HistoryPage.new)),
     GetPage(name: RoutePath.kSearch, page: _smoothPage(SearchPage.new), bindings: [SearchBinding()]),
     GetPage(name: RoutePath.kBackup, page: _smoothPage(BackupPage.new)),
-    GetPage(name: RoutePath.kIptv, page: _smoothPage(IptvPage.new)),
+    if (Sites.supportsIptv) GetPage(name: RoutePath.kIptv, page: _smoothPage(IptvPage.new)),
     GetPage(name: RoutePath.kAbout, page: _smoothPage(AboutPage.new)),
     GetPage(
       name: RoutePath.kAreaRooms,

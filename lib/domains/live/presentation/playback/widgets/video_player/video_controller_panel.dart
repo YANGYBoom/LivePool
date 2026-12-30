@@ -88,6 +88,13 @@ bool shouldHandleVideoSurfaceTap({
   return localPosition.dy > guardedHeight && localPosition.dy < surfaceSize.height - guardedHeight;
 }
 
+/// 控制栏锁定只在全屏展示态生效。
+///
+/// 锁定入口只在全屏出现；如果退出全屏后还留着 `showLocked`，顶栏底栏会一直
+/// 被它压住而解锁按钮又不可见，用户看到的就是点画面永远不出控制栏。
+bool effectiveControllerLocked(VideoController controller) =>
+    controller.showLocked.value && GlobalPlayerService.instance.player.fullscreenUI;
+
 /// Launcher home-gesture strip (swipe up to system desktop) at the bottom of
 /// mobile screens. Android/iOS deliver the pointer to the app first and cancel
 /// it once the launcher gesture is recognized, so a brightness/volume drag
@@ -173,8 +180,16 @@ class VideoControllerPanel extends StatefulWidget {
 
 class _VideoControllerPanelState extends State<VideoControllerPanel> {
   static const barHeight = 56.0;
-  Offset? _lastTapGlobalPosition;
-  Offset? _lastTapLocalPosition;
+
+  /// 手指/鼠标抬起时允许的最大位移，超过就按拖动（亮度/音量）处理。
+  static const double _tapSlop = 12;
+
+  int? _surfacePointer;
+  Offset? _surfacePointerDown;
+  int _activePointers = 0;
+  bool _surfacePointerMoved = false;
+  bool _longPressTriggered = false;
+  double _surfaceControlBarHeight = barHeight;
 
   VideoController get controller => widget.controller;
 
@@ -182,8 +197,103 @@ class _VideoControllerPanelState extends State<VideoControllerPanel> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       controller.enableController();
     });
+  }
+
+  @override
+  void didUpdateWidget(covariant VideoControllerPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final nextController = widget.controller;
+    if (!identical(oldWidget.controller, nextController)) {
+      // 换清晰度/切线路/刷新会重建 VideoController。面板 State 被复用，
+      // initState 不会重跑；这里要替新控制器重新亮起控制栏并起算自动隐藏，
+      // 否则新控制器没有宽限期和隐藏定时器，第一次点屏幕会直接把控制栏收起。
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !identical(nextController, widget.controller)) return;
+        nextController.enableController();
+      });
+    }
+  }
+
+  void _onSurfacePointerDown(PointerDownEvent event) {
+    _activePointers++;
+    if (_activePointers == 1) {
+      _surfacePointer = event.pointer;
+      _surfacePointerDown = event.position;
+      _surfacePointerMoved = false;
+      _longPressTriggered = false;
+    } else {
+      // 多指手势（缩放/双指操作）不按点击处理。
+      _surfacePointer = null;
+      _surfacePointerDown = null;
+    }
+  }
+
+  void _onSurfacePointerMove(PointerMoveEvent event) {
+    if (event.pointer != _surfacePointer) return;
+    final down = _surfacePointerDown;
+    if (down != null && (event.position - down).distance > _tapSlop) {
+      _surfacePointerMoved = true;
+    }
+  }
+
+  void _onSurfacePointerUp(PointerUpEvent event) {
+    if (_activePointers > 0) _activePointers--;
+    if (event.pointer != _surfacePointer) return;
+    final down = _surfacePointerDown;
+    _surfacePointer = null;
+    _surfacePointerDown = null;
+    if (down == null || _longPressTriggered || _surfacePointerMoved) return;
+    final moved = (event.position - down).distance;
+    if (moved > _tapSlop) return;
+    _handleSurfaceTap(event.position);
+  }
+
+  void _handleSurfaceTap(Offset globalPosition) {
+    Offset? localPosition;
+    final renderObject = context.findRenderObject();
+    if (renderObject is RenderBox && renderObject.hasSize) {
+      localPosition = renderObject.globalToLocal(globalPosition);
+    }
+    final controlsVisible = controller.showController.value;
+    if (localPosition != null &&
+        !shouldHandleVideoSurfaceTap(
+          localPosition: localPosition,
+          surfaceSize: context.size ?? Size.zero,
+          controlsVisible: controlsVisible,
+          controlBarHeight: _surfaceControlBarHeight,
+        )) {
+      controller.enableController();
+      return;
+    }
+    if (controller.handleDanmakuPointer(globalPosition, longPress: false)) {
+      return;
+    }
+    if (effectiveControllerLocked(controller)) {
+      controller.enableController();
+      return;
+    }
+    final player = GlobalPlayerService.instance.player;
+    if (PlatformUtils.isMobile && player.isTransportPlaying) {
+      // 点击立刻切换显示/隐藏，不依赖上层 Tap 识别器（它会被双击识别
+      // 延迟 300ms，也会和内层亮度/音量拖动竞争失败而收不到回调）。
+      controller.toggleController();
+      return;
+    }
+    controller.enableController();
+    if (!player.isTransportPlaying) {
+      player.togglePlayPause();
+    }
+  }
+
+  void _onSurfacePointerCancel(PointerCancelEvent event) {
+    if (_activePointers > 0) _activePointers--;
+    if (event.pointer == _surfacePointer) {
+      _surfacePointer = null;
+      _surfacePointerDown = null;
+    }
   }
 
   @override
@@ -197,6 +307,7 @@ class _VideoControllerPanelState extends State<VideoControllerPanel> {
           final int percentage = (currentVolume * 100).round();
           final screenMode = controller.livePlayController.state.value.ui.screenMode;
           final bottomBarHeight = resolveBottomActionBarHeight(screenMode, regularHeight: barHeight);
+          _surfaceControlBarHeight = bottomBarHeight;
 
           final IconData iconData = currentVolume <= 0
               ? Icons.volume_mute
@@ -271,85 +382,54 @@ class _VideoControllerPanelState extends State<VideoControllerPanel> {
                 // 起播遮挡：播放器开流后必然先欠载一次再恢复，那几秒不要
                 // 让用户看到"播一下冻住"，用封面 + 转圈盖到真正播稳为止。
                 if (!controller.audioOnlyState.value) PlaybackStartingCover(room: controller.room),
-                GestureDetector(
-                  // Opaque on purpose: this detector is what reveals and hides
-                  // the bars, and its only child is the shared gesture layer,
-                  // which paints nothing and declares itself translucent. With
-                  // the default `deferToChild` the whole tap surface stopped
-                  // hit-testing and tapping the video no longer showed the
-                  // controls at all.
-                  behavior: HitTestBehavior.opaque,
-                  onTapDown: (details) {
-                    _lastTapGlobalPosition = details.globalPosition;
-                    _lastTapLocalPosition = details.localPosition;
-                  },
-                  onTap: () {
-                    final globalPosition = _lastTapGlobalPosition;
-                    final localPosition = _lastTapLocalPosition;
-                    if (localPosition != null &&
-                        !shouldHandleVideoSurfaceTap(
-                          localPosition: localPosition,
-                          surfaceSize: context.size ?? Size.zero,
-                          controlsVisible: controller.showController.value,
-                          controlBarHeight: bottomBarHeight,
-                        )) {
-                      controller.enableController();
-                      return;
-                    }
-                    if (globalPosition != null && controller.handleDanmakuPointer(globalPosition, longPress: false)) {
-                      return;
-                    }
-                    // Touch: a second tap hides visible controls (upstream #886),
-                    // as in other video apps. Desktop clicks keep revealing them.
-                    //
-                    // 刚亮起的一小段时间内不算「第二次点击」：进直播间时控制栏
-                    // 本来就自动亮着，用户点屏幕是想操作，不该被当成收回。
-                    if (PlatformUtils.isMobile &&
-                        controller.canTapToHideController &&
-                        GlobalPlayerService.instance.player.isTransportPlaying) {
-                      controller.toggleController();
-                      return;
-                    }
-                    // A buffering/paused player must not swallow the only way
-                    // to reveal its controls. Always expose the action bar; a
-                    // tap on a paused surface keeps the historical resume
-                    // behavior as well.
-                    controller.enableController();
-                    if (!GlobalPlayerService.instance.player.isTransportPlaying) {
-                      GlobalPlayerService.instance.player.togglePlayPause();
-                    }
-                  },
-                  onLongPressStart: (details) {
-                    if (!shouldHandleVideoSurfaceTap(
-                      localPosition: details.localPosition,
-                      surfaceSize: context.size ?? Size.zero,
-                      controlsVisible: controller.showController.value,
-                      controlBarHeight: bottomBarHeight,
-                    )) {
-                      controller.enableController();
-                      return;
-                    }
-                    // Tap-and-hold pins the barrage under the finger; the
-                    // message-actions menu opens as before, and releasing
-                    // (with the menu closed) resumes the held message.
-                    controller.pauseDanmakuAt(details.globalPosition);
-                    controller.handleDanmakuPointer(details.globalPosition, longPress: true);
-                  },
-                  onLongPressEnd: (_) => controller.resumeHeldDanmaku(),
-                  onLongPressCancel: () => controller.resumeHeldDanmaku(),
-                  onDoubleTap: () {
-                    if (!controller.showLocked.value) {
-                      GlobalPlayerService.instance.player.isWindowFullscreen.value
-                          ? controller.toggleWindowFullScreen()
-                          : controller.toggleFullScreenFromGesture();
-                    }
-                  },
-                  child: PlayerGestureLayer(
-                    controller: controller,
-                    // The portrait-panel restore swipe owns the vertical drag
-                    // while that transition is available; one drag must not
-                    // mean both "restore the panel" and "change brightness".
-                    enabled: screenMode != VideoMode.portraitFullscreen,
+                Listener(
+                  onPointerDown: _onSurfacePointerDown,
+                  onPointerMove: _onSurfacePointerMove,
+                  onPointerUp: _onSurfacePointerUp,
+                  onPointerCancel: _onSurfacePointerCancel,
+                  child: GestureDetector(
+                    // Opaque on purpose: this detector is what keeps drag,
+                    // long-press and double-tap gestures working over the
+                    // video; single-tap show/hide is handled by the pointer
+                    // listener above so it fires immediately instead of being
+                    // held until the double-tap timeout expires.
+                    behavior: HitTestBehavior.opaque,
+                    onLongPressStart: (details) {
+                      _longPressTriggered = true;
+                      if (!shouldHandleVideoSurfaceTap(
+                        localPosition: details.localPosition,
+                        surfaceSize: context.size ?? Size.zero,
+                        controlsVisible: controller.showController.value,
+                        controlBarHeight: bottomBarHeight,
+                      )) {
+                        controller.enableController();
+                        return;
+                      }
+                      // Tap-and-hold pins the barrage under the finger; the
+                      // message-actions menu opens as before, and releasing
+                      // (with the menu closed) resumes the held message.
+                      controller.pauseDanmakuAt(details.globalPosition);
+                      final handled = controller.handleDanmakuPointer(details.globalPosition, longPress: true);
+                      // 长按空白处（没有点到弹幕）也要把控制栏叫出来；以前这里
+                      // 什么都不做，手指按久一点就被识别成长按，点屏幕彻底没反应。
+                      if (!handled) controller.enableController();
+                    },
+                    onLongPressEnd: (_) => controller.resumeHeldDanmaku(),
+                    onLongPressCancel: () => controller.resumeHeldDanmaku(),
+                    onDoubleTap: () {
+                      if (!effectiveControllerLocked(controller)) {
+                        GlobalPlayerService.instance.player.isWindowFullscreen.value
+                            ? controller.toggleWindowFullScreen()
+                            : controller.toggleFullScreenFromGesture();
+                      }
+                    },
+                    child: PlayerGestureLayer(
+                      controller: controller,
+                      // The portrait-panel restore swipe owns the vertical drag
+                      // while that transition is available; one drag must not
+                      // mean both "restore the panel" and "change brightness".
+                      enabled: screenMode != VideoMode.portraitFullscreen,
+                    ),
                   ),
                 ),
                 LockButton(controller: controller),
@@ -441,13 +521,13 @@ class TopActionBar extends StatelessWidget {
     final padding = playerBarInsets(context, portraitFullscreen: portraitFullscreen);
     return Obx(
       () => AnimatedPositioned(
-        top: controller.showController.value && !controller.showLocked.value ? 0 : -(barHeight + padding.top),
+        top: controller.showController.value && !effectiveControllerLocked(controller) ? 0 : -(barHeight + padding.top),
         left: 0,
         right: 0,
         height: barHeight + padding.top,
         duration: const Duration(milliseconds: 300),
         child: ControlHoverRegion(
-          enabled: controller.showController.value && !controller.showLocked.value,
+          enabled: controller.showController.value && !effectiveControllerLocked(controller),
           onEnter: controller.onMouseEnterController,
           onExit: controller.onMouseExitController,
           child: Container(
@@ -516,7 +596,7 @@ class TopActionBar extends StatelessWidget {
                     else
                       const Spacer(),
 
-                    if (controller.room.platform == Sites.iptvSite)
+                    if (Sites.supportsIptv && controller.room.platform == Sites.iptvSite)
                       IconButton(
                         icon: const Icon(Icons.assignment_outlined),
                         tooltip: i18n('view_schedule'),
@@ -920,14 +1000,15 @@ class LockButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Obx(
-      () => AnimatedOpacity(
-        opacity: (GlobalPlayerService.instance.player.fullscreenUI && controller.showController.value) ? 0.9 : 0.0,
+    return Obx(() {
+      final fullscreen = GlobalPlayerService.instance.player.fullscreenUI;
+      return AnimatedOpacity(
+        opacity: (fullscreen && controller.showController.value) ? 0.9 : 0.0,
         duration: const Duration(milliseconds: 300),
         child: Align(
           alignment: Alignment.centerRight,
           child: AbsorbPointer(
-            absorbing: !controller.showController.value,
+            absorbing: !controller.showController.value || !fullscreen,
             child: Container(
               margin: const EdgeInsets.only(right: 20.0),
               child: IconButton(
@@ -944,8 +1025,8 @@ class LockButton extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
+      );
+    });
   }
 }
 
@@ -1319,7 +1400,7 @@ class BottomActionBar extends StatelessWidget {
     final padding = playerBarInsets(context);
     return Obx(() {
       bool shouldShow =
-          (controller.showController.value || controller.isMenuOpen.value) && !controller.showLocked.value;
+          (controller.showController.value || controller.isMenuOpen.value) && !effectiveControllerLocked(controller);
       return BottomControlSurface(
         visible: shouldShow,
         height: barHeight,
@@ -1779,6 +1860,7 @@ String _liveRoomTitle(LiveRoom liveroom) {
 }
 
 String? _liveProgramme(LiveRoom liveroom) {
+  if (!Sites.supportsIptv) return null;
   final programme = liveroom.currentProgramme?.trim() ?? '';
   return programme.isEmpty ? null : programme;
 }

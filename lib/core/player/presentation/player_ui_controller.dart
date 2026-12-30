@@ -256,10 +256,12 @@ class PlayerGestureLayerState extends State<PlayerGestureLayer> {
         // hit-test target blocks nothing: this still reports a miss, so a control
         // bar above keeps its taps and a picture below keeps its own gestures.
         behavior: HitTestBehavior.opaque,
-        onVerticalDragStart: _onVerticalDragStart,
-        onVerticalDragUpdate: _onVerticalDragUpdate,
-        onVerticalDragEnd: _onVerticalDragEnd,
-        onVerticalDragCancel: () => _systemGesture = false,
+        // 关闭时不注册拖动识别器：只判 enabled 会让竖直拖动仍在竞技场里
+        // 抢手势，手指轻抖就把上层 Tap 顶掉，表现为点画面没反应。
+        onVerticalDragStart: widget.enabled ? _onVerticalDragStart : null,
+        onVerticalDragUpdate: widget.enabled ? _onVerticalDragUpdate : null,
+        onVerticalDragEnd: widget.enabled ? _onVerticalDragEnd : null,
+        onVerticalDragCancel: widget.enabled ? () => _systemGesture = false : null,
         child: Stack(
           fit: StackFit.expand,
           children: [

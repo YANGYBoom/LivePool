@@ -14,6 +14,17 @@ class HistoryPage extends StatefulWidget {
   State<HistoryPage> createState() => _HistoryPageState();
 }
 
+/// 当前可展示的历史记录：已隐藏平台（如 IPTV）的旧条目不再显示。
+/// 原始数据仍保留，重新放开平台后可恢复。
+List<LiveRoom> visibleHistoryRooms(Iterable<LiveRoom> rooms) {
+  return rooms
+      .where((room) {
+        final String platform = room.normalizedPlatformId;
+        return platform.isEmpty || Sites.isSupported(platform);
+      })
+      .toList(growable: false);
+}
+
 class _HistoryPageState extends State<HistoryPage> {
   final refreshController = EasyRefreshController(controlFinishRefresh: true, controlFinishLoad: true);
   Future<void>? _refreshTask;
@@ -30,7 +41,7 @@ class _HistoryPageState extends State<HistoryPage> {
   Future<void> _refreshHistory() async {
     bool result = true;
     final history = HistoryController.to;
-    final list = List<LiveRoom>.from(history.historyRooms.v);
+    final list = visibleHistoryRooms(history.historyRooms.v);
     final concurrency = RefreshConfigController.normalizeMaxConcurrentRefresh(
       SettingsService.to.refreshConfig.maxConcurrentRefresh.v,
     );
@@ -170,9 +181,10 @@ class _HistoryPageState extends State<HistoryPage> {
       appBar: LivePoolAppBar(
         title: Obx(() {
           final controller = HistoryController.to;
+          final visibleCount = visibleHistoryRooms(controller.historyRooms.v).length;
           return Text(
             '${i18n("history")} '
-            '(${controller.historyRooms.v.length}/${_historyLimitLabel(controller.historyLimit.v)})',
+            '($visibleCount/${_historyLimitLabel(controller.historyLimit.v)})',
           );
         }),
         actions: [
@@ -182,7 +194,9 @@ class _HistoryPageState extends State<HistoryPage> {
             onPressed: () => _showHistoryLimitDialog(context),
           ),
           Obx(() {
-            if (HistoryController.to.historyRooms.v.isEmpty) return const SizedBox.shrink();
+            if (visibleHistoryRooms(HistoryController.to.historyRooms.v).isEmpty) {
+              return const SizedBox.shrink();
+            }
             return IconButton(
               tooltip: i18n("clear_history"),
               icon: const Icon(Icons.delete_forever),
@@ -193,7 +207,7 @@ class _HistoryPageState extends State<HistoryPage> {
       ),
       body: Obx(() {
         const dense = true;
-        final rooms = HistoryController.to.historyRooms.v;
+        final rooms = visibleHistoryRooms(HistoryController.to.historyRooms.v);
         return LayoutBuilder(
           builder: (context, constraint) {
             final width = constraint.maxWidth;
@@ -204,8 +218,7 @@ class _HistoryPageState extends State<HistoryPage> {
             final spacing = SettingsService.to.theme.liveGridCrossAxisSpacing;
             final mainAxisSpacing = SettingsService.to.theme.liveGridMainAxisSpacing;
             const horizontalPadding = 16.0;
-            final itemWidth =
-                (width - horizontalPadding * 2 - spacing * (crossAxisCount - 1)) / crossAxisCount;
+            final itemWidth = (width - horizontalPadding * 2 - spacing * (crossAxisCount - 1)) / crossAxisCount;
             return EasyRefresh(
               header: indicators.header,
               footer: indicators.footer,
