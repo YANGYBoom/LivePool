@@ -9,8 +9,9 @@
 /// 2026-12-24 逐条实测：以下 10 条都能读到 `plugins` 数据（1~5 个），
 /// jsDelivr 全量可用；`willrao.github.io` 的 GitHub Pages 直连 15 秒超时，
 /// 所以这两条的首选直接写 jsDelivr，Pages 地址留作镜像（旧配置仍能匹配到名称）。
-/// Stripchat / 来秀改用内置插件包（assets/angellive_plugins），twitcher 不再推荐，
-/// 都不在推荐源中。
+/// 来秀改用内置插件包（assets/angellive_plugins），twitcher 不再推荐，都不在推荐源中；
+/// Stripchat 因详情接口被 Cloudflare 拦截（2026-12-30 平台检查，403/404）已下线，
+/// 内置包也不再展示。
 class AngelRecommendedSource {
   const AngelRecommendedSource({required this.label, required this.url, this.mirrors = const <String>[]});
 

@@ -11,10 +11,8 @@ import 'package:livepool/shared/platforms/jdlive/jd_live_link.dart';
 import 'package:livepool/shared/platforms/youtube/youtube_link.dart';
 import 'package:livepool/shared/platforms/sixroom/sixroom_link.dart';
 import 'package:livepool/shared/platforms/missevan/missevan_api.dart';
-import 'package:livepool/shared/platforms/niconico/niconico_link.dart';
 import 'package:livepool/shared/platforms/kilakila/kilakila_link.dart';
 import 'package:livepool/shared/platforms/showroom/showroom_link.dart';
-import 'package:livepool/shared/platforms/looklive/look_live_link.dart';
 import 'package:livepool/shared/platforms/pandalive/pandalive_link.dart';
 import 'package:livepool/shared/platforms/kugoulive/kugou_live_link.dart';
 import 'package:livepool/shared/platforms/baidulive/baidu_live_link.dart';
@@ -59,8 +57,6 @@ class WebSearchRoomParser {
   };
 
   static WebSearchRoomTarget? parse(String rawUrl) {
-    final niconico = NiconicoLink.parse(rawUrl);
-    if (niconico != null) return WebSearchRoomTarget(platform: Sites.niconicoSite, roomId: niconico);
     // Broadcast shares need asynchronous owner lookup in LiveUrlTool. Only
     // verified owner links can be mapped synchronously to a durable app ID.
     final kilakila = KilakilaLink.parse(rawUrl.trim());
@@ -126,10 +122,6 @@ class WebSearchRoomParser {
     final sixRoom = SixRoomLink.parseRoomId(rawUrl);
     if (sixRoom != null) {
       return WebSearchRoomTarget(platform: Sites.sixRoomSite, roomId: sixRoom);
-    }
-    final lookLive = LookLiveLink.parseRoomId(rawUrl);
-    if (lookLive != null) {
-      return WebSearchRoomTarget(platform: Sites.lookLiveSite, roomId: lookLive);
     }
     final host = uri.host.toLowerCase();
     final segments = uri.pathSegments.where((segment) => segment.trim().isNotEmpty).toList(growable: false);

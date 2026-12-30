@@ -1,5 +1,3 @@
-import 'package:livepool/shared/platforms/niconico/niconico_api.dart';
-import 'package:livepool/shared/platforms/niconico/niconico_link.dart';
 import 'package:livepool/shared/platforms/weibo/weibo_link.dart';
 import 'package:livepool/shared/platforms/xiaohongshu/xiaohongshu_link.dart';
 import 'package:dio/dio.dart' as dio;
@@ -21,7 +19,6 @@ import 'package:livepool/shared/platforms/jdlive/jd_live_link.dart';
 import 'package:livepool/shared/platforms/kugoulive/kugou_live_link.dart';
 import 'package:livepool/shared/platforms/baidulive/baidu_live_link.dart';
 import 'package:livepool/shared/platforms/sixroom/sixroom_link.dart';
-import 'package:livepool/shared/platforms/looklive/look_live_link.dart';
 import 'package:livepool/shared/platforms/seventeenlive/seventeenlive_link.dart';
 
 import 'package:livepool/shared/platforms/live_short_link_session.dart';
@@ -99,7 +96,6 @@ class LiveUrlTool {
     if (_sharedXhsDeepLinks(text).any((raw) => XiaohongshuLink.deepLinkRoomId(raw) != null)) return true;
     return sharedHttpUrls(text).any((raw) {
       if (WeiboLink.parse(raw) != null ||
-          NiconicoLink.parse(raw) != null ||
           XiaohongshuLink.parse(raw) != null ||
           XiaohongshuLink.shortUri(raw) != null ||
           KilakilaLink.parse(raw) != null) {
@@ -119,7 +115,6 @@ class LiveUrlTool {
       if (KugouLiveLink.parseRoomId(raw) != null) return true;
       if (BaiduLiveLink.parseRoomId(raw) != null) return true;
       if (SixRoomLink.parseRoomId(raw) != null) return true;
-      if (LookLiveLink.parseRoomId(raw) != null) return true;
       // Reuse the actual synchronous room-link contract. A platform's home,
       // category, search or archive URL is not enough to prefill a room input.
       if (WebSearchRoomParser.parse(raw) != null) return true;
@@ -158,7 +153,6 @@ class LiveUrlTool {
     LiveMeApi? liveMeApi,
     TikTokApi? tiktokApi,
     YouTubeApi? youtubeApi,
-    NiconicoApi? niconicoApi,
     Duration timeout = const Duration(seconds: 12),
   }) async {
     if (cancelToken?.isCancelled ?? false) return [];
@@ -172,7 +166,6 @@ class LiveUrlTool {
         liveMeApi ?? LiveMeApi(),
         tiktokApi ?? TikTokApi(),
         youtubeApi ?? YouTubeApi(),
-        niconicoApi ?? NiconicoApi(),
         ownedCancel,
       );
       final result = cancelToken == null
@@ -198,7 +191,6 @@ class LiveUrlTool {
     LiveMeApi liveMeApi,
     TikTokApi tiktokApi,
     YouTubeApi youtubeApi,
-    NiconicoApi niconicoApi,
     dio.CancelToken cancel,
   ) async {
     for (final raw in _sharedXhsDeepLinks(text)) {
@@ -224,10 +216,6 @@ class LiveUrlTool {
         final shortId = await liveMeApi.resolveReference(liveMe, cancel: cancel);
         if (session.isClosed || cancel.isCancelled) return [];
         return [shortId, Sites.liveMeSite];
-      }
-      final niconicoBroadcaster = NiconicoLink.parseBroadcaster(raw);
-      if (niconicoBroadcaster != null) {
-        return [niconicoBroadcaster, Sites.niconicoSite];
       }
       final tiktok = TikTokLink.parse(raw);
       if (tiktok != null) {
@@ -255,8 +243,6 @@ class LiveUrlTool {
       if (kugouLive != null) return [kugouLive, Sites.kugouLiveSite];
       final baiduLive = BaiduLiveLink.parseRoomId(raw);
       if (baiduLive != null) return [baiduLive, Sites.baiduLiveSite];
-      final lookLive = LookLiveLink.parseRoomId(raw);
-      if (lookLive != null) return [lookLive, Sites.lookLiveSite];
       late List<String> segments;
       try {
         segments = uri.pathSegments.where((part) => part.isNotEmpty).toList(growable: false);
@@ -275,7 +261,6 @@ class LiveUrlTool {
           liveMeApi,
           tiktokApi,
           youtubeApi,
-          niconicoApi,
           cancel,
         );
         if (target.isNotEmpty) return target;
@@ -292,7 +277,6 @@ class LiveUrlTool {
           liveMeApi,
           tiktokApi,
           youtubeApi,
-          niconicoApi,
           cancel,
         );
         if (target.isNotEmpty) return target;

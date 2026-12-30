@@ -1,5 +1,6 @@
 import 'package:livepool/core/index.dart';
 import 'package:livepool/core/config/app_settings_controller.dart';
+import 'package:livepool/domains/live/data/platforms/sites.dart';
 
 class AudienceMetricSettingsPage extends StatelessWidget {
   const AudienceMetricSettingsPage({super.key});
@@ -71,12 +72,13 @@ class AudienceMetricSettingsPage extends StatelessWidget {
           context.buildGroupTitle(i18n('audience_online_platforms')),
           context.buildModernCard([
             for (final platform in _platforms)
-              _AudiencePlatformTile(
-                id: platform.id,
-                labelKey: platform.labelKey,
-                detailKey: platform.detailKey,
-                app: app,
-              ),
+              if (Sites.isSupported(platform.id))
+                _AudiencePlatformTile(
+                  id: platform.id,
+                  labelKey: platform.labelKey,
+                  detailKey: platform.detailKey,
+                  app: app,
+                ),
           ]),
           const SizedBox(height: 12),
           Padding(

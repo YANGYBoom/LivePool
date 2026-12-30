@@ -25,6 +25,7 @@ import 'package:livepool/shared/platforms/showroom/showroom_site.dart';
 import 'package:livepool/shared/platforms/missevan/missevan_site.dart';
 import 'package:livepool/shared/platforms/kilakila/kilakila_site.dart';
 import 'package:livepool/shared/platforms/looklive/look_live_site.dart';
+import 'package:livepool/plugins/angel/model/retired_plugins.dart';
 import 'package:livepool/shared/platforms/pandalive/pandalive_site.dart';
 import 'package:livepool/shared/platforms/kugoulive/kugou_live_site.dart';
 import 'package:livepool/shared/platforms/baidulive/baidu_live_site.dart';
@@ -120,7 +121,6 @@ class Sites {
 
   static const Set<String> supportedSiteIds = {
     weiboSite,
-    niconicoSite,
     bilibiliSite,
     douyuSite,
     huyaSite,
@@ -150,7 +150,6 @@ class Sites {
     kugouLiveSite,
     baiduLiveSite,
     sixRoomSite,
-    lookLiveSite,
     seventeenLiveSite,
     iptvSite,
   };
@@ -239,14 +238,19 @@ class Sites {
   static bool isSupported(String id) {
     final String normalized = id.trim().toLowerCase();
     if (normalized == iptvSite && !supportsIptv) return false;
+    if (isRetiredAngelPluginId(normalized)) return false;
     return supportedSiteIds.contains(normalized) || AngelPluginCatalog.instance.contains(id);
   }
 
-  /// Platforms removed in 3.2.8 (hard to maintain, niche or no longer usable)
-  /// and 3.2.11 (Kick: Cloudflare blocks it outside Android/Windows TLS).
+  /// Platforms removed in 3.2.8 (hard to maintain, niche or no longer usable),
+  /// 3.2.11 (Kick: Cloudflare blocks it outside Android/Windows TLS), and the
+  /// 2026-12-30 platform health check (LOOK Live's directory API now returns an
+  /// empty `itemList`; niconico's room detail/quality steps keep failing).
   /// Saved follows, history and links for them stay readable and are shown as
   /// retired instead of failing as unknown.
   static const Set<String> retiredSiteIds = {
+    'looklive',
+    'niconico',
     'huajiao',
     'openrec',
     'ttinglive',
@@ -261,11 +265,18 @@ class Sites {
     'kick',
   };
 
-  static bool isRetired(String id) => retiredSiteIds.contains(id.trim().toLowerCase());
+  static bool isRetired(String id) {
+    final String normalized = id.trim().toLowerCase();
+    return retiredSiteIds.contains(normalized) || isRetiredAngelPluginId(normalized);
+  }
 
   /// Web hosts of the retired platforms, so a shared link can be answered with
   /// "retired" instead of being ignored as unrecognised text.
   static const Set<String> _retiredHosts = {
+    'look.163.com',
+    'live.nicovideo.jp',
+    'nicovideo.jp',
+    'stripchat.com',
     'huajiao.com',
     'openrec.tv',
     'flextv.co.kr',
@@ -295,7 +306,7 @@ class Sites {
   static String logoForId(String id) {
     final normalizedId = id.trim().toLowerCase();
     // Retired platforms keep a neutral badge so saved follows still render.
-    if (retiredSiteIds.contains(normalizedId)) return '$_assetRoot/logo.png';
+    if (isRetired(normalizedId)) return '$_assetRoot/logo.png';
     final AngelPluginSiteHandle? pluginHandle = AngelPluginCatalog.instance.handleFor(normalizedId);
     if (pluginHandle != null) return pluginHandle.logoAsset;
     if (!supportedSiteIds.contains(normalizedId)) {
@@ -489,7 +500,6 @@ class Sites {
       inkeSite,
       kilakilaSite,
       xiaohongshuSite,
-      niconicoSite,
       weiboSite,
       showroomSite,
       chzzkSite,
@@ -504,7 +514,6 @@ class Sites {
       kugouLiveSite,
       baiduLiveSite,
       sixRoomSite,
-      lookLiveSite,
       seventeenLiveSite,
       iptvSite,
     ])

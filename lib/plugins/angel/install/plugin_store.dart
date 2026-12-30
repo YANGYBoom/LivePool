@@ -2,6 +2,7 @@ import 'dart:io';
 
 // 模块内部相对导入，见 model/loaded_plugin.dart 的说明。
 import '../model/loaded_plugin.dart';
+import '../model/retired_plugins.dart';
 
 /// 一次目录扫描的结果：能加载的插件，以及加载失败的原因。
 ///
@@ -75,6 +76,10 @@ class PluginStore {
           (LoadedPlugin plugin) => plugin.version == pinned,
           orElse: () => candidates.first,
         );
+      }
+      // 已下线插件即使留在本地目录里也不再参与注册和展示。
+      if (isRetiredAngelPluginId(chosen.pluginId)) {
+        continue;
       }
       plugins.add(chosen);
     }

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:livepool/core/storage/hive_pref_util.dart';
 
+import '../model/retired_plugins.dart';
 import 'plugin_installer.dart';
 import 'plugin_store.dart';
 
@@ -38,8 +39,8 @@ abstract final class BundledAngelPlugins {
   static const List<String> sortFirstPluginIds = <String>['xiaoxinxin', 'laixiu'];
 
   /// 启动时不自动安装的内置包：只在插件源页「内置插件包」里列出（未勾选），
-  /// 由用户自己手动勾选后才安装。
-  static const Set<String> manualInstallPluginIds = <String>{'stripchat'};
+  /// 由用户自己手动勾选后才安装。目前已没有需要手动勾选的内置包。
+  static const Set<String> manualInstallPluginIds = <String>{};
 
   static Future<void> seed(Directory root) async {
     final Map<String, Uint8List> packages = <String, Uint8List>{};
@@ -47,7 +48,7 @@ abstract final class BundledAngelPlugins {
       try {
         final Uint8List bytes = (await rootBundle.load(asset)).buffer.asUint8List();
         final ({String pluginId, String version})? info = _readIdentity(bytes);
-        if (info == null || manualInstallPluginIds.contains(info.pluginId)) {
+        if (info == null || isRetiredAngelPluginId(info.pluginId) || manualInstallPluginIds.contains(info.pluginId)) {
           continue;
         }
         packages[asset] = bytes;
@@ -66,15 +67,17 @@ abstract final class BundledAngelPlugins {
       try {
         final Uint8List bytes = (await rootBundle.load(asset)).buffer.asUint8List();
         final ({String pluginId, String version, String displayName})? info = _readManifestInfo(bytes);
-        if (info == null) {
+        if (info == null || isRetiredAngelPluginId(info.pluginId)) {
           continue;
         }
-        packages.add(BundledAngelPackage(
-          asset: asset,
-          pluginId: info.pluginId,
-          version: info.version,
-          displayName: info.displayName,
-        ));
+        packages.add(
+          BundledAngelPackage(
+            asset: asset,
+            pluginId: info.pluginId,
+            version: info.version,
+            displayName: info.displayName,
+          ),
+        );
       } on Object {
         // 单个资源读不出来不影响其它内置包展示。
       }
@@ -112,7 +115,7 @@ abstract final class BundledAngelPlugins {
     final PluginStore store = PluginStore(root);
     for (final MapEntry<String, Uint8List> entry in packages.entries) {
       final ({String pluginId, String version})? info = _readIdentity(entry.value);
-      if (info == null) {
+      if (info == null || isRetiredAngelPluginId(info.pluginId)) {
         continue;
       }
       final String marker = 'angelBundled_${info.pluginId}_${info.version}';
