@@ -40,14 +40,20 @@ void _writePlugin(Directory root, String pluginId, String version) {
 }
 
 void main() {
-  test('LOOK 直播与 niconico 已下线：不在可选平台中，也不再视为支持', () {
-    for (final String id in <String>['looklive', 'niconico']) {
+  test('LOOK 直播、niconico、TikTok、小红书、YouTube 已下线：不在可选平台中，也不再视为支持', () {
+    for (final String id in <String>['looklive', 'niconico', 'tiktok', 'xiaohongshu', 'youtube']) {
       expect(Sites.isSupported(id), isFalse, reason: id);
       expect(Sites.isRetired(id), isTrue, reason: id);
       expect(Sites.supportSites.any((Site site) => site.id == id), isFalse, reason: id);
     }
     expect(Sites.isRetiredLink('https://look.163.com/live?id=123'), isTrue);
     expect(Sites.isRetiredLink('https://live.nicovideo.jp/watch/lv352124384'), isTrue);
+    expect(Sites.isRetiredLink('https://www.tiktok.com/@someone/live'), isTrue);
+    expect(Sites.isRetiredLink('https://www.xiaohongshu.com/livestream/123'), isTrue);
+    expect(Sites.isRetiredLink('https://xhslink.com/a/abc'), isTrue);
+    expect(Sites.isRetiredLink('https://www.youtube.com/watch?v=abc'), isTrue);
+    expect(Sites.isRetiredLink('https://youtu.be/abc'), isTrue);
+    expect(Sites.defaultEnabledSiteIds, isNot(contains('xiaohongshu')));
   });
 
   test('Stripchat 插件已下线：站点与分享链接按已下线处理', () {

@@ -56,7 +56,8 @@ void main() {
     controller.onInit();
 
     expect(controller.hotAreasList.take(2), <String>['douyu', 'bilibili']);
-    expect(controller.hotAreasList, contains('xiaohongshu'));
+    expect(controller.hotAreasList, contains('twitch'));
+    expect(controller.hotAreasList, isNot(contains('xiaohongshu')));
     expect(controller.siteCatalogMigration.v, FavoriteRoomController.currentSiteCatalogMigration);
   });
 }

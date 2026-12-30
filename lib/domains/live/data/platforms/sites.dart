@@ -136,12 +136,9 @@ class Sites {
     missevanSite,
     inkeSite,
     kilakilaSite,
-    xiaohongshuSite,
     showroomSite,
     chzzkSite,
     liveMeSite,
-    tiktokSite,
-    youtubeSite,
     bigoSite,
     pandaLiveSite,
     fc2LiveSite,
@@ -219,19 +216,12 @@ class Sites {
   ///
   /// 其余平台不预置到平台栏，用户可在平台栏的搜索/选择面板「更多平台」中按需启用；
   /// 老用户已保存的 [hotAreasList] 不受影响。
-  static const List<String> defaultHotSiteIds = <String>[
-    bilibiliSite,
-    huyaSite,
-    douyuSite,
-    douyinSite,
-    kuaishouSite,
-    xiaohongshuSite,
-  ];
+  static const List<String> defaultHotSiteIds = <String>[bilibiliSite, huyaSite, douyuSite, douyinSite, kuaishouSite];
 
   /// 当前系统形态下首次安装默认启用的平台列表。
   static List<String> get defaultEnabledSiteIds => <String>[
     for (final String id in defaultHotSiteIds)
-      if (isSiteAvailableOnPlatform(id, isOhos: PlatformUtils.isOhos)) id,
+      if (isSiteAvailableOnPlatform(id, isOhos: PlatformUtils.isOhos) && isSupported(id)) id,
   ];
 
   /// 内置站点，或已安装的 Angel Live 插件站点。
@@ -245,12 +235,16 @@ class Sites {
   /// Platforms removed in 3.2.8 (hard to maintain, niche or no longer usable),
   /// 3.2.11 (Kick: Cloudflare blocks it outside Android/Windows TLS), and the
   /// 2026-12-30 platform health check (LOOK Live's directory API now returns an
-  /// empty `itemList`; niconico's room detail/quality steps keep failing).
+  /// empty `itemList`; niconico's room detail/quality steps keep failing) and
+  /// the link-only platforms TikTok / Xiaohongshu / YouTube hidden by request.
   /// Saved follows, history and links for them stay readable and are shown as
   /// retired instead of failing as unknown.
   static const Set<String> retiredSiteIds = {
     'looklive',
     'niconico',
+    'tiktok',
+    'xiaohongshu',
+    'youtube',
     'huajiao',
     'openrec',
     'ttinglive',
@@ -277,6 +271,11 @@ class Sites {
     'live.nicovideo.jp',
     'nicovideo.jp',
     'stripchat.com',
+    'tiktok.com',
+    'xiaohongshu.com',
+    'xhslink.com',
+    'youtube.com',
+    'youtu.be',
     'huajiao.com',
     'openrec.tv',
     'flextv.co.kr',
@@ -499,13 +498,10 @@ class Sites {
       missevanSite,
       inkeSite,
       kilakilaSite,
-      xiaohongshuSite,
       weiboSite,
       showroomSite,
       chzzkSite,
       liveMeSite,
-      tiktokSite,
-      youtubeSite,
       bigoSite,
       pandaLiveSite,
       fc2LiveSite,

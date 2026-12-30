@@ -5,10 +5,8 @@ import 'package:livepool/shared/platforms/weibo/weibo_link.dart';
 import 'package:livepool/shared/platforms/chzzk/chzzk_link.dart';
 import 'package:livepool/shared/platforms/fc2live/fc2_link.dart';
 import 'package:livepool/shared/platforms/liveme/liveme_link.dart';
-import 'package:livepool/shared/platforms/tiktok/tiktok_link.dart';
 import 'package:livepool/shared/platforms/picarto/picarto_api.dart';
 import 'package:livepool/shared/platforms/jdlive/jd_live_link.dart';
-import 'package:livepool/shared/platforms/youtube/youtube_link.dart';
 import 'package:livepool/shared/platforms/sixroom/sixroom_link.dart';
 import 'package:livepool/shared/platforms/missevan/missevan_api.dart';
 import 'package:livepool/shared/platforms/kilakila/kilakila_link.dart';
@@ -17,7 +15,6 @@ import 'package:livepool/shared/platforms/pandalive/pandalive_link.dart';
 import 'package:livepool/shared/platforms/kugoulive/kugou_live_link.dart';
 import 'package:livepool/shared/platforms/baidulive/baidu_live_link.dart';
 import 'package:livepool/shared/platforms/twitcasting/twitcasting_api.dart';
-import 'package:livepool/shared/platforms/xiaohongshu/xiaohongshu_link.dart';
 import 'package:livepool/shared/platforms/seventeenlive/seventeenlive_link.dart';
 import 'package:livepool/shared/platforms/steambroadcast/steam_broadcast_link.dart';
 
@@ -65,12 +62,6 @@ class WebSearchRoomParser {
     }
     final uri = Uri.tryParse(rawUrl.trim());
     if (uri == null || (uri.scheme != 'http' && uri.scheme != 'https')) return null;
-    // Bare composite IDs belong to exact search, not web navigation. Preserve
-    // the raw URL for the adapter's structural dot-segment checks.
-    final xiaohongshu = XiaohongshuLink.parse(rawUrl);
-    if (xiaohongshu != null) {
-      return WebSearchRoomTarget(platform: Sites.xiaohongshuSite, roomId: xiaohongshu);
-    }
     final weibo = WeiboLink.parse(rawUrl);
     if (weibo != null) return WebSearchRoomTarget(platform: Sites.weiboSite, roomId: weibo);
     final missevan = MissevanApi.roomFromUri(uri);
@@ -91,10 +82,6 @@ class WebSearchRoomParser {
     }
     final liveMe = LiveMeLink.parseDurableRoomId(rawUrl);
     if (liveMe != null) return WebSearchRoomTarget(platform: Sites.liveMeSite, roomId: liveMe);
-    final tiktok = TikTokLink.parseDurableUsername(rawUrl);
-    if (tiktok != null) return WebSearchRoomTarget(platform: Sites.tiktokSite, roomId: tiktok);
-    final youtube = YouTubeLink.parseDurableVideoId(rawUrl);
-    if (youtube != null) return WebSearchRoomTarget(platform: Sites.youtubeSite, roomId: youtube);
     final bigo = BigoLink.parse(rawUrl);
     if (bigo != null) return WebSearchRoomTarget(platform: Sites.bigoSite, roomId: bigo);
     final pandaLive = PandaLiveLink.parse(rawUrl);

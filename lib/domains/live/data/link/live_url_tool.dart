@@ -1,5 +1,4 @@
 import 'package:livepool/shared/platforms/weibo/weibo_link.dart';
-import 'package:livepool/shared/platforms/xiaohongshu/xiaohongshu_link.dart';
 import 'package:dio/dio.dart' as dio;
 import 'package:livepool/shared/platforms/kilakila/kilakila_api.dart';
 import 'package:livepool/shared/platforms/kilakila/kilakila_link.dart';
@@ -7,10 +6,6 @@ import 'package:livepool/shared/platforms/showroom/showroom_link.dart';
 import 'package:livepool/shared/platforms/chzzk/chzzk_link.dart';
 import 'package:livepool/shared/platforms/liveme/liveme_api.dart';
 import 'package:livepool/shared/platforms/liveme/liveme_link.dart';
-import 'package:livepool/shared/platforms/tiktok/tiktok_api.dart';
-import 'package:livepool/shared/platforms/tiktok/tiktok_link.dart';
-import 'package:livepool/shared/platforms/youtube/youtube_api.dart';
-import 'package:livepool/shared/platforms/youtube/youtube_link.dart';
 import 'package:livepool/shared/platforms/bigo/bigo_link.dart';
 import 'package:livepool/shared/platforms/pandalive/pandalive_link.dart';
 import 'package:livepool/shared/platforms/fc2live/fc2_link.dart';
@@ -26,14 +21,6 @@ import 'package:livepool/domains/live/data/link/web_search_room_parser.dart';
 import 'package:livepool/domains/live/data/platforms/sites.dart';
 
 class LiveUrlTool {
-  static Iterable<String> _sharedXhsDeepLinks(String text) sync* {
-    final links = RegExp(r'(?<![A-Za-z0-9:/=?&._-])xhsdiscover://live_audience\?[^\s<>]+', caseSensitive: false);
-    for (final match in links.allMatches(text)) {
-      final candidate = match.group(0)!.split(RegExp(r'[，。！？、；：）》」』”’]')).first;
-      yield candidate.replaceFirst(RegExp(r'''[,!?;:)\]}"']+$'''), '');
-    }
-  }
-
   /// Extract complete HTTP URLs before inspecting host/path. This also avoids
   /// treating an embedded www address in an FTP URL as a second HTTP link.
   static Iterable<Uri> sharedHttpUris(String text) => sharedHttpUrls(text).map(Uri.parse);
@@ -93,20 +80,14 @@ class LiveUrlTool {
   }
 
   static bool containsSupportedLink(String text) {
-    if (_sharedXhsDeepLinks(text).any((raw) => XiaohongshuLink.deepLinkRoomId(raw) != null)) return true;
     return sharedHttpUrls(text).any((raw) {
-      if (WeiboLink.parse(raw) != null ||
-          XiaohongshuLink.parse(raw) != null ||
-          XiaohongshuLink.shortUri(raw) != null ||
-          KilakilaLink.parse(raw) != null) {
+      if (WeiboLink.parse(raw) != null || KilakilaLink.parse(raw) != null) {
         return true;
       }
       if (ShowroomLink.parse(raw) != null) return true;
       if (ChzzkLink.parse(raw) != null) return true;
       if (SeventeenLiveLink.parse(raw) != null) return true;
       if (LiveMeLink.parse(raw) != null) return true;
-      if (TikTokLink.parse(raw) != null) return true;
-      if (YouTubeLink.parse(raw) != null) return true;
       if (BigoLink.parse(raw) != null) return true;
       if (PandaLiveLink.parse(raw) != null) return true;
       if (Fc2Link.parseChannelId(raw) != null) return true;
@@ -124,7 +105,7 @@ class LiveUrlTool {
       if (segments.isEmpty) return false;
       // These links need a redirect or a legacy alias in parseLiveUrl, so
       // they have no immediate WebSearchRoomTarget to reuse.
-      if (TikTokLink.isShortHost(host) || _hostIs(host, 'b23.tv') || host == 'v.douyin.com') return true;
+      if (_hostIs(host, 'b23.tv') || host == 'v.douyin.com') return true;
       if (host == 'live.kuaishou.cn' && segments.length >= 2 && segments.first == 'u') {
         return WebSearchRoomParser.isRoomIdentifier(segments[1], RegExp(r'^[a-zA-Z0-9_-]+$'));
       }
@@ -151,23 +132,13 @@ class LiveUrlTool {
     dio.CancelToken? cancelToken,
     KilakilaApi? kilakilaApi,
     LiveMeApi? liveMeApi,
-    TikTokApi? tiktokApi,
-    YouTubeApi? youtubeApi,
     Duration timeout = const Duration(seconds: 12),
   }) async {
     if (cancelToken?.isCancelled ?? false) return [];
     final session = LiveShortLinkSession(timeout: timeout, clientFactory: clientFactory);
     final ownedCancel = dio.CancelToken();
     try {
-      final parsing = _parseLiveUrl(
-        text,
-        session,
-        kilakilaApi ?? KilakilaApi(),
-        liveMeApi ?? LiveMeApi(),
-        tiktokApi ?? TikTokApi(),
-        youtubeApi ?? YouTubeApi(),
-        ownedCancel,
-      );
+      final parsing = _parseLiveUrl(text, session, kilakilaApi ?? KilakilaApi(), liveMeApi ?? LiveMeApi(), ownedCancel);
       final result = cancelToken == null
           ? parsing
           : Future.any<List<String>>([parsing, cancelToken.whenCancel.then((_) => <String>[])]);
@@ -189,21 +160,13 @@ class LiveUrlTool {
     LiveShortLinkSession session,
     KilakilaApi kilakilaApi,
     LiveMeApi liveMeApi,
-    TikTokApi tiktokApi,
-    YouTubeApi youtubeApi,
     dio.CancelToken cancel,
   ) async {
-    for (final raw in _sharedXhsDeepLinks(text)) {
-      final roomId = XiaohongshuLink.deepLinkRoomId(raw);
-      if (roomId != null) return [roomId, Sites.xiaohongshuSite];
-    }
     for (final raw in sharedHttpUrls(text)) {
       final uri = Uri.parse(raw);
       if (session.isClosed) return [];
       final host = uri.host.toLowerCase();
       final realUrl = raw;
-      final xiaohongshu = await XiaohongshuLink.resolve(raw, session: session);
-      if (xiaohongshu != null) return [xiaohongshu, Sites.xiaohongshuSite];
       final kilakila = KilakilaLink.parse(raw);
       if (kilakila != null) {
         if (kilakila.kind == KilakilaLinkKind.owner) return [kilakila.id, Sites.kilakilaSite];
@@ -216,18 +179,6 @@ class LiveUrlTool {
         final shortId = await liveMeApi.resolveReference(liveMe, cancel: cancel);
         if (session.isClosed || cancel.isCancelled) return [];
         return [shortId, Sites.liveMeSite];
-      }
-      final tiktok = TikTokLink.parse(raw);
-      if (tiktok != null) {
-        final username = await tiktokApi.resolveReference(tiktok, cancel: cancel);
-        if (session.isClosed || cancel.isCancelled) return [];
-        return [username, Sites.tiktokSite];
-      }
-      final youtube = YouTubeLink.parse(raw);
-      if (youtube != null) {
-        final videoId = await youtubeApi.resolveReference(youtube, cancel: cancel);
-        if (session.isClosed || cancel.isCancelled) return [];
-        return [videoId, Sites.youtubeSite];
       }
       final bigo = BigoLink.parse(raw);
       if (bigo != null) return [bigo, Sites.bigoSite];
@@ -250,35 +201,11 @@ class LiveUrlTool {
         continue;
       }
       if (segments.isEmpty) continue;
-      if (TikTokLink.isShortHost(host)) {
-        final response = await session.get(uri);
-        final location = LiveShortLinkSession.redirectTarget(uri, response);
-        if (location == null) continue;
-        final target = await _parseLiveUrl(
-          location.toString(),
-          session,
-          kilakilaApi,
-          liveMeApi,
-          tiktokApi,
-          youtubeApi,
-          cancel,
-        );
-        if (target.isNotEmpty) return target;
-        continue;
-      }
       if (_hostIs(host, 'b23.tv')) {
         final response = await session.get(uri);
         final location = LiveShortLinkSession.redirectTarget(uri, response);
         if (location == null) continue;
-        final target = await _parseLiveUrl(
-          location.toString(),
-          session,
-          kilakilaApi,
-          liveMeApi,
-          tiktokApi,
-          youtubeApi,
-          cancel,
-        );
+        final target = await _parseLiveUrl(location.toString(), session, kilakilaApi, liveMeApi, cancel);
         if (target.isNotEmpty) return target;
         continue;
       }
