@@ -108,6 +108,10 @@ final class LivePlayerFacade {
   StreamSubscription<PlayerFailure>? _errorSub;
   bool _disposed = false;
 
+  /// 房间已关闭（退出直播间）但 facade 是全局复用的，下一次 play() 会重新打开：
+  /// 关闭后一律不再预备/接管小窗，避免关房过程中在飞的流程又挂上自动起窗。
+  bool _closed = false;
+
   FacadeStreamCommit? commit;
   Map<String, String> _lastHeaders = const {};
 
@@ -364,6 +368,7 @@ final class LivePlayerFacade {
     Object? sourceSelection,
   }) async {
     if (_disposed) return;
+    _closed = false;
     // 新的一次打开就是一次新的尝试：先把上一次的终局失败收起，让失败浮层
     // 换回加载态，而不是在重试过程中还压着「重试」按钮；自动恢复预算与
     // 旧的等待计时器也必须一起作废。
@@ -860,6 +865,7 @@ final class LivePlayerFacade {
   /// Flutter 播放器是否是因为让小窗出声才停的。用来区分「用户自己按了暂停」
   /// 和「小窗接管」：后者在回前台时该自动接上，前者不能替用户改主意。
   bool _ohosPipPaused = false;
+
   /// 因小窗让声而暂停的时刻：回到前台要不要重开流，取决于已经离开直播边缘多久。
   DateTime? _ohosPipPausedAt;
 
@@ -1089,6 +1095,7 @@ final class LivePlayerFacade {
   /// 前台预备小窗（切后台由系统自动起窗）。只在真在播时才有意义。
   Future<void> prepareOhosPip() async {
     if (!pure_platform.PlatformUtils.isOhos) return;
+    if (_closed || _disposed) return;
     final String url = commit?.currentUrl ?? '';
     if (url.isEmpty) return;
     if (isInPip.value || isPipPreparing.value) return;
@@ -1114,7 +1121,14 @@ final class LivePlayerFacade {
   /// `active=true` 表示系统小窗已经在出画，Flutter 播放器要让出声音；
   /// `active=false` 表示小窗被用户关掉或被系统回收，回到应用内播放。
   Future<void> handleOhosPipState(bool active) async {
-    plTrace('[pip] native state active=$active inPip=$_ohosPipActive lifecycle=${WidgetsBinding.instance.lifecycleState}');
+    plTrace(
+      '[pip] native state active=$active inPip=$_ohosPipActive lifecycle=${WidgetsBinding.instance.lifecycleState}',
+    );
+    if (_closed || _disposed) {
+      // 房间已关：原生迟到的回调不能再改全局播放器/小窗状态。
+      plTrace('[pip] ignore state after close active=$active');
+      return;
+    }
     if (active) {
       if (_ohosPipActive) return;
       _ohosPipActive = true;
@@ -1292,6 +1306,7 @@ final class LivePlayerFacade {
   }
 
   Future<void> close() async {
+    _closed = true;
     _recovery.cancelForUserAction();
     // 鸿蒙的系统小窗是原生另一条播放道，「前台预备好的自动起窗」挂在原生侧而
     // 不是 Flutter 播放器上：这里不显式收掉，退出直播间或换房间之后切后台，

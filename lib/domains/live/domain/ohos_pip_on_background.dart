@@ -33,6 +33,13 @@ class OhosPipOnBackground with WidgetsBindingObserver {
   StreamSubscription<bool>? _pipSub;
   StreamSubscription<Object?>? _commitSub;
 
+  /// 预备/释放串行泵：切回前台重开流时 transport 会先 false 再 true，
+  /// 若 stop 与 prepare 并发下发，先到的 stop 可能把后到的 prepare 建好的
+  /// 控制器收掉（或反过来留下不该有的自动起窗）。统一在这里排队按最新状态收敛。
+  bool _syncing = false;
+  bool _syncDirty = false;
+  bool _syncPlaying = false;
+
   void start() {
     if (_started || _disposed) return;
     _started = true;
@@ -62,22 +69,34 @@ class OhosPipOnBackground with WidgetsBindingObserver {
 
   Future<void> _syncPreparation({required bool playing}) async {
     if (_disposed) return;
-    if (!shouldPreparePip(isOhos: PlatformUtils.isOhos, enabled: _readEnabled(), playing: playing)) {
-      // 暂停或关了开关：预备好的控制器要收掉，否则下次切后台系统还会起窗。
-      // 但「没在播」不等于「用户按了暂停」—— 见 [shouldReleasePreparedPip]。
-      if (!playing &&
-          shouldReleasePreparedPip(
-            inPip: facade.isInPip.value,
-            pausedForPip: facade.isOhosPipPaused,
-            lifecycle: WidgetsBinding.instance.lifecycleState,
-          )) {
-        plTrace('[pip] release prepared: playing=false inPip=${facade.isInPip.value}');
-        await PipBridge.stop();
+    _syncPlaying = playing;
+    _syncDirty = true;
+    if (_syncing) return;
+    _syncing = true;
+    try {
+      while (_syncDirty && !_disposed) {
+        _syncDirty = false;
+        final bool currentlyPlaying = _syncPlaying;
+        if (shouldPreparePip(isOhos: PlatformUtils.isOhos, enabled: _readEnabled(), playing: currentlyPlaying)) {
+          plTrace('[pip] preparing for background auto start');
+          await facade.prepareOhosPip();
+          continue;
+        }
+        // 暂停或关了开关：预备好的控制器要收掉，否则下次切后台系统还会起窗。
+        // 但「没在播」不等于「用户按了暂停」—— 见 [shouldReleasePreparedPip]。
+        if (!currentlyPlaying &&
+            shouldReleasePreparedPip(
+              inPip: facade.isInPip.value,
+              pausedForPip: facade.isOhosPipPaused,
+              lifecycle: WidgetsBinding.instance.lifecycleState,
+            )) {
+          plTrace('[pip] release prepared: playing=false inPip=${facade.isInPip.value}');
+          await PipBridge.stop();
+        }
       }
-      return;
+    } finally {
+      _syncing = false;
     }
-    plTrace('[pip] preparing for background auto start');
-    await facade.prepareOhosPip();
   }
 
   @override
@@ -113,8 +132,10 @@ class OhosPipOnBackground with WidgetsBindingObserver {
     _disposed = true;
     unawaited(_transportSub?.cancel());
     unawaited(_pipSub?.cancel());
+    unawaited(_commitSub?.cancel());
     _transportSub = null;
     _pipSub = null;
+    _commitSub = null;
     if (_started) WidgetsBinding.instance.removeObserver(this);
   }
 }

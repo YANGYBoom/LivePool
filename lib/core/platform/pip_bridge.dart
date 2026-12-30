@@ -33,7 +33,8 @@ class PipBridge {
       if (call.method != 'onStateChange') return null;
       final Map<Object?, Object?> args = (call.arguments as Map<Object?, Object?>?) ?? const {};
       final bool active = args['active'] == true;
-      plTrace('[pip] channel onStateChange active=$active');
+      final String reason = args['reason'] is String ? args['reason'] as String : '';
+      plTrace('[pip] channel onStateChange active=$active reason=$reason');
       if (!_stateController.isClosed) _stateController.add(active);
       return null;
     });
