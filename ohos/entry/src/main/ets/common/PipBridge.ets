@@ -136,6 +136,9 @@ export class PipBridge {
   private pipController: PiPWindow.PiPController | null = null;
   private pipNode: FrameNode | null = null;
   private surfaceTracker: PipSurfaceTracker | null = null;
+  /** 当前 controller 建窗时写入的 contentWidth/contentHeight：系统小窗比例由它决定，之后改不了。 */
+  private controllerWidth: number = 0;
+  private controllerHeight: number = 0;
   private player: media.AVPlayer | null = null;
   /**
    * 小窗会话世代：stop()/resetPip() 同步推进。所有跨 await 的流程（建控制器、
@@ -535,15 +538,24 @@ export class PipBridge {
       return false;
     }
     if (this.pipController !== null) {
-      if (autoStart !== this.autoStart) {
-        try {
-          this.pipController.setAutoStartEnabled(autoStart);
-          this.autoStart = autoStart;
-        } catch (error) {
-          hilog.warn(DOMAIN, TAG, 'setAutoStartEnabled failed: %{public}s', (error as BusinessError).message);
+      if (!this.started && this.shouldReshapeController(width, height)) {
+        // 首帧真实尺寸晚于首次 prepare 才到时，第一次建窗用的是兜底比例（16:9），
+        // 同一个竖屏直播间会因此有时横屏小窗、有时竖屏小窗。窗口比例建完就改不了，
+        // 只能把还没起窗的预备控制器收掉、按最新比例重建。
+        hilog.info(DOMAIN, TAG, 'pip reshape prepared controller %{public}dx%{public}d -> %{public}dx%{public}d',
+          this.controllerWidth, this.controllerHeight, width, height);
+        this.discardPreparedController();
+      } else {
+        if (autoStart !== this.autoStart) {
+          try {
+            this.pipController.setAutoStartEnabled(autoStart);
+            this.autoStart = autoStart;
+          } catch (error) {
+            hilog.warn(DOMAIN, TAG, 'setAutoStartEnabled failed: %{public}s', (error as BusinessError).message);
+          }
         }
+        return true;
       }
-      return true;
     }
     if (this.context === null) {
       return false;
@@ -591,6 +603,8 @@ export class PipBridge {
     this.surfaceTracker = tracker;
     this.pipNode = node;
     this.pipController = controller;
+    this.controllerWidth = width;
+    this.controllerHeight = height;
     this.bindPipEvents(controller);
     this.autoStart = autoStart;
     try {
@@ -599,6 +613,40 @@ export class PipBridge {
       hilog.warn(DOMAIN, TAG, 'setAutoStartEnabled failed: %{public}s', (error as BusinessError).message);
     }
     return true;
+  }
+
+  /** 请求比例和当前已建 window 的比例是否已经差到需要重建（2% 阈值）。 */
+  private shouldReshapeController(width: number, height: number): boolean {
+    if (this.controllerWidth <= 0 || this.controllerHeight <= 0 || width <= 0 || height <= 0) {
+      return false;
+    }
+    const current: number = this.controllerWidth / this.controllerHeight;
+    const wanted: number = width / height;
+    return Math.abs(wanted - current) / current > 0.02;
+  }
+
+  /** 收掉还没起窗的预备控制器（窗口比例不对时重建用），保留预载的 player。 */
+  private discardPreparedController(): void {
+    const controller = this.pipController;
+    this.pipController = null;
+    if (controller !== null) {
+      try {
+        controller.setAutoStartEnabled(false);
+      } catch (error) {
+        hilog.warn(DOMAIN, TAG, 'discard setAutoStartEnabled(false) failed: %{public}s', (error as BusinessError).message);
+      }
+      try {
+        controller.off('stateChange');
+        controller.off('controlEvent');
+      } catch (error) {
+        hilog.warn(DOMAIN, TAG, 'discard off event failed: %{public}s', (error as BusinessError).message);
+      }
+    }
+    this.releaseWindow();
+    this.prepared = false;
+    this.autoStart = false;
+    this.controllerWidth = 0;
+    this.controllerHeight = 0;
   }
 
   private disposeStaleNode(node: FrameNode): void {
@@ -1063,6 +1111,8 @@ export class PipBridge {
     this.prepared = false;
     this.started = false;
     this.autoStart = false;
+    this.controllerWidth = 0;
+    this.controllerHeight = 0;
     this.playingUrl = '';
     this.loadedUrl = '';
     this.lastEmittedActive = null;

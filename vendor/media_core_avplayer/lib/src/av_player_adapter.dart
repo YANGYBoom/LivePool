@@ -139,7 +139,9 @@ final class AvPlayerAdapter extends PlayerAdapterBase implements PlayerVideo {
     }
     await _channel.log('open: ${source.uri} headers=${source.headers?.values.keys.toList()}');
 
-    _videoSizeNotifier.value = null;
+    // 不要把上一次的画面尺寸清成 null：原生对同一路流重新 open 时未必会
+    // 立刻再报一次 size，而纹理在 size 为空时会按 16:9 兜底并铺满父容器，
+    // 竖屏流（小窗回来 retry 后）就会被横向拉伸。保留上一帧几何直到新尺寸到达。
     _buffering = false;
     _live = source.isLive;
     _prepared = Completer<void>();
@@ -234,10 +236,7 @@ final class AvPlayerAdapter extends PlayerAdapterBase implements PlayerVideo {
   Future<void> silenceNow() async {
     final playerId = _playerId;
     if (playerId == null) return;
-    await Future.wait<void>(<Future<void>>[
-      _channel.setVolume(playerId, 0),
-      _channel.pause(playerId),
-    ]);
+    await Future.wait<void>(<Future<void>>[_channel.setVolume(playerId, 0), _channel.pause(playerId)]);
   }
 
   @override
@@ -428,10 +427,7 @@ final class _AvPlayerTexture extends StatelessWidget {
                   // replaces the fallback with the exact geometry.
                   return ClipRect(
                     child: Center(
-                      child: AspectRatio(
-                        aspectRatio: 16 / 9,
-                        child: texture,
-                      ),
+                      child: AspectRatio(aspectRatio: 16 / 9, child: texture),
                     ),
                   );
                 }

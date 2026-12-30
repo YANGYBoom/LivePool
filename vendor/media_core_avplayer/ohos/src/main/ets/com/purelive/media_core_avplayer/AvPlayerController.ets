@@ -150,6 +150,12 @@ export class AvPlayerController {
       this.applyBufferSize(this.nextWidth, this.nextHeight);
     }
 
+    // 重新打开同一路流（如小窗回来 retry）时，新一次 prepared 仍会回调同一个
+    // 宽高；清掉去重基线，保证这次 size 事件能再发给 Dart。否则 Dart 侧在
+    // onOpen 清空尺寸后永远收不到新值，纹理只能按 16:9 兜底，竖屏画面被拉伸。
+    this.videoWidth = 0;
+    this.videoHeight = 0;
+
     const source = media.createMediaSourceWithUrl(request.url, headers);
     await player.setMediaSource(source);
     // stateChange('initialized') is where the surface is attached and

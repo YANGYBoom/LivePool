@@ -786,8 +786,17 @@ final class LivePlayerFacade {
     }
     final handle = _controller.handle;
     final size = handle?.combinedSnapshot.geometry.videoSize;
-    final next = size != null && size.height > size.width;
-    if (next != isVerticalVideo.value) isVerticalVideo.value = next;
+    final hasValidSize = size != null && size.width > 0 && size.height > 0;
+    // 重开流（回前台 retry / 切线路）期间新引擎的 videoSize 会短暂为空。
+    // 这时不能把方向重置成横屏：竖屏直播间会先切成 16:9 铺满、画面被拉伸，
+    // 连后续 PiP 预备也会拿到横屏比例。只有拿到正尺寸才更新方向。
+    if (hasValidSize) {
+      final next = size.height > size.width;
+      if (next != isVerticalVideo.value) {
+        AvPlayerChannel.instance.log('[pip] videoSize=${size.width}x${size.height} vertical=$next');
+        isVerticalVideo.value = next;
+      }
+    }
     final dummy =
         (size != null && isDummyVideoSize(width: size.width, height: size.height)) ||
         isAudioOnlyPlatform(_room?.platform);
@@ -797,8 +806,22 @@ final class LivePlayerFacade {
     // a room can switch between landscape and portrait, so keep feeding it:
     // otherwise the window keeps the old shape and the picture arrives with
     // black bars that the shape snap then locks in.
-    if (size != null && size.width > 0 && size.height > 0) {
-      windowsPipDriver.onVideoSize((size.width / size.height * 1000).round(), 1000);
+    if (hasValidSize) {
+      final double ratio = size.width / size.height;
+      windowsPipDriver.onVideoSize((ratio * 1000).round(), 1000);
+      // 鸿蒙小窗的窗口比例是建 PiPController 时定死的：首帧后才拿到真实尺寸时
+      // 如果和预备时用的兜底比例不同，要重新下发一次 prepare 让原生按新比例重建。
+      final double? prepared = _ohosPipPreparedAspect;
+      if (pure_platform.PlatformUtils.isOhos &&
+          prepared != null &&
+          !isInPip.value &&
+          !_closed &&
+          !_disposed &&
+          isTransportPlaying &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed &&
+          (ratio - prepared).abs() / prepared > 0.02) {
+        unawaited(prepareOhosPip());
+      }
     }
     videoGeometryState.value = _computeVideoGeometry();
   }
@@ -865,6 +888,9 @@ final class LivePlayerFacade {
   /// Flutter 播放器是否是因为让小窗出声才停的。用来区分「用户自己按了暂停」
   /// 和「小窗接管」：后者在回前台时该自动接上，前者不能替用户改主意。
   bool _ohosPipPaused = false;
+
+  /// 最近一次成功下发 PiP 预备时用的画面宽高比；首帧真实尺寸到达后据此触发重预备。
+  double? _ohosPipPreparedAspect;
 
   /// 因小窗让声而暂停的时刻：回到前台要不要重开流，取决于已经离开直播边缘多久。
   DateTime? _ohosPipPausedAt;
@@ -1101,7 +1127,8 @@ final class LivePlayerFacade {
     if (isInPip.value || isPipPreparing.value) return;
     final double ratio = currentPresentationAspectRatio;
     const int height = 1280;
-    plTrace('[pip] prepare request room=${_room?.roomId} url=${_tailUrl(url)}');
+    AvPlayerChannel.instance.log('[pip] prepare ratio=${ratio.toStringAsFixed(4)} room=${_room?.roomId}');
+    plTrace('[pip] prepare request room=${_room?.roomId} ratio=${ratio.toStringAsFixed(4)} url=${_tailUrl(url)}');
     final String? failure = await PipBridge.prepare(
       url: url,
       width: (height * ratio).round().clamp(1, 4096),
@@ -1113,6 +1140,7 @@ final class LivePlayerFacade {
       plTrace('[pip] prepare failed: $failure room=${_room?.roomId} url=${_tailUrl(url)}');
       return;
     }
+    _ohosPipPreparedAspect = ratio;
     plTrace('[pip] prepared for background auto start room=${_room?.roomId} url=${_tailUrl(url)}');
   }
 
@@ -1312,6 +1340,7 @@ final class LivePlayerFacade {
     // 不是 Flutter 播放器上：这里不显式收掉，退出直播间或换房间之后切后台，
     // 系统还会照旧起窗，而这时候既没有当前房间的地址也没有让声约定，窗口就是
     // 一片空（白屏），或者停在上一个主播的流上。
+    _ohosPipPreparedAspect = null;
     if (pure_platform.PlatformUtils.isOhos) {
       await PipBridge.stop();
       if (_ohosPipActive || isInPip.value) {
