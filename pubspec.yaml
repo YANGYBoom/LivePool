@@ -155,7 +155,11 @@ dependencies:
 
   # -------------------------- 数据存储/数据库 --------------------------
   hive_ce: ^2.20.0 # Hive本地数据库
-  hive_ce_flutter: ^2.3.3 # Hive Flutter集成
+  # [OHOS 改造] 上游 2.8.0 的 build hook 把鸿蒙（被 Flutter-OH 报成 targetOS=linux）
+  # 当 Linux 编译 AES 原生代码，DevEco clang 缺 sysroot 构建失败；vendor 副本对鸿蒙
+  # 跳过原生资产，运行时回退 Dart 实现。其余平台行为与 2.8.0 一致。
+  hive_ce_flutter:
+    path: vendor/hive_ce_flutter
   flutter_cache_manager: ^3.4.5 # 通用缓存管理
 
   # -------------------------- 文件/路径/存储 --------------------------
