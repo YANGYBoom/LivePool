@@ -41,6 +41,7 @@ import 'package:media_core_better_player/media_core_better_player.dart' show kBe
 import 'package:media_core_ijk_player/media_core_ijk_player.dart' show kIjkPlayerBackendId;
 import 'package:media_core_avplayer/media_core_avplayer.dart' show AvPlayerChannel, kAvPlayerBackendId;
 import 'package:livepool/core/platform/platform_utils.dart' as pure_platform;
+import 'package:livepool/domains/live/domain/ohos_pip_on_background.dart';
 
 final class LivePlayerFacade {
   LivePlayerFacade({
@@ -888,6 +889,13 @@ final class LivePlayerFacade {
   /// 和「小窗接管」：后者在回前台时该自动接上，前者不能替用户改主意。
   bool _ohosPipPaused = false;
 
+  /// 主播放器因为小窗接管而暂停的时刻。
+  ///
+  /// 小窗出画的是另一条原生 AVPlayer，一直跟在直播边缘；主播放器停在这一拍。
+  /// 回到前台时按离开时长决定原地恢复还是重新开流回到直播边缘（见
+  /// [_resumeAfterPip]），否则前台会永久落后小窗一个「待在小窗里多久」的差值。
+  DateTime? _ohosPipPausedAt;
+
   /// 最近一次成功下发 PiP 预备时用的画面宽高比；首帧真实尺寸到达后据此触发重预备。
   double? _ohosPipPreparedAspect;
 
@@ -1100,6 +1108,7 @@ final class LivePlayerFacade {
     // 这里提前置位小窗状态，避免 pause() 触发的预备同步把正在起的窗 stop 掉。
     _ohosPipActive = true;
     _ohosPipPaused = true;
+    _ohosPipPausedAt = DateTime.now();
     isInPip.value = true;
     try {
       await pause();
@@ -1119,6 +1128,7 @@ final class LivePlayerFacade {
     } catch (error) {
       _ohosPipActive = false;
       _ohosPipPaused = false;
+      _ohosPipPausedAt = null;
       isInPip.value = false;
       if (!_closed && !_disposed) {
         try {
@@ -1176,6 +1186,7 @@ final class LivePlayerFacade {
       isInPip.value = true;
       // 小窗自己出声音，主播放器让出来，否则两路声音会叠在一起。
       _ohosPipPaused = true;
+      _ohosPipPausedAt = DateTime.now();
       await pause();
       return;
     }
@@ -1223,15 +1234,65 @@ final class LivePlayerFacade {
     await _resumeAfterPip();
   }
 
-  /// 从小窗回到前台：原地恢复主播放器，不重新开流。
+  /// 从小窗回到前台：小窗一直在直播边缘，前台必须回到同一进度，不能停在
+  /// 进小窗那一刻的暂停点。
   ///
-  /// 重新 open 会把已缓冲的画面全部丢掉、再走一遍起播等待，用户看到的就是
-  /// 回前台重新缓冲/转圈，遇到签名地址过期还会直接弹解码失败。主播放器只是
-  /// 在小窗期间暂停，缓冲还在，直接 resume 立刻出画；小窗与前台之间那点直播
-  /// 进度差交给直播流自身追帧，不再以重连为代价。
+  /// 1. 一秒内快速进出：原地 `resume()`，省掉一次重连黑窗；
+  /// 2. 停得够久：重新开流是从直播边缘接上的唯一可靠方式（直播没有可 seek
+  ///    的目标，mpv 只会接着旧缓冲放，永久落后小窗）。重开前先让平台重新
+  ///    下发线路，避免拿过期签名地址重开直接解码失败；平台没有解析器或刷新
+  ///    失败时退回 `retry()`（恢复策略会再兜一次刷新）；都不可行才原地恢复。
   Future<void> _resumeAfterPip() async {
-    plTrace('[pip] resume from pip: plain resume');
+    final DateTime? pausedAt = _ohosPipPausedAt;
+    _ohosPipPausedAt = null;
+    final Duration away = pausedAt == null ? Duration.zero : DateTime.now().difference(pausedAt);
+    if (!shouldReopenAtLiveEdge(away)) {
+      plTrace('[pip] resume from pip: quick toggle ${away.inMilliseconds}ms, plain resume');
+      await resume();
+      return;
+    }
+    plTrace('[pip] resume from pip: reopen for live edge after ${away.inMilliseconds}ms');
+    if (await _reopenAtLiveEdgeAfterPip()) return;
+    plTrace('[pip] resume from pip: reopen unavailable, plain resume');
     await resume();
+  }
+
+  /// 回前台重新开一路流，从直播边缘接上小窗的进度。
+  ///
+  /// 返回 false 表示当前状态不允许重开（房间已关、没有提交或重开失败），
+  /// 调用方退回原地恢复。
+  Future<bool> _reopenAtLiveEdgeAfterPip() async {
+    final LiveRoom? room = _room;
+    final FacadeStreamCommit? current = commit;
+    if (_closed || _disposed || room == null || current == null) return false;
+
+    // 先刷新线路：平台直播地址多带时效签名，小窗待久了旧地址可能已过期，
+    // 直接重开旧地址就是之前「回前台弹解码失败」的来源。
+    List<PlayerSource> sources = const <PlayerSource>[];
+    if (_sourceResolver != null) {
+      try {
+        sources = await _refreshSources(_controller.sources);
+        if (sources.isNotEmpty) plTrace('[pip] live edge sources refreshed: ${sources.length}');
+      } catch (error) {
+        plTrace('[pip] live edge source refresh failed: $error');
+      }
+      if (_closed || _disposed || !identical(_room, room)) return false;
+    }
+
+    _recovery.cancelForUserAction();
+    _lastFailureReason = null;
+    hasError.value = false;
+    if (sources.isEmpty) {
+      // 没有解析器或刷新失败：沿用当前线路重新 open，地址过期由恢复策略兜底。
+      try {
+        await retry();
+        return true;
+      } catch (error) {
+        plTrace('[pip] live edge retry failed: $error');
+        return false;
+      }
+    }
+    return _startRecoveryPlay(sources, room);
   }
 
   Widget buildPiPOverlay({Widget? pictureCover}) => _PipOverlayView(
@@ -1340,6 +1401,7 @@ final class LivePlayerFacade {
     // 系统还会照旧起窗，而这时候既没有当前房间的地址也没有让声约定，窗口就是
     // 一片空（白屏），或者停在上一个主播的流上。
     _ohosPipPreparedAspect = null;
+    _ohosPipPausedAt = null;
     if (pure_platform.PlatformUtils.isOhos) {
       await PipBridge.stop();
       if (_ohosPipActive || isInPip.value) {

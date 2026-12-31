@@ -25,7 +25,7 @@ typedef AngelPluginInvoker = Future<String> Function(String function, Map<String
 ///
 /// 只做四件事：翻译入参、翻译返回值、缓存一次播放信息、把播放头挂到房间上。
 /// 所有平台差异都留在插件里——这里不写任何平台分支，否则插件体系就失去意义。
-class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
+class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher, LivePlayRecoveryResolver {
   AngelPluginLiveSite({
     required String siteId,
     required String displayName,
@@ -863,6 +863,87 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
     return <String>[url];
   }
 
+  /// 断流恢复 / 小窗回前台重开前重新取流。
+  ///
+  /// 插件下发的地址普遍带时效签名，[_playbackFor] 的 20 秒缓存只服务于打开
+  /// 直播间时那几次连着的清晰度/线路请求；恢复重开必须绕过缓存重新调
+  /// `getPlayback`，否则拿旧签名地址重开就是「解码失败」。
+  ///
+  /// 插件的 `LivePlayQuality.id` 里含播放地址哈希，地址一刷新 id 就变，所以
+  /// 不能按 id 找线路：按 `cdn` + `qn` 匹配，再优先选路径相同的那条线路。
+  @override
+  Future<LivePlayUrlResolution> resolvePlayUrlsForRecoveryRaw({
+    required LiveRoom liveroom,
+    required LivePlayQuality quality,
+  }) async {
+    final String roomId = liveroom.roomId?.trim() ?? '';
+    if (roomId.isEmpty) {
+      return LivePlayUrlResolution(urls: const <String>[], appliedQualityData: quality.selectionId);
+    }
+    final List<PluginPlaybackDto> playback = await _playbackFor(
+      roomId,
+      userId: _userIdFor(liveroom),
+      forceRefresh: true,
+    );
+    final ({PluginPlaybackLineDto line, String cdn})? picked = _pickRecoveryLine(playback, quality);
+    if (picked == null) {
+      return LivePlayUrlResolution(urls: const <String>[], appliedQualityData: quality.selectionId);
+    }
+    final String url = PluginProxyUrl.playable(picked.line.url);
+    if (url.isEmpty) {
+      return LivePlayUrlResolution(urls: const <String>[], appliedQualityData: quality.selectionId);
+    }
+    return LivePlayUrlResolution(urls: <String>[url], appliedQualityData: quality.selectionId);
+  }
+
+  /// 在重新取回的播放信息里找回当前在看的那条线路。
+  ///
+  /// 优先 `cdn` + `qn` + 路径都一致；其次只按 `cdn` + `qn`；再次同 `qn` 的
+  /// 任意线路；都没有时退回第一条可播线路（和内置平台的恢复解析器一致）。
+  ({PluginPlaybackLineDto line, String cdn})? _pickRecoveryLine(
+    List<PluginPlaybackDto> playback,
+    LivePlayQuality quality,
+  ) {
+    final Object? data = quality.data;
+    final String wantedCdn = data is Map ? '${data['cdn'] ?? ''}'.trim() : '';
+    final int? wantedQn = data is Map
+        ? (data['qn'] is int ? data['qn'] as int : int.tryParse('${data['qn'] ?? ''}'))
+        : null;
+    final String wantedPath = data is Map ? _urlPath('${data['url'] ?? ''}') : '';
+    ({PluginPlaybackLineDto line, String cdn})? sameQn;
+    ({PluginPlaybackLineDto line, String cdn})? sameCdnQn;
+    ({PluginPlaybackLineDto line, String cdn})? first;
+    for (final PluginPlaybackDto group in playback) {
+      for (final PluginPlaybackLineDto line in group.qualitys) {
+        if (!line.hasPlayableUrl) {
+          continue;
+        }
+        final ({PluginPlaybackLineDto line, String cdn}) candidate = (line: line, cdn: group.cdn);
+        first ??= candidate;
+        if (wantedQn == null || line.qn != wantedQn) {
+          continue;
+        }
+        sameQn ??= candidate;
+        if (wantedCdn.isNotEmpty && group.cdn != wantedCdn) {
+          continue;
+        }
+        sameCdnQn ??= candidate;
+        if (wantedPath.isNotEmpty && _urlPath(PluginProxyUrl.playable(line.url)) == wantedPath) {
+          return candidate;
+        }
+      }
+    }
+    return sameCdnQn ?? sameQn ?? first;
+  }
+
+  String _urlPath(String url) {
+    final String trimmed = url.trim();
+    if (trimmed.isEmpty) {
+      return '';
+    }
+    return Uri.tryParse(trimmed)?.path ?? '';
+  }
+
   /// 弹幕由插件驱动：宿主建连、插件解析帧，见 [PluginDanmaku]。
   /// `danmakuData` 里存的是房间号，`userId` 从最近一次列表/详情里取。
   @override
@@ -889,12 +970,12 @@ class AngelPluginLiveSite extends LiveSite implements LiveSiteRoomRefresher {
     }
   }
 
-  Future<List<PluginPlaybackDto>> _playbackFor(String roomId, {String? userId}) async {
+  Future<List<PluginPlaybackDto>> _playbackFor(String roomId, {String? userId, bool forceRefresh = false}) async {
     if (roomId.isEmpty) {
       return const <PluginPlaybackDto>[];
     }
     final _PlaybackCacheEntry? cached = _playbackCache[roomId];
-    if (cached != null && cached.isFresh(playbackCacheTtl)) {
+    if (!forceRefresh && cached != null && cached.isFresh(playbackCacheTtl)) {
       return cached.playback;
     }
     final List<PluginPlaybackDto> playback = await _callRoomScoped<List<PluginPlaybackDto>>(

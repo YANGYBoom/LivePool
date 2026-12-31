@@ -1,5 +1,4 @@
 import 'dart:math' as math;
-import 'dart:ui' show ImageFilter;
 
 import 'package:livepool/core/index.dart';
 import 'package:livepool/core/platform/glass_nav_bar.dart';
@@ -321,7 +320,13 @@ class _CapsuleBar extends StatelessWidget {
   }
 }
 
-/// Style C — 液态玻璃：贴边毛玻璃横栏，选中项用主色圆角滑块包住。
+/// Style C — 液态玻璃：贴边玻璃质感横栏，选中项用主色圆角滑块包住。
+///
+/// 不再用 `BackdropFilter`：底栏悬浮在会滚动的页面之上，实时背景模糊要在
+/// 每一帧对整条底栏背后的画面做一次离屏高斯模糊（sigma 18 @3x ≈ 54px），
+/// 滚动和切换页签时肉眼可见掉帧；而这里底色 alpha 本就在 0.9 以上，模糊出来
+/// 的内容几乎看不出来。现在改用接近不透明的渐变底色 + 顶部高光描边模拟玻璃，
+/// 选中滑块的阴影也去掉了模糊（改用描边提亮），整条底栏不再逐帧模糊。
 class _LiquidBar extends StatelessWidget {
   const _LiquidBar({
     required this.entries,
@@ -340,109 +345,106 @@ class _LiquidBar extends StatelessWidget {
     final ColorScheme colors = Theme.of(context).colorScheme;
     final bool dark = Theme.of(context).brightness == Brightness.dark;
     final Color idle = colors.onSurfaceVariant.withValues(alpha: 0.82);
-    return ClipRect(
-      child: BackdropFilter(
-        filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
-        child: Container(
-          decoration: BoxDecoration(
-            color: colors.surface.withValues(alpha: dark ? 0.78 : 0.86),
-            border: Border(
-              top: BorderSide(color: colors.outlineVariant.withValues(alpha: dark ? 0.2 : 0.4), width: 0.6),
-            ),
-          ),
-          padding: EdgeInsets.fromLTRB(8, 6, 8, _bottomPad(6 + bottomInset)),
-          child: Row(
-            children: [
-              for (int i = 0; i < entries.length; i++)
-                Expanded(
-                  child: Semantics(
-                    button: true,
-                    selected: i == selectedIndex,
-                    label: entries[i].label,
-                    child: GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () => onSelected(i),
-                      child: AnimatedContainer(
-                        duration: const Duration(milliseconds: 220),
-                        curve: Curves.easeOutCubic,
-                        height: 46,
-                        margin: const EdgeInsets.symmetric(horizontal: 3),
-                        decoration: BoxDecoration(
-                          color: i == selectedIndex ? colors.primary : Colors.transparent,
-                          borderRadius: BorderRadius.circular(15),
-                          boxShadow: i == selectedIndex
-                              ? <BoxShadow>[
-                                  BoxShadow(
-                                    color: colors.primary.withValues(alpha: 0.35),
-                                    blurRadius: 14,
-                                    offset: const Offset(0, 3),
-                                  ),
-                                ]
-                              : null,
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(
-                              i == selectedIndex ? entries[i].selectedIcon : entries[i].icon,
-                              size: 20,
-                              color: i == selectedIndex ? colors.onPrimary : idle,
-                            ),
-                            if (i == selectedIndex) ...<Widget>[
-                              const SizedBox(width: 5),
-                              Flexible(
-                                child: Text(
-                                  entries[i].label,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 12.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: colors.onPrimary,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
+    // 上下微微变亮的渐变 + 顶部 0.6 高光线，代替毛玻璃的折射感。
+    final Color topTint = Color.alphaBlend(
+      Colors.white.withValues(alpha: dark ? 0.06 : 0.55),
+      colors.surface,
+    );
+    final Color bottomTint = colors.surfaceContainerHigh;
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: <Color>[
+            topTint.withValues(alpha: dark ? 0.95 : 0.97),
+            bottomTint.withValues(alpha: dark ? 0.93 : 0.95),
+          ],
+        ),
+        border: Border(
+          top: BorderSide(color: colors.outlineVariant.withValues(alpha: dark ? 0.28 : 0.55), width: 0.6),
+        ),
+      ),
+      padding: EdgeInsets.fromLTRB(8, 6, 8, _bottomPad(6 + bottomInset)),
+      child: Row(
+        children: [
+          for (int i = 0; i < entries.length; i++)
+            Expanded(
+              child: Semantics(
+                button: true,
+                selected: i == selectedIndex,
+                label: entries[i].label,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => onSelected(i),
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    height: 46,
+                    margin: const EdgeInsets.symmetric(horizontal: 3),
+                    decoration: BoxDecoration(
+                      color: i == selectedIndex ? colors.primary : Colors.transparent,
+                      borderRadius: BorderRadius.circular(15),
+                      border: Border.all(
+                        color: i == selectedIndex
+                            ? colors.onPrimary.withValues(alpha: 0.22)
+                            : Colors.transparent,
+                        width: 0.8,
                       ),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          i == selectedIndex ? entries[i].selectedIcon : entries[i].icon,
+                          size: 20,
+                          color: i == selectedIndex ? colors.onPrimary : idle,
+                        ),
+                        if (i == selectedIndex) ...<Widget>[
+                          const SizedBox(width: 5),
+                          Flexible(
+                            child: Text(
+                              entries[i].label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 12.5,
+                                fontWeight: FontWeight.w700,
+                                color: colors.onPrimary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ],
                     ),
                   ),
                 ),
-            ],
-          ),
-        ),
+              ),
+            ),
+        ],
       ),
     );
   }
 }
 
-/// 夜场放映厅的底栏 dock：深色玻璃胶囊 + 居中池青多画面悬浮按钮。
+/// 夜场放映厅的底栏 dock：深色玻璃胶囊，栏目均分整条底栏。
 class _NightDockBar extends StatelessWidget {
   const _NightDockBar({
     required this.entries,
     required this.selectedIndex,
     required this.onSelected,
-    required this.onMultiview,
     required this.bottomInset,
   });
 
   final List<HomeNavEntry> entries;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
-  final VoidCallback? onMultiview;
   final double bottomInset;
 
   @override
   Widget build(BuildContext context) {
     final Color accent = Theme.of(context).colorScheme.primary;
     final Color idle = const Color(0xFF9FB0AD);
-    final bool showCenter = onMultiview != null && entries.length >= 3;
-    // 中央悬浮按钮会占掉一个「槽位」：栏目数为偶数时左右各一半，天然对称；
-    // 栏目数为奇数（如开启「站点」后 5 个）时强行插槽会让左右数量不等，
-    // 按钮偏离槽位并压到旁边栏目上（Pura X 宽屏实测）。奇数时改为栏目均分、
-    // 多画面按钮悬浮在底栏右上方（与细胶囊样式一致），彻底避开重叠。
-    final bool centerInSlot = showCenter && entries.length.isEven;
 
     Widget item(int i) {
       final bool selected = i == selectedIndex;
