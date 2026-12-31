@@ -1,5 +1,25 @@
 [
   {
+    "version": "2.1.0-build.13",
+    "title": "LivePool v2.1.0-build.13",
+    "date": "2026-12-31",
+    "github": "https://github.com/YANGYBoom/LivePool/releases/tag/v2.1.0-build.13",
+    "author": {
+      "name": "YANGYBoom",
+      "avatar": "https://avatars.githubusercontent.com/u/17266013?v=4",
+      "profile": "https://github.com/YANGYBoom"
+    },
+    "changelog": "## v2.1.0\n\n### 新增\n\n- **「我的」页重做**：身份卡下方直接显示六个分类，常用设置不用再先进入「设置」总页。重新打开时恢复上次查看的分类。\n- **跨分类搜索**：输入「定时」「刷新率」等关键词即可筛选设置，结果标注所属分类。\n- **独立设置页**：刷新率、自动助眠、开播通知、页面与卡片各有独立入口；部分条目可直接查看当前设置。\n\n### 修复与优化\n\n- **底部导航**：优化液态玻璃底栏和移动端布局。\n- **鸿蒙画中画**：修复小窗返回前台后状态不同步的问题。\n- **平台入口**：移除 LOOK 直播、niconico、Stripchat、TikTok、小红书与 YouTube。\n\n\n> 本 Release 提供的 HAP 为未签名包（release 模式构建），下载后需自行签名再安装。",
+    "files": [
+      {
+        "name": "LivePool-2.1.0-unsigned.hap",
+        "size": "55.24mb",
+        "downloads": 0,
+        "url": "https://github.com/YANGYBoom/LivePool/releases/download/v2.1.0-build.13/LivePool-2.1.0-unsigned.hap"
+      }
+    ]
+  },
+  {
     "version": "2.0.0-build.12",
     "title": "LivePool v2.0.0-build.12",
     "date": "2026-12-30",
@@ -14,7 +34,7 @@
       {
         "name": "LivePool-2.0.0-unsigned.hap",
         "size": "55.24mb",
-        "downloads": 65,
+        "downloads": 68,
         "url": "https://github.com/YANGYBoom/LivePool/releases/download/v2.0.0-build.12/LivePool-2.0.0-unsigned.hap"
       }
     ]
