@@ -138,14 +138,13 @@ MultiviewStreamResolver _resolverFor() {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  late Box<dynamic> box;
   late _FakePlayerHost host;
   late wall.MultiviewController wallController;
   late List<_FakeInterceptor> interceptors;
   late MultiviewController controller;
 
   setUpAll(() async {
-    box = await Hive.openBox<dynamic>('app_settings', bytes: Uint8List(0));
+    await Hive.openBox<dynamic>('app_settings', bytes: Uint8List(0));
     await HivePrefUtil.init();
   });
 
