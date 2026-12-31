@@ -1,6 +1,28 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:livepool/core/config/app_settings_controller.dart';
+import 'package:livepool/core/config/danmaku_settings_controller.dart';
+import 'package:livepool/core/config/volume_settings_controller.dart';
+import 'package:livepool/core/config/settings_service.dart';
+import 'package:livepool/core/config/theme_settings_controller.dart';
+import 'package:livepool/core/config/room_card_settings_controller.dart';
+import 'package:livepool/core/config/player_settings_controller.dart';
+import 'package:livepool/core/config/font_settings_controller.dart';
+import 'package:livepool/core/config/refresh_config_controller.dart';
+import 'package:livepool/core/config/page_settings_controller.dart';
+import 'package:livepool/core/config/cache_controller.dart';
+import 'package:livepool/core/config/proxy_settings_controller.dart';
+import 'package:livepool/core/config/exit_settings_controller.dart';
+import 'package:livepool/core/config/log_controller.dart';
+import 'package:livepool/core/config/window_size_controller.dart';
+import 'package:livepool/core/config/startup_controller.dart';
+import 'package:livepool/core/storage/hive_pref_util.dart';
+import 'package:hive_ce/hive.dart';
+
+import 'dart:typed_data';
+
+import 'package:livepool/get/get.dart';
 import 'package:livepool/core/models/live_room.dart';
 import 'package:livepool/domains/live/domain/playback_source_interceptor.dart';
 import 'package:livepool/domains/live/presentation/multiview/models/multiview_models.dart';
@@ -114,12 +136,42 @@ MultiviewStreamResolver _resolverFor() {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
+  late Box<dynamic> box;
   late _FakePlayerHost host;
   late wall.MultiviewController wallController;
   late List<_FakeInterceptor> interceptors;
   late MultiviewController controller;
 
+  setUpAll(() async {
+    box = await Hive.openBox<dynamic>('app_settings', bytes: Uint8List(0));
+    await HivePrefUtil.init();
+  });
+
+  tearDownAll(() async {
+    await Hive.close();
+  });
+
   setUp(() {
+    Get.reset(clearRouteBindings: false);
+    Get.testMode = true;
+    Get.put(SettingsService(), permanent: true);
+    Get.put(AppSettingsController(), permanent: true);
+    Get.put(DanmakuSettingsController(), permanent: true);
+    Get.put(VolumeSettingsController(), permanent: true);
+    Get.put(ThemeSettingsController(), permanent: true);
+    Get.put(RoomCardSettingsController(), permanent: true);
+    Get.put(PlayerSettingsController(), permanent: true);
+    Get.put(FontSettingsController(), permanent: true);
+    Get.put(RefreshConfigController(), permanent: true);
+    Get.put(PageSettingsController(), permanent: true);
+    Get.put(CacheController(), permanent: true);
+    Get.put(ProxySettingsController(), permanent: true);
+    Get.put(ExitSettingsController(), permanent: true);
+    Get.put(LogController(), permanent: true);
+    Get.put(WindowSizeController(), permanent: true);
+    Get.put(StartupController(), permanent: true);
     host = _FakePlayerHost();
     wallController = wall.MultiviewController(players: host);
     interceptors = <_FakeInterceptor>[];
@@ -139,6 +191,7 @@ void main() {
 
   tearDown(() {
     controller.onClose();
+    Get.reset(clearRouteBindings: false);
   });
 
   test('手机端默认开放 3×3 九宫格并同步底层网格容量', () async {
