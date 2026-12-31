@@ -1,13 +1,13 @@
 {
-  "version": "2.0.0",
-  "build_number": 12,
-  "version_num": 2000000,
+  "version": "2.1.0",
+  "build_number": 13,
+  "version_num": 2001000,
   "android_abis": [
     "armeabi-v7a",
     "arm64-v8a",
     "x86_64"
   ],
-  "version_desc": "version: 2.0.0\n版本更新：\n- 统一页面设计，移除经典/夜场页面设计切换，并换用新版应用图标与启动图\n- 备份新增 IPTV 数据库、录制、本地互动与浏览器下载分区，敏感分区醒目标注\n- 网络与代理支持 HTTP/SOCKS5、多配置与三通道独立选择\n- 恢复备份后缺失字体/背景自动回退；修复鸿蒙画中画、悬浮小窗与播放控制栏问题",
+  "version_desc": "version: 2.1.0\n版本更新：\n- 「我的」页重做为六分类，并记住上次查看的分类\n- 支持跨分类搜索设置，搜索结果标注所属分类\n- 刷新率、自动助眠、开播通知、页面与卡片拆分为独立设置页\n- 优化底部导航与移动端布局\n- 修复鸿蒙画中画返回前台后状态不同步\n- 移除 LOOK 直播、niconico、Stripchat、TikTok、小红书与 YouTube",
   "prerelease": false,
   "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v2.0.0-build.12",
   "platforms": {
@@ -15,7 +15,7 @@
       "version": "2.0.0",
       "build_number": 12,
       "version_num": 2000000,
-      "version_desc": "version: 2.0.0\n版本更新：\n- 统一页面设计，移除经典/夜场页面设计切换，并换用新版应用图标与启动图\n- 备份新增 IPTV 数据库、录制、本地互动与浏览器下载分区，敏感分区醒目标注\n- 网络与代理支持 HTTP/SOCKS5、多配置与三通道独立选择\n- 恢复备份后缺失字体/背景自动回退；修复鸿蒙画中画、悬浮小窗与播放控制栏问题",
+      "version_desc": "version: 2.1.0\n版本更新：\n- 「我的」页重做为六分类，并记住上次查看的分类\n- 支持跨分类搜索设置，搜索结果标注所属分类\n- 刷新率、自动助眠、开播通知、页面与卡片拆分为独立设置页\n- 优化底部导航与移动端布局\n- 修复鸿蒙画中画返回前台后状态不同步\n- 移除 LOOK 直播、niconico、Stripchat、TikTok、小红书与 YouTube",
       "prerelease": false,
       "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v2.0.0-build.12",
       "android_abis": [
@@ -28,7 +28,7 @@
       "version": "2.0.0",
       "build_number": 12,
       "version_num": 2000000,
-      "version_desc": "version: 2.0.0\n版本更新：\n- 统一页面设计，移除经典/夜场页面设计切换，并换用新版应用图标与启动图\n- 备份新增 IPTV 数据库、录制、本地互动与浏览器下载分区，敏感分区醒目标注\n- 网络与代理支持 HTTP/SOCKS5、多配置与三通道独立选择\n- 恢复备份后缺失字体/背景自动回退；修复鸿蒙画中画、悬浮小窗与播放控制栏问题",
+      "version_desc": "version: 2.1.0\n版本更新：\n- 「我的」页重做为六分类，并记住上次查看的分类\n- 支持跨分类搜索设置，搜索结果标注所属分类\n- 刷新率、自动助眠、开播通知、页面与卡片拆分为独立设置页\n- 优化底部导航与移动端布局\n- 修复鸿蒙画中画返回前台后状态不同步\n- 移除 LOOK 直播、niconico、Stripchat、TikTok、小红书与 YouTube",
       "prerelease": false,
       "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v2.0.0-build.12",
       "windows_msix_available": false
@@ -37,7 +37,7 @@
       "version": "2.0.0",
       "build_number": 12,
       "version_num": 2000000,
-      "version_desc": "version: 2.0.0\n版本更新：\n- 统一页面设计，移除经典/夜场页面设计切换，并换用新版应用图标与启动图\n- 备份新增 IPTV 数据库、录制、本地互动与浏览器下载分区，敏感分区醒目标注\n- 网络与代理支持 HTTP/SOCKS5、多配置与三通道独立选择\n- 恢复备份后缺失字体/背景自动回退；修复鸿蒙画中画、悬浮小窗与播放控制栏问题",
+      "version_desc": "version: 2.1.0\n版本更新：\n- 「我的」页重做为六分类，并记住上次查看的分类\n- 支持跨分类搜索设置，搜索结果标注所属分类\n- 刷新率、自动助眠、开播通知、页面与卡片拆分为独立设置页\n- 优化底部导航与移动端布局\n- 修复鸿蒙画中画返回前台后状态不同步\n- 移除 LOOK 直播、niconico、Stripchat、TikTok、小红书与 YouTube",
       "prerelease": false,
       "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v2.0.0-build.12"
     },
@@ -45,7 +45,7 @@
       "version": "2.0.0",
       "build_number": 12,
       "version_num": 2000000,
-      "version_desc": "version: 2.0.0\n版本更新：\n- 统一页面设计，移除经典/夜场页面设计切换，并换用新版应用图标与启动图\n- 备份新增 IPTV 数据库、录制、本地互动与浏览器下载分区，敏感分区醒目标注\n- 网络与代理支持 HTTP/SOCKS5、多配置与三通道独立选择\n- 恢复备份后缺失字体/背景自动回退；修复鸿蒙画中画、悬浮小窗与播放控制栏问题",
+      "version_desc": "version: 2.1.0\n版本更新：\n- 「我的」页重做为六分类，并记住上次查看的分类\n- 支持跨分类搜索设置，搜索结果标注所属分类\n- 刷新率、自动助眠、开播通知、页面与卡片拆分为独立设置页\n- 优化底部导航与移动端布局\n- 修复鸿蒙画中画返回前台后状态不同步\n- 移除 LOOK 直播、niconico、Stripchat、TikTok、小红书与 YouTube",
       "prerelease": false,
       "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v2.0.0-build.12"
     },
@@ -53,7 +53,7 @@
       "version": "2.0.0",
       "build_number": 12,
       "version_num": 2000000,
-      "version_desc": "version: 2.0.0\n版本更新：\n- 统一页面设计，移除经典/夜场页面设计切换，并换用新版应用图标与启动图\n- 备份新增 IPTV 数据库、录制、本地互动与浏览器下载分区，敏感分区醒目标注\n- 网络与代理支持 HTTP/SOCKS5、多配置与三通道独立选择\n- 恢复备份后缺失字体/背景自动回退；修复鸿蒙画中画、悬浮小窗与播放控制栏问题",
+      "version_desc": "version: 2.1.0\n版本更新：\n- 「我的」页重做为六分类，并记住上次查看的分类\n- 支持跨分类搜索设置，搜索结果标注所属分类\n- 刷新率、自动助眠、开播通知、页面与卡片拆分为独立设置页\n- 优化底部导航与移动端布局\n- 修复鸿蒙画中画返回前台后状态不同步\n- 移除 LOOK 直播、niconico、Stripchat、TikTok、小红书与 YouTube",
       "prerelease": false,
       "download_url": "https://github.com/YANGYBoom/LivePool/releases/tag/v2.0.0-build.12"
     }
