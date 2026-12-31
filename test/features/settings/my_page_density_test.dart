@@ -3,19 +3,21 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
+import 'package:livepool/core/config/app_settings_controller.dart';
 import 'package:livepool/core/config/danmaku_settings_controller.dart';
 import 'package:livepool/core/config/font_settings_controller.dart';
+import 'package:livepool/core/config/player_settings_controller.dart';
 import 'package:livepool/core/config/settings_service.dart';
+import 'package:livepool/core/config/theme_settings_controller.dart';
 import 'package:livepool/core/storage/hive_pref_util.dart';
 import 'package:livepool/domains/live/data/favorite_room_controller.dart';
 import 'package:livepool/domains/live/data/history_controller.dart';
 import 'package:livepool/features/settings/settings_page.dart' show MyPage;
 import 'package:livepool/get/get.dart';
-import 'package:remixicon/remixicon.dart';
 
 /// 「我的」页的版面约束。
 ///
-/// 断言一律按图标定位，不按文案：测试环境里 easy_localization 的资源包不会
+/// 断言一律按 key 定位，不按文案：测试环境里 easy_localization 的资源包不会
 /// 加载（`tr` 直接回显 key），按文案断言会误报。
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -33,14 +35,11 @@ void main() {
     await Hive.close();
   });
 
-  /// 幂等注册页面依赖的服务。
-  ///
-  /// GetMaterialApp 卸载时会清掉非 permanent 实例，所以这一步放在 pump 里
-  /// 而不是 setUp 里，每个用例进去前都重新确认一遍。
   void ensureServices() {
-    // 标题和入口行都经 AppTextStyles 取字号，它读 SettingsService.font
-    // （FontSettingsController）；后者初始化时又依赖 DanmakuSettingsController。
     if (!Get.isRegistered<SettingsService>()) Get.put(SettingsService(), permanent: true);
+    if (!Get.isRegistered<AppSettingsController>()) Get.put(AppSettingsController(), permanent: true);
+    if (!Get.isRegistered<PlayerSettingsController>()) Get.put(PlayerSettingsController(), permanent: true);
+    if (!Get.isRegistered<ThemeSettingsController>()) Get.put(ThemeSettingsController(), permanent: true);
     if (!Get.isRegistered<DanmakuSettingsController>()) {
       Get.put(DanmakuSettingsController(), permanent: true);
     }
@@ -74,76 +73,46 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets('身份卡和三格计数在 800 高的屏幕首屏内完整可见', (tester) async {
+  testWidgets('身份卡、搜索框与 3×2 分类标签在 800 高的屏幕首屏内完整可见', (tester) async {
     await pumpMyPage(tester);
 
-    // 品牌字标用 RichText 双色拼接，按富文本查找。
     final Finder brand = find.text('LivePool', findRichText: true);
     expect(brand, findsOneWidget);
-
-    // 三格计数是「关注 / 分区 / 历史」，三个 0 说明三格都渲染了，没有退化成占位符。
     expect(find.text('0'), findsNWidgets(3), reason: '三格计数没有全部渲染');
     expect(tester.getRect(brand).bottom, lessThan(800 - 40), reason: '身份卡被挤出首屏');
 
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('「常用工具」用卡片网格，不再堆五行列表', (tester) async {
-    await pumpMyPage(tester);
-
-    // 宫格里的图标不再包在 ListTile 里；用 ListTile 定位会找不到。
-    for (final IconData icon in <IconData>[Remix.settings_4_fill, Remix.links_fill, Remix.cloud_fill]) {
-      expect(
-        find.descendant(of: find.byType(InkWell), matching: find.byIcon(icon)),
-        findsWidgets,
-        reason: '宫格里缺少图标 $icon',
-      );
+    expect(find.byKey(const ValueKey<String>('my-search-field')), findsOneWidget);
+    for (final String id in <String>['playback', 'appearance', 'platform', 'interaction', 'data', 'system']) {
+      final Finder tab = find.byKey(ValueKey<String>('my-category-$id'));
+      expect(tab, findsOneWidget, reason: '分类标签 $id 没渲染');
+      expect(tester.getRect(tab).bottom, lessThan(800), reason: '分类标签 $id 被挤出首屏');
     }
+    expect(tester.takeException(), isNull);
+  });
 
-    // 工具入口不应该再出现在列表行里（AppBar 那个设置图标是 IconButton，不是 ListTile）。
-    expect(
-      find.descendant(of: find.byType(ListTile), matching: find.byIcon(Remix.cloud_fill)),
-      findsNothing,
-      reason: '工具入口还在用列表行',
-    );
+  testWidgets('分类标签排成 3×2：同一行三个、第二行在下方', (tester) async {
+    await pumpMyPage(tester);
+
+    Rect rect(String id) => tester.getRect(find.byKey(ValueKey<String>('my-category-$id')));
+    expect(rect('playback').top, closeTo(rect('appearance').top, 0.5));
+    expect(rect('appearance').top, closeTo(rect('platform').top, 0.5));
+    expect(rect('interaction').top, greaterThan(rect('playback').bottom));
+    expect(rect('data').top, closeTo(rect('interaction').top, 0.5));
+    expect(rect('system').top, closeTo(rect('interaction').top, 0.5));
 
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('平台与网络分组不再是旧版 ListTile 列表', (tester) async {
+  testWidgets('默认分类的条目紧跟在分类标题下方，且不使用 ListTile', (tester) async {
     await pumpMyPage(tester);
 
-    expect(find.byType(ListTile), findsNothing, reason: '统一后的我的页入口不再使用 ListTile');
+    expect(find.byType(ListTile), findsNothing, reason: '「我的」页条目不再使用 ListTile');
     expect(find.byKey(const ValueKey('my-page')), findsOneWidget);
 
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('平台配置排在身份卡之后、常用工具之前', (tester) async {
-    await pumpMyPage(tester);
-
-    double topOfIcon(IconData icon) {
-      final Finder entry = find.byIcon(icon);
-      expect(entry, findsOneWidget, reason: '缺少入口 $icon');
-      return tester.getRect(entry).top;
-    }
-
-    final double identity = tester.getRect(find.text('LivePool', findRichText: true)).bottom;
-    final double firstPlatform = topOfIcon(Remix.apps_2_fill);
-    expect(identity, lessThan(firstPlatform), reason: '平台配置没有排在身份卡之后');
-
-    // 三条平台入口相邻成组，中间不能夹进别的分组。
-    for (final IconData icon in <IconData>[Remix.layout_grid_fill, Remix.image_2_fill]) {
-      expect(topOfIcon(icon), greaterThan(firstPlatform), reason: '平台分组被打断了');
-    }
-
-    // 宫格在平台分组之后。ListView 懒渲染，先把宫格滚进来再比坐标。
-    await tester.drag(find.byType(ListView), const Offset(0, -400));
-    await tester.pumpAndSettle();
-
-    final Finder gridTool = find.descendant(of: find.byType(InkWell), matching: find.byIcon(Remix.cloud_fill));
-    expect(gridTool, findsWidgets, reason: '宫格没有渲染');
-    expect(tester.getRect(gridTool.first).top, greaterThan(0), reason: '宫格被滚出了视口');
+    final double lastTabBottom = tester.getRect(find.byKey(const ValueKey<String>('my-category-system'))).bottom;
+    final double firstEntryTop = tester.getRect(find.byKey(const ValueKey<String>('my-entry-video'))).top;
+    expect(firstEntryTop, greaterThan(lastTabBottom), reason: '设置列表没有排在分类标签下方');
+    expect(firstEntryTop - lastTabBottom, lessThan(120), reason: '分类标题与列表之间空得太多');
 
     expect(tester.takeException(), isNull);
   });

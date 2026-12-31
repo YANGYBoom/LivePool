@@ -7,6 +7,8 @@ import 'package:hive_ce/hive.dart';
 import 'package:livepool/core/config/app_settings_controller.dart';
 import 'package:livepool/core/config/danmaku_settings_controller.dart';
 import 'package:livepool/core/config/font_settings_controller.dart';
+import 'package:livepool/core/config/player_settings_controller.dart';
+import 'package:livepool/core/config/theme_settings_controller.dart';
 import 'package:livepool/core/index.dart';
 import 'package:livepool/core/storage/hive_pref_util.dart';
 import 'package:livepool/domains/live/data/favorite_room_controller.dart';
@@ -66,6 +68,8 @@ void main() {
   void registerServices() {
     if (!Get.isRegistered<SettingsService>()) Get.put(SettingsService(), permanent: true);
     if (!Get.isRegistered<AppSettingsController>()) Get.put(AppSettingsController(), permanent: true);
+    if (!Get.isRegistered<PlayerSettingsController>()) Get.put(PlayerSettingsController(), permanent: true);
+    if (!Get.isRegistered<ThemeSettingsController>()) Get.put(ThemeSettingsController(), permanent: true);
     if (!Get.isRegistered<DanmakuSettingsController>()) {
       Get.put(DanmakuSettingsController(), permanent: true);
     }

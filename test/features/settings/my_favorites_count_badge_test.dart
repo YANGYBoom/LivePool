@@ -3,9 +3,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hive_ce/hive.dart';
+import 'package:livepool/core/config/app_settings_controller.dart';
 import 'package:livepool/core/config/danmaku_settings_controller.dart';
 import 'package:livepool/core/config/font_settings_controller.dart';
+import 'package:livepool/core/config/player_settings_controller.dart';
 import 'package:livepool/core/config/settings_service.dart';
+import 'package:livepool/core/config/theme_settings_controller.dart';
 import 'package:livepool/core/models/live_room.dart';
 import 'package:livepool/core/storage/hive_pref_util.dart';
 import 'package:livepool/domains/live/data/favorite_room_controller.dart';
@@ -42,6 +45,9 @@ void main() {
     // AppTextStyles 读 SettingsService.font（FontSettingsController），后者
     // 初始化时依赖 DanmakuSettingsController，顺序不能颠倒。
     if (!Get.isRegistered<SettingsService>()) Get.put(SettingsService(), permanent: true);
+    if (!Get.isRegistered<AppSettingsController>()) Get.put(AppSettingsController(), permanent: true);
+    if (!Get.isRegistered<PlayerSettingsController>()) Get.put(PlayerSettingsController(), permanent: true);
+    if (!Get.isRegistered<ThemeSettingsController>()) Get.put(ThemeSettingsController(), permanent: true);
     if (!Get.isRegistered<DanmakuSettingsController>()) {
       Get.put(DanmakuSettingsController(), permanent: true);
     }
@@ -54,6 +60,7 @@ void main() {
   Future<void> pumpMyPage(WidgetTester tester, {required Size size}) async {
     await Hive.openBox<dynamic>('app_settings', bytes: Uint8List(0));
     await HivePrefUtil.init();
+    await HivePrefUtil.remove('mySettingsCategory');
     ensureServices();
 
     tester.view.devicePixelRatio = 1;
