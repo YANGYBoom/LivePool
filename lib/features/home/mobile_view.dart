@@ -146,17 +146,18 @@ class _HomeMobileViewState extends State<HomeMobileView> {
     return homeBottomNavStyleFromKey(SettingsService.to.theme.resolvedBottomNavStyle);
   }
 
-  Widget _buildCustomBar(HomeBottomNavStyle style) {
+  Widget _buildCustomBar(HomeBottomNavStyle style, double keyboardInset) {
     return Obx(() {
       final ({List<HomeNavEntry> entries, List<int> realIndexes}) data = _collectNavEntries();
       if (data.entries.length <= 1) return const SizedBox.shrink();
       int selected = data.realIndexes.indexOf(widget.index);
       if (selected == -1) selected = 0;
-      final bool multiViewEnabled = SettingsService.to.app.enableMultiView.v;
       return Positioned(
         left: 0,
         right: 0,
-        bottom: 0,
+        // 键盘弹出时 Scaffold 会把 body 高度压缩到键盘上方；底栏固定在屏幕
+        // 最底部，用负偏移抵消 body 的收缩，不能跟着键盘一起被顶上去。
+        bottom: -keyboardInset,
         child: HomeBottomNavBar(
           style: style,
           entries: data.entries,
@@ -167,7 +168,6 @@ class _HomeMobileViewState extends State<HomeMobileView> {
               widget.onDestinationSelected(data.realIndexes[virtualIndex]);
             }
           },
-          onMultiview: multiViewEnabled ? () => AppNavigator.toMultiview() : null,
         ),
       );
     });
@@ -268,7 +268,8 @@ class _HomeMobileViewState extends State<HomeMobileView> {
       return Obx(() {
         final HomeBottomNavStyle? customStyle = _resolveHomeBarStyle();
         if (customStyle != null) {
-          return Scaffold(body: Stack(children: <Widget>[widget.body, _buildCustomBar(customStyle)]));
+          final double keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+          return Scaffold(body: Stack(children: <Widget>[widget.body, _buildCustomBar(customStyle, keyboardInset)]));
         }
         return Scaffold(bottomNavigationBar: _buildMaterialBar(), body: widget.body);
       });
@@ -282,7 +283,8 @@ class _HomeMobileViewState extends State<HomeMobileView> {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted) GlassNavBar.setVisible(false);
         });
-        return Scaffold(body: Stack(children: <Widget>[widget.body, _buildCustomBar(customStyle)]));
+        final double keyboardInset = MediaQuery.viewInsetsOf(context).bottom;
+        return Scaffold(body: Stack(children: <Widget>[widget.body, _buildCustomBar(customStyle, keyboardInset)]));
       }
       if (_customBarActive) {
         _customBarActive = false;
@@ -314,7 +316,9 @@ class _HomeMobileViewState extends State<HomeMobileView> {
           visible: visible,
           isDarkTheme: dark,
           primaryColor: colors.primary,
-          barSurfaceColor: dark ? colors.surfaceContainer.withValues(alpha: 0.92) : colors.surface.withValues(alpha: 0.94),
+          barSurfaceColor: dark
+              ? colors.surfaceContainer.withValues(alpha: 0.92)
+              : colors.surface.withValues(alpha: 0.94),
           barIdleColor: colors.onSurfaceVariant.withValues(alpha: 0.82),
           barOutlineColor: colors.outlineVariant.withValues(alpha: dark ? 0.22 : 0.5),
           viewportWidth: MediaQuery.sizeOf(context).width,

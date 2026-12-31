@@ -1,53 +1,77 @@
+import 'dart:io';
+
 import 'package:remixicon/remixicon.dart';
 import 'package:livepool/get/get.dart';
+import 'package:livepool/core/consts/app_consts.dart';
 import 'package:livepool/core/index.dart';
+import 'package:livepool/core/platform/platform_utils.dart';
+import 'package:livepool/core/source_check/source_check_feature.dart';
 import 'package:livepool/domains/iptv/presentation/iptv_page.dart';
 import 'package:livepool/domains/live/data/platforms/sites.dart';
 import 'package:livepool/domains/live/presentation/history/history_page.dart';
 import 'package:livepool/domains/wallpaper/presentation/wallpaper_page.dart';
 import 'package:livepool/features/backup/backup_page.dart';
+import 'package:livepool/features/settings/pages/area_cover_mapping_page.dart';
+import 'package:livepool/features/settings/pages/asmr_sleep_settings_page.dart';
+import 'package:livepool/features/settings/pages/audience_metric_settings_page.dart';
 import 'package:livepool/features/settings/pages/cache_data_settings_page.dart';
 import 'package:livepool/features/settings/pages/general_settings_page.dart';
+import 'package:livepool/features/settings/pages/live_start_notification_settings_page.dart';
 import 'package:livepool/features/settings/pages/local_interaction_settings_page.dart';
 import 'package:livepool/features/settings/pages/navigation_settings_page.dart';
 import 'package:livepool/features/settings/pages/network_proxy_settings_page.dart';
+import 'package:livepool/features/settings/pages/pages_cards_settings_page.dart';
+import 'package:livepool/features/settings/pages/platform_area_visibility_page.dart';
+import 'package:livepool/features/settings/pages/platform_settings_page.dart';
 import 'package:livepool/features/settings/pages/player_kernel_settings_page.dart';
+import 'package:livepool/features/settings/pages/portrait_live_settings_page.dart';
+import 'package:livepool/features/settings/pages/refresh_rate_settings_page.dart';
 import 'package:livepool/features/settings/pages/refresh_settings_page.dart';
 import 'package:livepool/features/settings/pages/theme_settings_page.dart';
 import 'package:livepool/features/settings/pages/video_settings_page.dart';
 
-/// 设置项分级。
+/// 「我的」页的六个一级分类。
 ///
-/// 「基础」是日常最常用的入口，进入设置页即可见；「高级」是内核、网络、显示
-/// 这类调参入口，默认折叠在一个分组里，避免把常用项推到屏幕之外；「页脚」是
-/// 「关于」这类不需要常驻首屏、但要始终可点到的入口，固定排在整页最后。
-enum SettingsTier { basic, advanced, footer }
+/// 分类只描述「是什么、适合去哪找」，具体条目统一由 [buildSettingsCatalog]
+/// 给出。页面按分类把条目切成列表，搜索则跨全部分类过滤。
+enum SettingsCategoryId { playback, appearance, platform, interaction, data, system }
+
+class SettingsCategory {
+  const SettingsCategory({required this.id, required this.icon, required this.title, required this.description});
+
+  final SettingsCategoryId id;
+  final IconData icon;
+  final String title;
+  final String description;
+}
 
 /// 设置页上的一条入口。
 ///
-/// 条目只描述「怎么展示」和「点开去哪里」，不含任何布局：分组标题、卡片、
-/// 折叠区都由页面统一渲染，搜索与分级才能只按数据过滤而不必重写视图。
+/// [value] 返回该入口的当前值文本（例如「已开启」「省电」），由页面包在
+/// `Obx` 里渲染，读取到 Rx 时切换设置会即时刷新；返回 null 则不显示值标签。
 class SettingsEntry {
   const SettingsEntry({
     required this.id,
-    required this.group,
+    required this.category,
+    required this.categoryTitle,
     required this.icon,
     required this.title,
     required this.subtitle,
-    required this.tier,
     required this.onTap,
+    this.value,
   });
 
-  /// 稳定标识，用于测试与 key（`settings-entry-<id>`）。
+  /// 稳定标识，用于测试与 key（`my-entry-<id>`）。
   final String id;
+  final SettingsCategoryId category;
 
-  /// 所属分组标题，搜索时也参与匹配。
-  final String group;
+  /// 所属分类标题，搜索时也参与匹配。
+  final String categoryTitle;
   final IconData icon;
   final String title;
   final String subtitle;
-  final SettingsTier tier;
   final VoidCallback onTap;
+  final String Function()? value;
 
   /// 搜索匹配：标题、副标题与分组名任一命中即算，忽略大小写与首尾空格。
   bool matches(String query) {
@@ -56,172 +80,354 @@ class SettingsEntry {
     if (normalized.isEmpty) return true;
     return title.toLowerCase().contains(normalized) ||
         subtitle.toLowerCase().contains(normalized) ||
-        group.toLowerCase().contains(normalized);
+        categoryTitle.toLowerCase().contains(normalized);
   }
 }
 
-/// 构建当前设置页的全部入口（含分级与分组）。
+/// 六个分类的固定顺序与文案。
+List<SettingsCategory> buildSettingsCategories() {
+  return <SettingsCategory>[
+    SettingsCategory(
+      id: SettingsCategoryId.playback,
+      icon: Remix.play_circle_line,
+      title: i18nOr('my_category_playback', '播放体验'),
+      description: i18nOr('my_category_playback_desc', '管播放、画面和观看方式'),
+    ),
+    SettingsCategory(
+      id: SettingsCategoryId.appearance,
+      icon: Remix.contrast_2_line,
+      title: i18nOr('my_category_appearance', '外观与布局'),
+      description: i18nOr('my_category_appearance_desc', '主题、字体语言、界面布局'),
+    ),
+    SettingsCategory(
+      id: SettingsCategoryId.platform,
+      icon: Remix.apps_2_line,
+      title: i18nOr('my_category_platform', '平台与内容'),
+      description: i18nOr('my_category_platform_desc', '直播平台、分区与内容源'),
+    ),
+    SettingsCategory(
+      id: SettingsCategoryId.interaction,
+      icon: Remix.sparkling_2_line,
+      title: i18nOr('my_category_interaction', '互动与通知'),
+      description: i18nOr('my_category_interaction_desc', '本地互动、通知与常用工具'),
+    ),
+    SettingsCategory(
+      id: SettingsCategoryId.data,
+      icon: Remix.database_2_line,
+      title: i18nOr('my_category_data', '网络与数据'),
+      description: i18nOr('my_category_data_desc', '代理、缓存、记录与备份'),
+    ),
+    SettingsCategory(
+      id: SettingsCategoryId.system,
+      icon: Remix.settings_3_line,
+      title: i18nOr('my_category_system', '系统与关于'),
+      description: i18nOr('my_category_system_desc', '启动、定时、窗口与版本'),
+    ),
+  ];
+}
+
+String _themeModeShortLabel() {
+  final String mode = SettingsService.to.theme.resolvedThemeModeName;
+  return switch (mode) {
+    'Light' => i18nOr('my_val_theme_light', '浅色'),
+    'Dark' => i18nOr('my_val_theme_dark', '深色'),
+    _ => i18nOr('my_val_theme_system', '跟随系统'),
+  };
+}
+
+String _refreshRateShortLabel() {
+  return switch (SettingsService.to.app.refreshRateMode) {
+    AppRefreshRateMode.powerSaving => i18nOr('my_val_refresh_power', '省电'),
+    AppRefreshRateMode.balanced => i18nOr('my_val_refresh_balanced', '均衡'),
+    AppRefreshRateMode.performance => i18nOr('my_val_refresh_performance', '最高'),
+  };
+}
+
+String _enabledLabel(bool enabled) => enabled ? i18n('enabled') : i18n('disabled');
+
+/// 构建「我的」页的全部入口（含分类归属与当前值读取）。
 ///
-/// 每次 build 都重新生成：文案跟随语言切换，IPTV 入口跟随系统形态；条目的
-/// 跳转目标都是 const 页面，重建成本可以忽略。
+/// 每次 build 都重新生成：文案跟随语言切换，IPTV / 刷新率 / 开播提醒等入口
+/// 跟随系统形态。
 List<SettingsEntry> buildSettingsCatalog() {
-  final String viewingGroup = i18n('settings_viewing_experience');
-  final String generalGroup = i18n('general_settings');
-  final String platformGroup = i18n('settings_platform_and_network');
-  final String dataGroup = i18n('settings_app_and_data');
+  final Map<SettingsCategoryId, String> titleOf = <SettingsCategoryId, String>{
+    for (final SettingsCategory category in buildSettingsCategories()) category.id: category.title,
+  };
+  SettingsEntry entry({
+    required String id,
+    required SettingsCategoryId category,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+    String Function()? value,
+  }) {
+    return SettingsEntry(
+      id: id,
+      category: category,
+      categoryTitle: titleOf[category]!,
+      icon: icon,
+      title: title,
+      subtitle: subtitle,
+      onTap: onTap,
+      value: value,
+    );
+  }
+
+  final bool supportsRefreshRate = Platform.isAndroid || Platform.isWindows || PlatformUtils.isOhos;
 
   return <SettingsEntry>[
-    /// 观看体验：主题、视频、播放器内核、背景、刷新率与本地互动。
-    SettingsEntry(
-      id: 'theme',
-      group: viewingGroup,
-      icon: Remix.palette_line,
-      title: i18n('theme_customization'),
-      subtitle: i18n('theme_customization_desc'),
-      tier: SettingsTier.basic,
-      onTap: () => Get.to(() => const ThemeSettingsPage()),
-    ),
-    SettingsEntry(
-      id: 'background',
-      group: viewingGroup,
-      icon: Remix.image_line,
-      title: i18n('ui_background_settings'),
-      subtitle: i18n('background_entry_subtitle'),
-      tier: SettingsTier.advanced,
-      onTap: () => Get.to(() => const WallpaperPage()),
-    ),
-    SettingsEntry(
-      id: 'refresh',
-      group: viewingGroup,
-      icon: Remix.refresh_line,
-      title: i18n('refresh_settings'),
-      subtitle: i18n('refresh_settings_subtitle'),
-      tier: SettingsTier.advanced,
-      onTap: () => Get.to(() => const RefreshSettingsPage()),
-    ),
-    SettingsEntry(
+    // ---------------- 播放体验 ----------------
+    entry(
       id: 'video',
-      group: viewingGroup,
-      icon: Remix.film_line,
-      title: i18n('video'),
-      subtitle: i18n('video_desc'),
-      tier: SettingsTier.basic,
+      category: SettingsCategoryId.playback,
+      icon: Remix.play_circle_line,
+      title: i18nOr('my_entry_video_playback', '视频与播放'),
+      subtitle: i18nOr('my_entry_video_playback_desc', '自动全屏、常亮、后台播放、画中画'),
+      value: () => SettingsService.to.player.ohosPipOnBackground.v
+          ? i18nOr('my_val_pip_on', '小窗 开')
+          : i18nOr('my_val_pip_off', '小窗 关'),
       onTap: () => Get.to(() => const VideoSettingsPage()),
     ),
-    SettingsEntry(
+    entry(
       id: 'player_kernel',
-      group: viewingGroup,
+      category: SettingsCategoryId.playback,
       icon: Remix.cpu_line,
-      title: i18n('player_kernel'),
-      subtitle: i18n('player_kernel_desc'),
-      tier: SettingsTier.advanced,
+      title: i18nOr('my_entry_player_kernel', '播放器内核'),
+      subtitle: i18nOr('my_entry_player_kernel_desc', '内核切换、硬解、超分、MPV 高级'),
       onTap: () => Get.to(() => const PlayerKernelSettingsPage()),
     ),
-    SettingsEntry(
-      id: 'local_interaction',
-      group: viewingGroup,
-      icon: Icons.auto_awesome_rounded,
-      title: i18n('local_interaction_title'),
-      subtitle: i18n('local_interaction_settings_desc'),
-      tier: SettingsTier.advanced,
-      onTap: () => Get.to(() => const LocalInteractionSettingsPage()),
+    entry(
+      id: 'portrait_live',
+      category: SettingsCategoryId.playback,
+      icon: Remix.smartphone_line,
+      title: i18nOr('portrait_live_settings', '竖屏直播适配'),
+      subtitle: i18nOr('my_entry_portrait_live_desc', '自动识别横竖屏，统一三种画面显示'),
+      value: () => _enabledLabel(SettingsService.to.player.enablePortraitStreamAdaptation.v),
+      onTap: () => Get.to(() => const PortraitLiveSettingsPage()),
     ),
+    entry(
+      id: 'audience_metric',
+      category: SettingsCategoryId.playback,
+      icon: Remix.group_line,
+      title: i18nOr('my_entry_audience_metric', '观看数据口径'),
+      subtitle: i18nOr('my_entry_audience_metric_desc', '热度还是真实在线人数，按平台设'),
+      value: () => SettingsService.to.app.preferRealOnlineCounts.v
+          ? i18nOr('my_val_real_online', '真实人数')
+          : i18nOr('my_val_platform_heat', '平台热度'),
+      onTap: () => Get.to(() => const AudienceMetricSettingsPage()),
+    ),
+    if (Platform.isAndroid)
+      entry(
+        id: 'asmr_sleep',
+        category: SettingsCategoryId.playback,
+        icon: Remix.moon_clear_line,
+        title: i18nOr('my_entry_asmr_sleep', '自动助眠'),
+        subtitle: i18nOr('my_entry_asmr_sleep_desc', '进入新直播间自动纯音频并定时停止'),
+        value: () => _enabledLabel(SettingsService.to.app.enableAsmrSleepMode.v),
+        onTap: () => Get.to(() => const AsmrSleepSettingsPage()),
+      ),
 
-    /// 通用设置：这两页在 84cc578「设置升为底栏页签」重构时丢了入口，
-    /// 页面的功能还在但用户碰不到。恢复入口而不是删页面。
-    SettingsEntry(
-      id: 'general',
-      group: generalGroup,
-      icon: Remix.settings_3_line,
-      title: i18n('general'),
-      subtitle: i18n('general_desc'),
-      tier: SettingsTier.basic,
-      onTap: () => Get.to(() => const GeneralSettingsPage()),
+    // ---------------- 外观与布局 ----------------
+    entry(
+      id: 'theme',
+      category: SettingsCategoryId.appearance,
+      icon: Remix.palette_line,
+      title: i18nOr('my_entry_theme_appearance', '主题与外观'),
+      subtitle: i18nOr('my_entry_theme_appearance_desc', '主题模式、外观、主色、字体字号、语言地区'),
+      value: _themeModeShortLabel,
+      onTap: () => Get.to(() => const ThemeSettingsPage()),
     ),
-    SettingsEntry(
+    entry(
+      id: 'background',
+      category: SettingsCategoryId.appearance,
+      icon: Remix.image_line,
+      title: i18nOr('my_entry_background_wallpaper', '背景与壁纸'),
+      subtitle: i18n('background_entry_subtitle'),
+      onTap: () => Get.to(() => const WallpaperPage()),
+    ),
+    entry(
       id: 'navigation',
-      group: generalGroup,
-      icon: Remix.dashboard_3_line,
-      title: i18n('navigation_display_settings'),
-      subtitle: i18n('navigation_display_settings_desc'),
-      tier: SettingsTier.advanced,
+      category: SettingsCategoryId.appearance,
+      icon: Remix.layout_bottom_line,
+      title: i18n('bottom_nav_style_settings'),
+      subtitle: i18nOr('my_entry_navigation_desc', '导航栏样式、显示与排序'),
+      value: () => i18n(AppConsts.bottomNavStyleLabel(SettingsService.to.theme.resolvedBottomNavStyle)),
       onTap: () => Get.to(() => const NavigationSettingsPage()),
     ),
+    entry(
+      id: 'pages_cards',
+      category: SettingsCategoryId.appearance,
+      icon: Remix.layout_grid_line,
+      title: i18nOr('my_entry_pages_cards', '页面与卡片'),
+      subtitle: i18nOr('my_entry_pages_cards_desc', '房间卡片、分页交互与网格间距'),
+      onTap: () => Get.to(() => const PagesCardsSettingsPage()),
+    ),
+    if (supportsRefreshRate)
+      entry(
+        id: 'refresh_rate',
+        category: SettingsCategoryId.appearance,
+        icon: Remix.speed_up_line,
+        title: i18n('refresh_rate_mode'),
+        subtitle: i18nOr('my_entry_refresh_rate_desc', '省电 / 均衡 / 最高，弹幕帧率随之联动'),
+        value: _refreshRateShortLabel,
+        onTap: () => Get.to(() => const RefreshRateSettingsPage()),
+      ),
 
-    /// 平台与网络：改的是取流与请链路本身，属于进阶配置。
+    // ---------------- 平台与内容 ----------------
+    entry(
+      id: 'platform',
+      category: SettingsCategoryId.platform,
+      icon: Remix.apps_2_line,
+      title: i18nOr('platform_settings', '直播平台显示与授权'),
+      subtitle: i18nOr('platform_settings_desc', '修改直播平台显示'),
+      onTap: () => Get.to(() => const PlatformSettingsPage()),
+    ),
+    entry(
+      id: 'area_visibility',
+      category: SettingsCategoryId.platform,
+      icon: Remix.layout_grid_line,
+      title: i18nOr('platform_area_visibility', '直播平台分区管理'),
+      subtitle: i18nOr('platform_area_visibility_desc', '按平台分组，显隐指定分区'),
+      onTap: () => Get.to(() => const PlatformAreaVisibilityPage()),
+    ),
+    entry(
+      id: 'area_cover',
+      category: SettingsCategoryId.platform,
+      icon: Remix.image_2_line,
+      title: i18n('area_cover_mapping_title'),
+      subtitle: i18nOr('area_cover_mapping_subtitle', '为平台一键替换分区板块封面'),
+      onTap: () => Get.to(() => const AreaCoverMappingPage()),
+    ),
     if (Sites.supportsIptv)
-      SettingsEntry(
+      entry(
         id: 'iptv',
-        group: platformGroup,
+        category: SettingsCategoryId.platform,
         icon: Remix.tv_line,
         title: i18n('iptv_settings'),
         subtitle: i18n('manage_iptv_sources'),
-        tier: SettingsTier.advanced,
         onTap: () => Get.to(() => const IptvPage()),
       ),
-    SettingsEntry(
+    if (SourceCheckFeature.enabled)
+      entry(
+        id: 'source_check',
+        category: SettingsCategoryId.platform,
+        icon: Remix.radar_line,
+        title: i18n('source_check_title'),
+        subtitle: i18nOr('my_entry_source_check_desc', '检测直播源可用性与延迟'),
+        onTap: () => Get.toNamed(RoutePath.kSourceCheck),
+      ),
+    entry(
+      id: 'refresh',
+      category: SettingsCategoryId.platform,
+      icon: Remix.refresh_line,
+      title: i18n('refresh_settings'),
+      subtitle: i18n('refresh_settings_subtitle'),
+      onTap: () => Get.to(() => const RefreshSettingsPage()),
+    ),
+
+    // ---------------- 互动与通知 ----------------
+    entry(
+      id: 'local_interaction',
+      category: SettingsCategoryId.interaction,
+      icon: Icons.auto_awesome_rounded,
+      title: i18n('local_interaction_title'),
+      subtitle: i18n('local_interaction_settings_desc'),
+      onTap: () => Get.to(() => const LocalInteractionSettingsPage()),
+    ),
+    if (PlatformUtils.isOhos)
+      entry(
+        id: 'live_notification',
+        category: SettingsCategoryId.interaction,
+        icon: Remix.notification_3_line,
+        title: i18n('live_start_notification'),
+        subtitle: i18n('live_start_notification_subtitle'),
+        value: () => _enabledLabel(SettingsService.to.app.enableLiveStartNotification.v),
+        onTap: () => Get.to(() => const LiveStartNotificationSettingsPage()),
+      ),
+    entry(
+      id: 'third_party_auth',
+      category: SettingsCategoryId.interaction,
+      icon: Remix.user_settings_line,
+      title: i18n('third_party_auth'),
+      subtitle: i18nOr('my_entry_third_party_auth_desc', '平台账号登录与授权管理'),
+      onTap: () => Get.toNamed(RoutePath.kSettingsAccount),
+    ),
+    entry(
+      id: 'open_link',
+      category: SettingsCategoryId.interaction,
+      icon: Remix.links_line,
+      title: i18n('open_link'),
+      subtitle: i18nOr('my_entry_open_link_desc', '通过链接打开直播间或页面'),
+      onTap: () => Get.toNamed(RoutePath.kToolbox),
+    ),
+
+    // ---------------- 网络与数据 ----------------
+    entry(
       id: 'network_proxy',
-      group: platformGroup,
+      category: SettingsCategoryId.data,
       icon: Remix.global_line,
       title: i18n('custom_network_proxy'),
       subtitle: i18n('custom_network_proxy_desc'),
-      tier: SettingsTier.advanced,
       onTap: () => Get.to(() => const NetworkProxySettingsPage()),
     ),
-
-    /// 应用与数据：清理、历史、备份与「关于」，全是日常会点到的。
-    SettingsEntry(
+    entry(
       id: 'cache',
-      group: dataGroup,
+      category: SettingsCategoryId.data,
       icon: Remix.database_2_line,
       title: i18n('cache_and_data'),
       subtitle: i18n('cache_and_data_desc'),
-      tier: SettingsTier.basic,
       onTap: () => Get.to(() => const CacheDataSettingsPage()),
     ),
-    SettingsEntry(
+    entry(
       id: 'history',
-      group: dataGroup,
+      category: SettingsCategoryId.data,
       icon: Remix.history_line,
       title: i18n('history'),
       subtitle: i18n('watch_history_desc'),
-      tier: SettingsTier.basic,
       onTap: () => Get.to(() => const HistoryPage()),
     ),
-    SettingsEntry(
+    entry(
       id: 'backup',
-      group: dataGroup,
+      category: SettingsCategoryId.data,
       icon: Remix.cloud_line,
       title: i18n('backup_recover'),
       subtitle: i18n('backup_recover_desc'),
-      tier: SettingsTier.basic,
       onTap: () => Get.to(() => const BackupPage()),
     ),
-    // 「关于」页是检查更新、版本历史与开源许可的唯一入口。这几个页面只挂在
-    // /about 路由上，路由本身没有其它导航点，所以这一项必须留在设置页；
-    // 但它是"看一眼就走"的页面，排在「高级设置」下方做页脚，不占常用入口的位置。
-    SettingsEntry(
+
+    // ---------------- 系统与关于 ----------------
+    entry(
+      id: 'system',
+      category: SettingsCategoryId.system,
+      icon: Remix.settings_4_line,
+      title: i18nOr('my_entry_system_window', '系统与窗口'),
+      subtitle: i18nOr('my_entry_system_window_desc', '启动画面、定时退出与窗口设置'),
+      onTap: () => Get.to(() => const GeneralSettingsPage()),
+    ),
+    entry(
       id: 'about',
-      group: dataGroup,
+      category: SettingsCategoryId.system,
       icon: Remix.information_line,
-      title: i18n('about'),
+      title: i18nOr('my_entry_about_update', '关于与更新'),
       subtitle: i18n('about_desc'),
-      tier: SettingsTier.footer,
       onTap: () => Get.toNamed<void>(RoutePath.kAbout),
     ),
   ];
 }
 
-/// 按分组保持原始顺序把条目切开，供页面逐组渲染。
-///
-List<MapEntry<String, List<SettingsEntry>>> groupSettingsEntries(List<SettingsEntry> entries) {
-  final List<MapEntry<String, List<SettingsEntry>>> groups = <MapEntry<String, List<SettingsEntry>>>[];
-  for (final SettingsEntry entry in entries) {
-    if (groups.isNotEmpty && groups.last.key == entry.group) {
-      groups.last.value.add(entry);
-    } else {
-      groups.add(MapEntry<String, List<SettingsEntry>>(entry.group, <SettingsEntry>[entry]));
-    }
+/// 按分类顺序把条目切开，供页面逐类渲染；空分类不返回。
+List<MapEntry<SettingsCategoryId, List<SettingsEntry>>> groupSettingsEntriesByCategory(
+  List<SettingsCategory> categories,
+  List<SettingsEntry> entries,
+) {
+  final List<MapEntry<SettingsCategoryId, List<SettingsEntry>>> groups =
+      <MapEntry<SettingsCategoryId, List<SettingsEntry>>>[];
+  for (final SettingsCategory category in categories) {
+    final List<SettingsEntry> items = entries
+        .where((SettingsEntry entry) => entry.category == category.id)
+        .toList(growable: false);
+    if (items.isNotEmpty) groups.add(MapEntry<SettingsCategoryId, List<SettingsEntry>>(category.id, items));
   }
   return groups;
 }

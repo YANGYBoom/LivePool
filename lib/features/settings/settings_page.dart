@@ -1,40 +1,83 @@
 import 'dart:async';
 
-import 'package:remixicon/remixicon.dart';
 import 'package:livepool/core/index.dart';
 import 'package:livepool/core/platform/glass_nav_bar.dart';
-import 'package:livepool/core/source_check/source_check_feature.dart';
-import 'package:livepool/domains/live/presentation/history/history_page.dart';
+import 'package:livepool/core/storage/hive_pref_util.dart';
 import 'package:livepool/domains/live/data/favorite_room_controller.dart';
 import 'package:livepool/domains/live/data/history_controller.dart';
-import 'package:livepool/features/backup/backup_page.dart';
-import 'package:livepool/features/settings/widgets/angel_plugin_unlock_trigger.dart';
+import 'package:livepool/domains/live/presentation/history/history_page.dart';
 import 'package:livepool/features/settings/settings_catalog.dart';
-import 'package:livepool/core/storage/hive_pref_util.dart';
-import 'package:livepool/features/settings/pages/area_cover_mapping_page.dart';
-import 'package:livepool/features/settings/pages/local_config_preview_page.dart';
-import 'package:livepool/features/settings/pages/platform_settings_page.dart';
-import 'package:livepool/features/settings/pages/platform_area_visibility_page.dart';
+import 'package:livepool/features/settings/widgets/angel_plugin_unlock_trigger.dart';
 
-/// 常用工具入口数据：我的页两列工具卡使用。
-class _MyToolEntry {
-  final IconData icon;
-  final String title;
-  final VoidCallback onTap;
+/// 统一页面设计的「我的」页：身份卡保持现版本样式，下面依次是全局搜索、
+/// 3×2 分类标签和当前分类的设置列表。
+class _MyPageBody extends StatefulWidget {
+  const _MyPageBody();
 
-  const _MyToolEntry({required this.icon, required this.title, required this.onTap});
+  @override
+  State<_MyPageBody> createState() => _MyPageBodyState();
 }
 
-/// 统一页面设计的「我的」页：沿用夜场布局骨架（大标题、身份卡、三列平台 bento、
-/// 两列工具卡），配色随当前浅色 / 深色主题切换。
-class _MyPageBody extends StatelessWidget {
-  const _MyPageBody();
+class _MyPageBodyState extends State<_MyPageBody> {
+  /// 记住上次停留的分类，下次打开「我的」直接回到这里。
+  static const String categoryPrefKey = 'mySettingsCategory';
+
+  final TextEditingController _searchController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
+  String _query = '';
+  SettingsCategoryId _selectedCategory = SettingsCategoryId.playback;
+
+  @override
+  void initState() {
+    super.initState();
+    final String? stored = HivePrefUtil.getString(categoryPrefKey);
+    if (stored != null) {
+      for (final SettingsCategoryId id in SettingsCategoryId.values) {
+        if (id.name == stored) {
+          _selectedCategory = id;
+          break;
+        }
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _selectCategory(SettingsCategoryId id) {
+    if (id == _selectedCategory) return;
+    setState(() => _selectedCategory = id);
+    unawaited(HivePrefUtil.setString(categoryPrefKey, id.name));
+    if (_scrollController.hasClients) {
+      _scrollController.animateTo(0, duration: const Duration(milliseconds: 180), curve: Curves.easeOutCubic);
+    }
+  }
+
+  void _clearSearch() {
+    _searchController.clear();
+    setState(() => _query = '');
+  }
 
   @override
   Widget build(BuildContext context) {
     final ThemeData theme = Theme.of(context);
     final ColorScheme colors = theme.colorScheme;
     final bool isDark = theme.brightness == Brightness.dark;
+    final List<SettingsCategory> categories = buildSettingsCategories();
+    final List<SettingsEntry> entries = buildSettingsCatalog();
+    final bool searching = _query.trim().isNotEmpty;
+    final SettingsCategory selectedCategory = categories.firstWhere(
+      (SettingsCategory category) => category.id == _selectedCategory,
+      orElse: () => categories.first,
+    );
+    final List<SettingsEntry> selectedEntries = entries
+        .where((SettingsEntry entry) => entry.category == selectedCategory.id)
+        .toList(growable: false);
+
     return Scaffold(
       backgroundColor: colors.surface,
       body: Stack(
@@ -63,6 +106,7 @@ class _MyPageBody extends StatelessWidget {
             bottom: false,
             child: ListView(
               key: const ValueKey('my-page'),
+              controller: _scrollController,
               physics: const LivePoolScrollPhysics(),
               padding: EdgeInsets.fromLTRB(16, 8, 16, 28 + GlassNavBar.contentInset),
               children: <Widget>[
@@ -80,64 +124,18 @@ class _MyPageBody extends StatelessWidget {
                   ),
                 ),
                 const _MyIdentityCard(),
-                const SizedBox(height: 24),
-                _MySectionTitle(i18n('settings_platform_and_network')),
-                const SizedBox(height: 10),
-                _MyPlatformGroup(
-                  children: <Widget>[
-                    _MyPlatformRow(
-                      icon: Remix.apps_2_fill,
-                      title: i18n('platform_settings'),
-                      subtitle: i18nOr('platform_settings_desc', '修改直播平台显示'),
-                      onTap: () => Get.to(() => const PlatformSettingsPage()),
-                    ),
-                    _MyPlatformRow(
-                      icon: Remix.layout_grid_fill,
-                      title: i18nOr('platform_area_visibility', '直播平台分区管理'),
-                      subtitle: i18nOr('platform_area_visibility_desc', '按平台分组，显隐指定分区'),
-                      onTap: () => Get.to(() => const PlatformAreaVisibilityPage()),
-                    ),
-                    _MyPlatformRow(
-                      icon: Remix.image_2_fill,
-                      title: i18n('area_cover_mapping_title'),
-                      subtitle: i18nOr('area_cover_mapping_subtitle', '为平台一键替换分区板块封面'),
-                      onTap: () => Get.to(() => const AreaCoverMappingPage()),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 24),
-                _MySectionTitle(i18n('my_tools')),
-                const SizedBox(height: 10),
-                _MyToolGrid(
-                  entries: <_MyToolEntry>[
-                    _MyToolEntry(
-                      icon: Remix.settings_4_fill,
-                      title: i18n('settings_title'),
-                      onTap: () => Get.to(() => const SettingsPage()),
-                    ),
-                    _MyToolEntry(
-                      icon: Remix.user_settings_fill,
-                      title: i18n('third_party_auth'),
-                      onTap: () => Get.toNamed(RoutePath.kSettingsAccount),
-                    ),
-                    if (SourceCheckFeature.enabled)
-                      _MyToolEntry(
-                        icon: Remix.radar_fill,
-                        title: i18n('source_check_title'),
-                        onTap: () => Get.toNamed(RoutePath.kSourceCheck),
-                      ),
-                    _MyToolEntry(
-                      icon: Remix.links_fill,
-                      title: i18n('open_link'),
-                      onTap: () => Get.toNamed(RoutePath.kToolbox),
-                    ),
-                    _MyToolEntry(
-                      icon: Remix.cloud_fill,
-                      title: i18n('backup_recover'),
-                      onTap: () => Get.to(() => const BackupPage()),
-                    ),
-                  ],
-                ),
+                const SizedBox(height: 14),
+                _buildSearchField(context),
+                const SizedBox(height: 12),
+                if (searching)
+                  ..._buildSearchResults(context, categories, entries)
+                else ...[
+                  _buildCategoryTabs(context, categories),
+                  const SizedBox(height: 12),
+                  _CategorySectionHeader(category: selectedCategory, count: selectedEntries.length),
+                  const SizedBox(height: 8),
+                  _MyEntryList(entries: selectedEntries),
+                ],
               ],
             ),
           ),
@@ -145,12 +143,180 @@ class _MyPageBody extends StatelessWidget {
       ),
     );
   }
+
+  /// 全局搜索：输入即过滤，跨全部分类展示命中条目，并标注所属分类。
+  Widget _buildSearchField(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+    final BorderSide border = BorderSide(color: colors.outlineVariant.withValues(alpha: 0.62));
+    return TextField(
+      key: const ValueKey('my-search-field'),
+      controller: _searchController,
+      textInputAction: TextInputAction.search,
+      onChanged: (String value) => setState(() => _query = value),
+      decoration: InputDecoration(
+        isDense: true,
+        hintText: i18nOr('my_search_hint', '搜索功能与设置，如「定时」「刷新率」'),
+        hintStyle: AppTextStyles.t13.copyWith(color: colors.onSurfaceVariant.withValues(alpha: 0.8)),
+        prefixIcon: Icon(Icons.search_rounded, size: 19, color: colors.onSurfaceVariant),
+        suffixIcon: _query.isEmpty
+            ? null
+            : IconButton(
+                key: const ValueKey('my-search-clear'),
+                tooltip: i18nOr('settings_search_clear', '清空'),
+                onPressed: _clearSearch,
+                icon: const Icon(Icons.close_rounded, size: 18),
+              ),
+        filled: true,
+        fillColor: colors.surfaceContainerLow,
+        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+        border: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: border),
+        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(13), borderSide: border),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(13),
+          borderSide: BorderSide(color: colors.primary.withValues(alpha: 0.75)),
+        ),
+      ),
+    );
+  }
+
+  /// 六个分类 3×2 平铺，全部一眼可见；选中项用主色填充。
+  Widget _buildCategoryTabs(BuildContext context, List<SettingsCategory> categories) {
+    final List<Widget> rows = <Widget>[];
+    for (int start = 0; start < categories.length; start += 3) {
+      if (rows.isNotEmpty) rows.add(const SizedBox(height: 7));
+      final List<SettingsCategory> rowItems = categories.skip(start).take(3).toList(growable: false);
+      rows.add(
+        Row(
+          children: <Widget>[
+            for (int i = 0; i < rowItems.length; i++) ...<Widget>[
+              if (i > 0) const SizedBox(width: 7),
+              Expanded(
+                child: _CategoryTab(
+                  key: ValueKey('my-category-${rowItems[i].id.name}'),
+                  title: rowItems[i].title,
+                  selected: rowItems[i].id == _selectedCategory,
+                  onTap: () => _selectCategory(rowItems[i].id),
+                ),
+              ),
+            ],
+          ],
+        ),
+      );
+    }
+    return Column(mainAxisSize: MainAxisSize.min, children: rows);
+  }
+
+  /// 搜索结果：按分类归位，基础与高级一起展示，不再折叠。
+  List<Widget> _buildSearchResults(
+    BuildContext context,
+    List<SettingsCategory> categories,
+    List<SettingsEntry> entries,
+  ) {
+    final List<SettingsEntry> matches = entries
+        .where((SettingsEntry entry) => entry.matches(_query))
+        .toList(growable: false);
+    if (matches.isEmpty) {
+      final ColorScheme colors = Theme.of(context).colorScheme;
+      return <Widget>[
+        Padding(
+          key: const ValueKey('my-search-empty'),
+          padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 16),
+          child: Column(
+            children: [
+              Icon(Icons.search_off_rounded, size: 40, color: colors.onSurfaceVariant.withValues(alpha: 0.6)),
+              const SizedBox(height: 12),
+              Text(
+                i18nOr('settings_search_empty', '没有匹配的设置项'),
+                style: AppTextStyles.t15.copyWith(color: colors.onSurface),
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 6),
+              Text(
+                i18nOr('settings_search_empty_desc', '换个关键词试试，例如「弹幕」「代理」'),
+                style: AppTextStyles.t12.copyWith(color: colors.onSurfaceVariant),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+      ];
+    }
+
+    final List<Widget> widgets = <Widget>[
+      Padding(
+        padding: const EdgeInsets.only(left: 4, top: 2, bottom: 10),
+        child: Text(
+          i18nOr('settings_search_matches', '匹配 {count} 项', args: <String, String>{'count': '${matches.length}'}),
+          style: AppTextStyles.t12.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
+        ),
+      ),
+    ];
+    for (final SettingsCategory category in categories) {
+      final List<SettingsEntry> group = matches
+          .where((SettingsEntry entry) => entry.category == category.id)
+          .toList(growable: false);
+      if (group.isEmpty) continue;
+      if (widgets.length > 1) widgets.add(const SizedBox(height: 16));
+      widgets.add(context.buildGroupTitle(category.title));
+      widgets.add(_MyEntryList(entries: group));
+    }
+    return widgets;
+  }
 }
 
-class _MySectionTitle extends StatelessWidget {
-  const _MySectionTitle(this.text);
+/// 分类标签（3×2 网格里的一格）。
+class _CategoryTab extends StatelessWidget {
+  const _CategoryTab({super.key, required this.title, required this.selected, required this.onTap});
 
-  final String text;
+  final String title;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final ColorScheme colors = Theme.of(context).colorScheme;
+    return Material(
+      clipBehavior: Clip.antiAlias,
+      color: selected ? colors.primary : colors.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(11),
+        side: BorderSide(color: selected ? colors.primary : colors.outlineVariant.withValues(alpha: 0.62), width: 0.9),
+      ),
+      child: InkWell(
+        onTap: onTap,
+        child: SizedBox(
+          height: 38,
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+                    color: selected ? colors.onPrimary : colors.onSurfaceVariant,
+                    height: 1.1,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// 当前分类的说明行：主色竖条 + 分类名 + 一句说明 + 条数。
+class _CategorySectionHeader extends StatelessWidget {
+  const _CategorySectionHeader({required this.category, required this.count});
+
+  final SettingsCategory category;
+  final int count;
 
   @override
   Widget build(BuildContext context) {
@@ -164,19 +330,35 @@ class _MySectionTitle extends StatelessWidget {
             height: 14,
             decoration: BoxDecoration(color: colors.primary, borderRadius: BorderRadius.circular(2)),
           ),
-          const SizedBox(width: 8),
-          Expanded(
+          const SizedBox(width: 7),
+          Flexible(
+            flex: 4,
             child: Text(
-              text,
+              category.title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: TextStyle(
                 fontSize: 15.5,
-                fontWeight: FontWeight.w700,
+                fontWeight: FontWeight.w800,
                 color: colors.onSurface,
-                letterSpacing: 0.2,
+                letterSpacing: 0.1,
               ),
             ),
+          ),
+          const SizedBox(width: 7),
+          Flexible(
+            flex: 6,
+            child: Text(
+              category.description,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 10.5, color: colors.onSurfaceVariant.withValues(alpha: 0.9)),
+            ),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            i18nOr('my_count_items', '{count} 项', args: <String, String>{'count': '$count'}),
+            style: TextStyle(fontSize: 10.5, color: colors.onSurfaceVariant.withValues(alpha: 0.9)),
           ),
         ],
       ),
@@ -184,7 +366,123 @@ class _MySectionTitle extends StatelessWidget {
   }
 }
 
+/// 一组入口：一张圆角卡片，内部细线分隔。
+class _MyEntryList extends StatelessWidget {
+  const _MyEntryList({required this.entries});
+
+  final List<SettingsEntry> entries;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+    final bool isDark = theme.brightness == Brightness.dark;
+    final Color dividerColor = colors.outlineVariant.withValues(alpha: isDark ? 0.5 : 0.65);
+    return Material(
+      clipBehavior: Clip.antiAlias,
+      color: colors.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: colors.outlineVariant.withValues(alpha: isDark ? 0.55 : 0.8), width: 0.9),
+      ),
+      child: Column(
+        children: <Widget>[
+          for (int i = 0; i < entries.length; i++) ...<Widget>[
+            if (i > 0) Divider(height: 1, thickness: 0.7, indent: 56, endIndent: 12, color: dividerColor),
+            _MyEntryRow(entry: entries[i]),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _MyEntryRow extends StatelessWidget {
+  const _MyEntryRow({required this.entry});
+
+  final SettingsEntry entry;
+
+  @override
+  Widget build(BuildContext context) {
+    final ThemeData theme = Theme.of(context);
+    final ColorScheme colors = theme.colorScheme;
+    final bool isDark = theme.brightness == Brightness.dark;
+    return InkWell(
+      key: ValueKey('my-entry-${entry.id}'),
+      onTap: entry.onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 10, 10, 10),
+        child: Row(
+          children: <Widget>[
+            Container(
+              width: 34,
+              height: 34,
+              decoration: BoxDecoration(
+                color: colors.primary.withValues(alpha: isDark ? 0.14 : 0.10),
+                borderRadius: BorderRadius.circular(11),
+              ),
+              child: Icon(entry.icon, size: 17, color: colors.primary),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: <Widget>[
+                  Text(
+                    entry.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600, color: colors.onSurface, height: 1.2),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    entry.subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      color: colors.onSurfaceVariant.withValues(alpha: 0.9),
+                      height: 1.2,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (entry.value != null) ...<Widget>[
+              const SizedBox(width: 8),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 82),
+                child: Obx(() {
+                  final String text = entry.value!();
+                  return Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+                    decoration: BoxDecoration(
+                      color: colors.primary.withValues(alpha: isDark ? 0.16 : 0.10),
+                      borderRadius: BorderRadius.circular(7),
+                    ),
+                    child: Text(
+                      text,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 10, fontWeight: FontWeight.w600, color: colors.primary),
+                    ),
+                  );
+                }),
+              ),
+            ],
+            const SizedBox(width: 3),
+            Icon(Icons.chevron_right_rounded, size: 18, color: colors.onSurfaceVariant.withValues(alpha: 0.55)),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// 「我的」身份卡：新版 App 图标 + Live/Pool 双色字标 + 三格数据。
+///
+/// 样式与现版本保持一致：大圆角渐变卡、64 图标、三格大数字。
 class _MyIdentityCard extends StatelessWidget {
   const _MyIdentityCard();
 
@@ -410,195 +708,7 @@ class _MyStat extends StatelessWidget {
   }
 }
 
-/// 「平台与网络」入口：一张圆角卡片内三行紧凑入口，细线分隔。
-class _MyPlatformGroup extends StatelessWidget {
-  const _MyPlatformGroup({required this.children});
-
-  final List<Widget> children;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme colors = theme.colorScheme;
-    final bool isDark = theme.brightness == Brightness.dark;
-    final Color dividerColor = colors.outlineVariant.withValues(alpha: isDark ? 0.5 : 0.65);
-    return Material(
-      clipBehavior: Clip.antiAlias,
-      color: colors.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: BorderSide(color: colors.outlineVariant.withValues(alpha: isDark ? 0.55 : 0.8), width: 0.8),
-      ),
-      child: Column(
-        children: <Widget>[
-          for (int i = 0; i < children.length; i++) ...<Widget>[
-            if (i > 0)
-              Divider(
-                height: 1,
-                thickness: 0.7,
-                indent: 58,
-                endIndent: 14,
-                color: dividerColor,
-              ),
-            children[i],
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _MyPlatformRow extends StatelessWidget {
-  const _MyPlatformRow({required this.icon, required this.title, required this.subtitle, required this.onTap});
-
-  final IconData icon;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme colors = theme.colorScheme;
-    final bool isDark = theme.brightness == Brightness.dark;
-    return InkWell(
-      onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
-        child: Row(
-          children: <Widget>[
-            Container(
-              width: 34,
-              height: 34,
-              decoration: BoxDecoration(
-                color: colors.primary.withValues(alpha: isDark ? 0.12 : 0.10),
-                borderRadius: BorderRadius.circular(11),
-              ),
-              child: Icon(icon, size: 18, color: colors.primary),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: <Widget>[
-                  Text(
-                    title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: colors.onSurface, height: 1.2),
-                  ),
-                  const SizedBox(height: 3),
-                  Text(
-                    subtitle,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: colors.onSurfaceVariant.withValues(alpha: 0.88),
-                      height: 1.2,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            Icon(Icons.chevron_right_rounded, size: 18, color: colors.onSurfaceVariant.withValues(alpha: 0.55)),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// 常用工具：两列卡片；奇数项时最后一项占满整行，避免孤零零半格。
-class _MyToolGrid extends StatelessWidget {
-  const _MyToolGrid({required this.entries});
-
-  final List<_MyToolEntry> entries;
-
-  @override
-  Widget build(BuildContext context) {
-    final List<Widget> rows = <Widget>[];
-    for (int i = 0; i < entries.length; i += 2) {
-      final _MyToolEntry first = entries[i];
-      final bool hasSecond = i + 1 < entries.length;
-      if (rows.isNotEmpty) rows.add(const SizedBox(height: 10));
-      rows.add(
-        Row(
-          children: <Widget>[
-            Expanded(child: _MyToolCard(entry: first)),
-            if (hasSecond) ...<Widget>[
-              const SizedBox(width: 10),
-              Expanded(child: _MyToolCard(entry: entries[i + 1])),
-            ],
-          ],
-        ),
-      );
-    }
-    return Column(mainAxisSize: MainAxisSize.min, children: rows);
-  }
-}
-
-class _MyToolCard extends StatelessWidget {
-  const _MyToolCard({required this.entry});
-
-  final _MyToolEntry entry;
-
-  @override
-  Widget build(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme colors = theme.colorScheme;
-    final bool isDark = theme.brightness == Brightness.dark;
-    return Material(
-      clipBehavior: Clip.antiAlias,
-      color: colors.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(17),
-        side: BorderSide(color: colors.outlineVariant.withValues(alpha: isDark ? 0.55 : 0.8), width: 0.8),
-      ),
-      child: InkWell(
-        onTap: entry.onTap,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 11, 8, 11),
-          child: Row(
-            children: <Widget>[
-              Container(
-                width: 36,
-                height: 36,
-                decoration: BoxDecoration(
-                  color: colors.primary.withValues(alpha: isDark ? 0.13 : 0.10),
-                  borderRadius: BorderRadius.circular(11),
-                ),
-                child: Icon(entry.icon, size: 18, color: colors.primary),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  entry.title,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.w600,
-                    color: colors.onSurface,
-                    height: 1.25,
-                  ),
-                ),
-              ),
-              Icon(
-                Icons.chevron_right_rounded,
-                size: 18,
-                color: colors.onSurfaceVariant.withValues(alpha: 0.55),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// Personal library and utility entry points; settings stay one route away.
+/// 个人中心入口；设置已按分类合并进本页。
 class MyPage extends StatelessWidget {
   const MyPage({super.key});
 
@@ -606,314 +716,10 @@ class MyPage extends StatelessWidget {
   Widget build(BuildContext context) => const _MyPageBody();
 }
 
-class SettingsPage extends StatefulWidget {
+/// 兼容旧路由 `/settings`：与「我的」页同一套内容。
+class SettingsPage extends StatelessWidget {
   const SettingsPage({super.key});
 
   @override
-  State<SettingsPage> createState() => _SettingsPageState();
-}
-
-class _SettingsPageState extends State<SettingsPage> {
-  /// 高级分组展开状态，默认折叠。落盘保存，用户展开一次后下次进入仍然展开。
-  static const String advancedExpandedKey = 'settingsAdvancedExpanded';
-
-  final TextEditingController _searchController = TextEditingController();
-  String _query = '';
-  late bool _advancedExpanded;
-
-  @override
-  void initState() {
-    super.initState();
-    _advancedExpanded = HivePrefUtil.getBool(advancedExpandedKey) ?? false;
-  }
-
-  @override
-  void dispose() {
-    _searchController.dispose();
-    super.dispose();
-  }
-
-  void _toggleAdvanced() {
-    setState(() => _advancedExpanded = !_advancedExpanded);
-    unawaited(HivePrefUtil.setBool(advancedExpandedKey, _advancedExpanded));
-  }
-
-  void _clearSearch() {
-    _searchController.clear();
-    setState(() => _query = '');
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final mediaQuery = MediaQuery.of(context);
-    final screenWidth = mediaQuery.size.width;
-    final scaledActionFontSize = mediaQuery.textScaler.scale(14);
-    final useCompactConfigAction = screenWidth < 520 || scaledActionFontSize > 18;
-    final configPreviewLabel = i18n('config_preview');
-    void openConfigPreview() => Get.to(() => LocalConfigPreviewPage());
-
-    final List<SettingsEntry> entries = buildSettingsCatalog();
-    final bool searching = _query.trim().isNotEmpty;
-    final List<SettingsEntry> matches = searching
-        ? entries.where((SettingsEntry entry) => entry.matches(_query)).toList(growable: false)
-        : const <SettingsEntry>[];
-    final List<SettingsEntry> basicEntries = entries
-        .where((SettingsEntry entry) => entry.tier == SettingsTier.basic)
-        .toList(growable: false);
-    final List<SettingsEntry> advancedEntries = entries
-        .where((SettingsEntry entry) => entry.tier == SettingsTier.advanced)
-        .toList(growable: false);
-    final List<SettingsEntry> footerEntries = entries
-        .where((SettingsEntry entry) => entry.tier == SettingsTier.footer)
-        .toList(growable: false);
-
-    return Scaffold(
-      appBar: LivePoolAppBar(
-        scrolledUnderElevation: screenWidth > 640 ? 0 : null,
-        title: Text(i18n('settings_title'), maxLines: 1, overflow: TextOverflow.ellipsis),
-        actions: [
-          if (useCompactConfigAction)
-            IconButton(
-              key: const ValueKey('settings-config-preview-action'),
-              tooltip: configPreviewLabel,
-              onPressed: openConfigPreview,
-              icon: const Icon(Remix.file_text_line, size: 20),
-            )
-          else
-            TextButton.icon(
-              key: const ValueKey('settings-config-preview-action'),
-              onPressed: openConfigPreview,
-              icon: const Icon(Remix.file_text_line, size: 18),
-              label: Text(configPreviewLabel, maxLines: 1, overflow: TextOverflow.ellipsis),
-            ),
-          const SizedBox(width: 8),
-        ],
-      ),
-      body: ListView(
-        physics: const LivePoolScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-        children: [
-          _buildSearchField(context),
-          const SizedBox(height: 16),
-          if (searching)
-            ..._buildSearchResults(context, matches)
-          else ...[
-            ..._buildGroupedTiles(context, basicEntries),
-            // 高级设置、页脚「关于」都按一级卡片处理，间距与同组卡片一致（8）：
-            // 4 会被上一张卡粘住，12/20 又和页面其它卡片对不上。
-            const SizedBox(height: 8),
-            _buildAdvancedSection(context, advancedEntries),
-            if (footerEntries.isNotEmpty) ...<Widget>[
-              const SizedBox(height: 8),
-              _buildFooterTiles(context, footerEntries),
-            ],
-          ],
-          const SizedBox(height: 32),
-        ],
-      ),
-    );
-  }
-
-  /// 顶部搜索框：输入即过滤，命中项跨「基础 / 高级」一起列出。
-  Widget _buildSearchField(BuildContext context) {
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme colors = theme.colorScheme;
-    final BorderSide border = BorderSide(color: colors.outlineVariant.withValues(alpha: 0.5));
-    return TextField(
-      key: const ValueKey('settings-search-field'),
-      controller: _searchController,
-      textInputAction: TextInputAction.search,
-      onChanged: (String value) => setState(() => _query = value),
-      decoration: InputDecoration(
-        isDense: true,
-        hintText: i18nOr('settings_search_hint', '搜索设置项'),
-        hintStyle: AppTextStyles.t14.copyWith(color: colors.onSurfaceVariant.withValues(alpha: 0.8)),
-        prefixIcon: Icon(Icons.search_rounded, size: 20, color: colors.onSurfaceVariant),
-        suffixIcon: _query.isEmpty
-            ? null
-            : IconButton(
-                key: const ValueKey('settings-search-clear'),
-                tooltip: i18nOr('settings_search_clear', '清空'),
-                onPressed: _clearSearch,
-                icon: const Icon(Icons.close_rounded, size: 18),
-              ),
-        filled: true,
-        fillColor: colors.surfaceContainerLow,
-        contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
-        border: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: border),
-        enabledBorder: OutlineInputBorder(borderRadius: BorderRadius.circular(14), borderSide: border),
-        focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(14),
-          borderSide: BorderSide(color: colors.primary.withValues(alpha: 0.7)),
-        ),
-      ),
-    );
-  }
-
-  /// 基础项：仍按原分组顺序渲染。
-  List<Widget> _buildGroupedTiles(BuildContext context, List<SettingsEntry> entries) {
-    final List<Widget> widgets = <Widget>[];
-    for (final MapEntry<String, List<SettingsEntry>> group in groupSettingsEntries(entries)) {
-      if (widgets.isNotEmpty) widgets.add(const SizedBox(height: 20));
-      widgets.add(context.buildGroupTitle(group.key));
-      widgets.add(
-        context.buildModernCard(<Widget>[
-          for (final SettingsEntry entry in group.value) _buildEntryTile(context, entry),
-        ]),
-      );
-    }
-    return widgets;
-  }
-
-  /// 高级分组：标题行可点击展开/收起，收起时只占一行。
-  Widget _buildAdvancedSection(BuildContext context, List<SettingsEntry> entries) {
-    final ThemeData theme = Theme.of(context);
-    final ColorScheme colors = theme.colorScheme;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        Material(
-          clipBehavior: Clip.antiAlias,
-          color: theme.cardTheme.color ?? colors.surfaceContainerLow,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.5), width: 0.6),
-          ),
-          child: ListTile(
-            key: const ValueKey('settings-advanced-toggle'),
-            horizontalTitleGap: 10,
-            minLeadingWidth: 0,
-            contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-            leading: Icon(Remix.equalizer_line, color: colors.primary, size: 22),
-            title: Text(
-              i18nOr('settings_advanced_group', '高级设置'),
-              style: AppTextStyles.t15.copyWith(fontWeight: FontWeight.w600, color: colors.onSurface),
-            ),
-            subtitle: Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Text(
-                i18nOr(
-                  'settings_advanced_group_desc',
-                  '{count} 项内核、网络与显示配置',
-                  args: <String, String>{'count': '${entries.length}'},
-                ),
-                style: AppTextStyles.t12.copyWith(color: colors.onSurfaceVariant),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ),
-            trailing: AnimatedRotation(
-              turns: _advancedExpanded ? 0.5 : 0,
-              duration: const Duration(milliseconds: 180),
-              curve: Curves.easeOutCubic,
-              child: Icon(Icons.keyboard_arrow_down_rounded, color: colors.onSurfaceVariant, size: 22),
-            ),
-            onTap: _toggleAdvanced,
-          ),
-        ),
-        if (_advancedExpanded) ...[
-          const SizedBox(height: 10),
-          // 层级靠两点表达：整体向右缩进，让子项不再与上方标题卡左右对齐；
-          // 子项共用一张卡、内部用细分隔线，而不是各自一张独立卡片——后者和
-          // 一级入口长得一模一样，看起来就没有上下级关系。
-          Padding(
-            padding: const EdgeInsets.only(left: 16),
-            child: Material(
-              clipBehavior: Clip.antiAlias,
-              color: theme.cardTheme.color ?? colors.surfaceContainerLow,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(16),
-                side: BorderSide(color: colors.outlineVariant.withValues(alpha: 0.5), width: 0.6),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: <Widget>[
-                  for (int index = 0; index < entries.length; index++) ...<Widget>[
-                    if (index > 0)
-                      Divider(
-                        height: 1,
-                        thickness: 0.6,
-                        indent: 56,
-                        color: colors.outlineVariant.withValues(alpha: 0.45),
-                      ),
-                    _buildEntryTile(context, entries[index], dense: true),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-
-  /// 搜索结果：命中项按原分组归位，基础与高级一起展示，不再折叠。
-  List<Widget> _buildSearchResults(BuildContext context, List<SettingsEntry> matches) {
-    if (matches.isEmpty) {
-      final ThemeData theme = Theme.of(context);
-      final ColorScheme colors = theme.colorScheme;
-      return <Widget>[
-        Padding(
-          key: const ValueKey('settings-search-empty'),
-          padding: const EdgeInsets.symmetric(vertical: 48, horizontal: 16),
-          child: Column(
-            children: [
-              Icon(Icons.search_off_rounded, size: 40, color: colors.onSurfaceVariant.withValues(alpha: 0.6)),
-              const SizedBox(height: 12),
-              Text(
-                i18nOr('settings_search_empty', '没有匹配的设置项'),
-                style: AppTextStyles.t15.copyWith(color: colors.onSurface),
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                i18nOr('settings_search_empty_desc', '换个关键词试试，例如「弹幕」「代理」'),
-                style: AppTextStyles.t12.copyWith(color: colors.onSurfaceVariant),
-                textAlign: TextAlign.center,
-              ),
-            ],
-          ),
-        ),
-      ];
-    }
-
-    final List<Widget> widgets = <Widget>[
-      Padding(
-        padding: const EdgeInsets.only(left: 4, top: 2, bottom: 10),
-        child: Text(
-          i18nOr('settings_search_matches', '匹配 {count} 项', args: <String, String>{'count': '${matches.length}'}),
-          style: AppTextStyles.t12.copyWith(color: Theme.of(context).colorScheme.onSurfaceVariant),
-        ),
-      ),
-    ];
-    for (final MapEntry<String, List<SettingsEntry>> group in groupSettingsEntries(matches)) {
-      if (widgets.length > 1) widgets.add(const SizedBox(height: 16));
-      widgets.add(context.buildGroupTitle(group.key));
-      widgets.add(
-        context.buildModernCard(<Widget>[
-          for (final SettingsEntry entry in group.value) _buildEntryTile(context, entry),
-        ]),
-      );
-    }
-    return widgets;
-  }
-
-  Widget _buildEntryTile(BuildContext context, SettingsEntry entry, {bool dense = false}) {
-    return context.buildTile(
-      key: ValueKey('settings-entry-${entry.id}'),
-      icon: entry.icon,
-      title: entry.title,
-      subtitle: entry.subtitle,
-      dense: dense,
-      onTap: entry.onTap,
-    );
-  }
-
-  /// 页脚入口（目前只有「关于」）：固定在「高级设置」之后，样式仍是一级入口的
-  /// 卡片，位置本身说明它不属于上面任何分组。
-  Widget _buildFooterTiles(BuildContext context, List<SettingsEntry> entries) {
-    return context.buildModernCard(<Widget>[
-      for (final SettingsEntry entry in entries) _buildEntryTile(context, entry),
-    ]);
-  }
+  Widget build(BuildContext context) => const MyPage();
 }
