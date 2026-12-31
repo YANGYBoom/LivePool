@@ -16,6 +16,14 @@
 - **鸿蒙画中画**：修复小窗返回前台后状态不同步的问题。
 - **平台入口**：移除 LOOK 直播、niconico、Stripchat、TikTok、小红书与 YouTube。
 
+### 验证
+
+- 完整回归 `flutter test`（并发 12）全部通过：1150 项；`flutter analyze lib test` 通过（仅 2 条既有 unnecessary_import 提示）。
+- 全仓回归中发现的两处陈旧测试夹具已修正：多画面测试补齐设置容器与偏好存储初始化，心心内置包测试改为校验当前的 `xiaoxinxin-1.0.10.zip`。
+- release HAP 构建成功（`BUILD_MODE=release bash tool/build_hap.sh`，versionName `2.1.0` / versionCode `13`）。
+- 归档：`build/release_assets/LivePool-2.1.0-unsigned.hap`，57921598 字节，SHA-256：`68223bb338006584f2546647dc81a2f888661324099f32abc09b5be47789f29a`。
+- 本轮只交付鸿蒙包；Android / Windows / Linux / macOS / iOS 未在本轮构建。
+
 ## v2.0.0
 
 ### 新增
