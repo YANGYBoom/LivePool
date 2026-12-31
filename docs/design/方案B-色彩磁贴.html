@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { width:1400px; background:#ECEFEE; font-family:"PingFang SC","Helvetica Neue",sans-serif; color:#1D2422; padding:38px 46px 30px; }
+  .head { display:flex; align-items:baseline; gap:16px; margin-bottom:22px; }
+  .head .tag { font-size:13px; font-weight:800; color:#fff; background:#3B6FD4; border-radius:8px; padding:4px 10px; letter-spacing:.5px;}
+  .head h1 { font-size:26px; font-weight:800; letter-spacing:-.3px; }
+  .head span { font-size:14px; color:#6E7875; }
+  .row { display:flex; gap:46px; justify-content:center; align-items:flex-start; }
+  .col { display:flex; flex-direction:column; align-items:center; }
+  .cap { font-size:13.5px; font-weight:700; color:#37423F; margin-bottom:11px; display:flex; gap:8px; align-items:center;}
+  .cap b { width:21px; height:21px; border-radius:50%; background:#1D2422; color:#fff; font-size:11.5px; display:flex; align-items:center; justify-content:center;}
+  .cap small { font-weight:400; color:#6E7875; font-size:12px; }
+  .phone { width:392px; height:828px; border-radius:40px; border:2px solid #BCC5C2; background:#F6F8F7; overflow:hidden; position:relative; box-shadow:0 16px 36px rgba(20,40,36,.11); }
+  .status { height:30px; display:flex; justify-content:space-between; padding:10px 26px 0; font-size:11px; color:#5D6865; font-weight:600; }
+  .pad { padding:0 18px; }
+  .title { font-size:30px; font-weight:800; letter-spacing:-.5px; padding:22px 4px 13px; }
+
+  .idcard { border-radius:20px; border:1px solid #D7DEDB; background:#fff; padding:14px 15px 6px; margin-bottom:14px; box-shadow:0 6px 16px rgba(20,40,36,.05); }
+  .idrow { display:flex; gap:12px; align-items:center; }
+  .appicon { width:46px; height:46px; border-radius:14px; background:#0B8F86; color:#fff; display:flex; align-items:center; justify-content:center; font-size:18px; font-weight:800; letter-spacing:-1px;}
+  .brand { font-size:19px; font-weight:800; letter-spacing:-.4px; }
+  .brand em { font-style:normal; color:#0B8F86; }
+  .sub { font-size:11px; color:#7A8481; margin-top:2px; }
+  .stats { display:flex; margin-top:11px; border-top:1px solid #E7ECEA; padding-top:7px; padding-bottom:4px;}
+  .stat { flex:1; text-align:center; }
+  .stat b { font-size:18px; font-weight:800; }
+  .stat span { font-size:10.5px; color:#7A8481; margin-left:4px; }
+
+  .search { height:42px; border-radius:13px; background:#fff; border:1px solid #D2DAD7; display:flex; align-items:center; padding:0 13px; gap:9px; color:#8A9491; font-size:13px; margin-bottom:16px; }
+  .lens { width:13px; height:13px; border:1.8px solid #8A9491; border-radius:50%; position:relative; flex:none;}
+  .lens:after { content:""; position:absolute; width:6px; height:1.8px; background:#8A9491; right:-5px; bottom:-2px; transform:rotate(45deg); }
+  .sechead { display:flex; align-items:center; justify-content:space-between; padding:0 3px 9px; }
+  .sechead b { font-size:13.5px; font-weight:700; }
+  .sechead span { font-size:11px; color:#8A9491; }
+
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:11px; }
+  .tile { border-radius:20px; padding:14px 14px 13px; height:128px; position:relative; overflow:hidden; }
+  .tile .glow { position:absolute; width:110px; height:110px; border-radius:50%; right:-34px; top:-38px; background:rgba(255,255,255,.42); }
+  .tile .ico { width:38px; height:38px; border-radius:12px; display:flex; align-items:center; justify-content:center; font-size:18px; margin-bottom:11px; color:#fff; position:relative;}
+  .tile h3 { font-size:15px; font-weight:800; position:relative; }
+  .tile p { font-size:10px; margin-top:4px; opacity:.72; line-height:1.35; position:relative; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
+  .tile .num { position:absolute; top:14px; right:13px; font-size:10px; font-weight:700; background:rgba(255,255,255,.62); border-radius:8px; padding:2px 7px; }
+
+  /* colors */
+  .c1 { background:linear-gradient(150deg,#DDF3F0,#C5EAE5); color:#083B37; } .c1 .ico{ background:#0B8F86; } .c1 .num{ color:#0B6B64; }
+  .c2 { background:linear-gradient(150deg,#E2EBFB,#CDDDF7); color:#132C5C; } .c2 .ico{ background:#3B6FD4; } .c2 .num{ color:#2A55AD; }
+  .c3 { background:linear-gradient(150deg,#EEE6FB,#DFD1F7); color:#33205E; } .c3 .ico{ background:#7A5BD6; } .c3 .num{ color:#5B3FB3; }
+  .c4 { background:linear-gradient(150deg,#FCEBDD,#F8DBC4); color:#5C2E12; } .c4 .ico{ background:#D9743B; } .c4 .num{ color:#A94F1F; }
+  .c5 { background:linear-gradient(150deg,#E1F3E8,#C9E9D6); color:#113D25; } .c5 .ico{ background:#2F8F5B; } .c5 .num{ color:#1F6E43; }
+  .c6 { background:linear-gradient(150deg,#EAEEF1,#D9E0E6); color:#29343D; } .c6 .ico{ background:#5B6770; } .c6 .num{ color:#43505A; }
+
+  /* detail */
+  .nav { height:52px; display:flex; align-items:center; padding:0 16px; gap:10px; }
+  .back { font-size:24px; color:#37423F; width:26px; line-height:1; }
+  .navtitle { font-size:16.5px; font-weight:700; }
+  .banner { height:146px; background:linear-gradient(140deg,#4A7BE0,#2A55AD); color:#fff; padding:18px 20px 0; position:relative; overflow:hidden; }
+  .banner .glow { position:absolute; width:220px; height:220px; border-radius:50%; right:-70px; top:-110px; background:rgba(255,255,255,.14); }
+  .banner .ico { width:40px; height:40px; border-radius:13px; background:rgba(255,255,255,.2); display:flex; align-items:center; justify-content:center; font-size:19px; margin-bottom:13px; }
+  .banner h2 { font-size:21px; font-weight:800; }
+  .banner p { font-size:11.5px; opacity:.85; margin-top:4px; }
+
+  .sheet { margin-top:-22px; background:#F6F8F7; border-radius:24px 24px 0 0; padding:16px 18px 0; position:relative; }
+  .list { background:#fff; border:1px solid #DCE3E0; border-radius:18px; overflow:hidden; }
+  .item { display:flex; align-items:center; gap:12px; padding:12px 13px; border-bottom:1px solid #E9EEEC; }
+  .item:last-child { border-bottom:none; }
+  .item .ico { width:36px; height:36px; border-radius:11px; background:#E2EBFB; color:#2A55AD; display:flex; align-items:center; justify-content:center; font-size:15px; flex:none;}
+  .item h4 { font-size:13.5px; font-weight:650; }
+  .item p { font-size:10.5px; color:#7A8481; margin-top:2px; }
+  .item .tx { flex:1; min-width:0; }
+  .chev { color:#A9B3B0; font-size:18px; flex:none; }
+
+  .notes { display:flex; gap:22px; margin-top:26px; justify-content:center; }
+  .note { width:410px; display:flex; gap:9px; font-size:12.5px; line-height:1.55; color:#4A5552; }
+  .note .d { flex:none; width:20px; height:20px; border-radius:6px; background:#E2EBFB; color:#2A55AD; font-weight:800; font-size:10.5px; display:flex; align-items:center; justify-content:center; margin-top:1px;}
+  .note b { color:#1D2422; }
+</style>
+</head>
+<body>
+  <div class="head">
+    <span class="tag">方案 B</span>
+    <h1>双列色彩磁贴 · 每个分类一个颜色</h1>
+    <span>靠颜色和图标快速认路，分类页延续同色头图</span>
+  </div>
+
+  <div class="row">
+    <div class="col">
+      <div class="cap"><b>1</b>「我的」首页 <small>两列磁贴，颜色即分类</small></div>
+      <div class="phone">
+        <div class="status"><span>9:41</span><span>5G ▮▮▮</span></div>
+        <div class="pad">
+          <div class="title">我的</div>
+          <div class="idcard">
+            <div class="idrow">
+              <div class="appicon">LP</div>
+              <div>
+                <div class="brand">Live<em>Pool</em></div>
+                <div class="sub">喜欢的直播，随时回来接着看</div>
+              </div>
+            </div>
+            <div class="stats">
+              <div class="stat"><b>12</b><span>关注</span></div>
+              <div class="stat"><b>5</b><span>分区</span></div>
+              <div class="stat"><b>8</b><span>历史</span></div>
+            </div>
+          </div>
+
+          <div class="search"><i class="lens"></i>搜索功能与设置</div>
+          <div class="sechead"><b>6 个分类</b><span>点磁贴进入</span></div>
+          <div class="grid">
+            <div class="tile c1">
+              <div class="glow"></div><div class="num">5 项</div>
+              <div class="ico">▶</div>
+              <h3>播放体验</h3>
+              <p>视频、内核、竖屏、助眠</p>
+            </div>
+            <div class="tile c2">
+              <div class="glow"></div><div class="num">5 项</div>
+              <div class="ico">◐</div>
+              <h3>外观与布局</h3>
+              <p>主题、背景、底栏、卡片</p>
+            </div>
+            <div class="tile c3">
+              <div class="glow"></div><div class="num">6 项</div>
+              <div class="ico">▤</div>
+              <h3>平台与内容</h3>
+              <p>平台、分区、合集、IPTV</p>
+            </div>
+            <div class="tile c4">
+              <div class="glow"></div><div class="num">4 项</div>
+              <div class="ico">✦</div>
+              <h3>互动与通知</h3>
+              <p>本地互动、开播提醒</p>
+            </div>
+            <div class="tile c5">
+              <div class="glow"></div><div class="num">4 项</div>
+              <div class="ico">▦</div>
+              <h3>网络与数据</h3>
+              <p>代理、缓存、备份</p>
+            </div>
+            <div class="tile c6">
+              <div class="glow"></div><div class="num">2 项</div>
+              <div class="ico">⚙</div>
+              <h3>系统与关于</h3>
+              <p>窗口、定时、版本</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="cap"><b>2</b>分类页 <small>主题色头图 + 白色列表</small></div>
+      <div class="phone">
+        <div class="status"><span>9:41</span><span>5G ▮▮▮</span></div>
+        <div class="nav"><div class="back">‹</div><div class="navtitle">外观与布局</div></div>
+        <div class="banner">
+          <div class="glow"></div>
+          <div class="ico">◐</div>
+          <h2>外观与布局</h2>
+          <p>主题、字体语言、背景、导航栏、卡片与刷新率</p>
+        </div>
+        <div class="sheet">
+          <div class="list">
+            <div class="item">
+              <div class="ico">◐</div>
+              <div class="tx"><h4>主题与外观</h4><p>主题模式、主题外观、主色、字体字号、语言地区</p></div>
+              <div class="chev">›</div>
+            </div>
+            <div class="item">
+              <div class="ico">▧</div>
+              <div class="tx"><h4>背景与壁纸</h4><p>壁纸、动态壁纸、纯色渐变</p></div>
+              <div class="chev">›</div>
+            </div>
+            <div class="item">
+              <div class="ico">▬</div>
+              <div class="tx"><h4>底部导航栏</h4><p>导航栏样式、显示与排序</p></div>
+              <div class="chev">›</div>
+            </div>
+            <div class="item">
+              <div class="ico">▥</div>
+              <div class="tx"><h4>页面与卡片</h4><p>房间卡片、分页交互、网格间距</p></div>
+              <div class="chev">›</div>
+            </div>
+            <div class="item">
+              <div class="ico">◒</div>
+              <div class="tx"><h4>界面刷新率</h4><p>省电 / 均衡 / 最高，弹幕帧率随档位联动</p></div>
+              <div class="chev">›</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <div class="note"><div class="d">A</div><div><b>最好认：</b>六个分类各有固定颜色和图标，熟悉后不用读字，靠颜色就能点到；和现在的浅色主题搭。</div></div>
+    <div class="note"><div class="d">B</div><div><b>风险：</b>六种彩色卡片偏活泼，和「夜场放映厅」的深炭底需要注意配色适配；磁贴上的说明字比方案 A 少。</div></div>
+    <div class="note"><div class="d">C</div><div><b>层级：</b>我的 → 分类页 → 设置页，分类页用同色头图承接，切换不突兀。</div></div>
+  </div>
+</body>
+</html>

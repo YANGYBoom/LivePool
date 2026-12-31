@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { width:1400px; background:#ECEFEE; font-family:"PingFang SC","Helvetica Neue",sans-serif; color:#1D2422; padding:38px 46px 30px; }
+  .head { display:flex; align-items:baseline; gap:16px; margin-bottom:22px; }
+  .head .tag { font-size:13px; font-weight:800; color:#fff; background:#7A5BD6; border-radius:8px; padding:4px 10px; letter-spacing:.5px;}
+  .head h1 { font-size:26px; font-weight:800; letter-spacing:-.3px; }
+  .head span { font-size:14px; color:#6E7875; }
+  .row { display:flex; gap:46px; justify-content:center; align-items:flex-start; }
+  .col { display:flex; flex-direction:column; align-items:center; }
+  .cap { font-size:13.5px; font-weight:700; color:#37423F; margin-bottom:11px; display:flex; gap:8px; align-items:center;}
+  .cap b { width:21px; height:21px; border-radius:50%; background:#1D2422; color:#fff; font-size:11.5px; display:flex; align-items:center; justify-content:center;}
+  .cap small { font-weight:400; color:#6E7875; font-size:12px; }
+  .phone { width:392px; height:828px; border-radius:40px; border:2px solid #BCC5C2; background:#F6F8F7; overflow:hidden; position:relative; box-shadow:0 16px 36px rgba(20,40,36,.11); }
+  .status { height:30px; display:flex; justify-content:space-between; padding:10px 26px 0; font-size:11px; color:#5D6865; font-weight:600; }
+  .pad { padding:0 18px; }
+  .title { font-size:30px; font-weight:800; letter-spacing:-.5px; padding:20px 4px 12px; }
+
+  /* compact identity strip */
+  .idstrip { display:flex; align-items:center; gap:11px; background:#fff; border:1px solid #D7DEDB; border-radius:17px; padding:10px 12px; margin-bottom:12px; }
+  .appicon { width:40px; height:40px; border-radius:12px; background:#0B8F86; color:#fff; display:flex; align-items:center; justify-content:center; font-size:16px; font-weight:800; letter-spacing:-1px; flex:none;}
+  .idmid { flex:1; min-width:0; }
+  .brand { font-size:15.5px; font-weight:800; letter-spacing:-.3px; }
+  .brand em { font-style:normal; color:#0B8F86; }
+  .idmeta { font-size:10px; color:#7A8481; margin-top:2px; }
+  .idmeta b { color:#2B3432; font-weight:700; }
+
+  .search { height:42px; border-radius:13px; background:#fff; border:1px solid #D2DAD7; display:flex; align-items:center; padding:0 13px; gap:9px; color:#8A9491; font-size:13px; margin-bottom:14px; }
+  .lens { width:13px; height:13px; border:1.8px solid #8A9491; border-radius:50%; position:relative; flex:none;}
+  .lens:after { content:""; position:absolute; width:6px; height:1.8px; background:#8A9491; right:-5px; bottom:-2px; transform:rotate(45deg); }
+
+  .tabs { display:flex; gap:8px; overflow:hidden; margin:0 -18px; padding:0 18px 4px; }
+  .tab { flex:none; font-size:12.5px; font-weight:600; padding:7px 13px; border-radius:12px; background:#fff; border:1px solid #D7DEDB; color:#4C5855; }
+  .tab.on { background:#1B3A37; border-color:#1B3A37; color:#fff; font-weight:700; }
+  .tabsline { font-size:10.5px; color:#98A29F; padding:8px 4px 12px; }
+
+  .sec { display:flex; align-items:baseline; gap:8px; padding:4px 4px 9px; }
+  .sec h2 { font-size:17px; font-weight:800; }
+  .sec span { font-size:11px; color:#8A9491; }
+  .list { background:#fff; border:1px solid #D7DEDB; border-radius:18px; overflow:hidden; box-shadow:0 6px 16px rgba(20,40,36,.04); }
+  .item { display:flex; align-items:center; gap:12px; padding:12px 13px; border-bottom:1px solid #E9EEEC; }
+  .item:last-child { border-bottom:none; }
+  .item .ico { width:36px; height:36px; border-radius:11px; background:#E2F2EF; color:#0B8F86; display:flex; align-items:center; justify-content:center; font-size:15px; flex:none;}
+  .item h4 { font-size:13.5px; font-weight:650; }
+  .item p { font-size:10.5px; color:#7A8481; margin-top:2px; }
+  .item .tx { flex:1; min-width:0; }
+  .chev { color:#A9B3B0; font-size:18px; flex:none; }
+
+  .bottomhint { margin:14px 4px 0; font-size:10.5px; color:#98A29F; text-align:center; }
+
+  .notes { display:flex; gap:22px; margin-top:26px; justify-content:center; }
+  .note { width:410px; display:flex; gap:9px; font-size:12.5px; line-height:1.55; color:#4A5552; }
+  .note .d { flex:none; width:20px; height:20px; border-radius:6px; background:#EEE6FB; color:#5B3FB3; font-weight:800; font-size:10.5px; display:flex; align-items:center; justify-content:center; margin-top:1px;}
+  .note b { color:#1D2422; }
+</style>
+</head>
+<body>
+  <div class="head">
+    <span class="tag">方案 C</span>
+    <h1>分类标签 · 当前页直接出列表</h1>
+    <span>不跳分类页，点标签切换列表，改设置最多两层</span>
+  </div>
+
+  <div class="row">
+    <!-- tab 1 -->
+    <div class="col">
+      <div class="cap"><b>1</b>选中「播放体验」 <small>「我的」本身就是设置中心</small></div>
+      <div class="phone">
+        <div class="status"><span>9:41</span><span>5G ▮▮▮</span></div>
+        <div class="pad">
+          <div class="title">我的</div>
+          <div class="idstrip">
+            <div class="appicon">LP</div>
+            <div class="idmid">
+              <div class="brand">Live<em>Pool</em></div>
+              <div class="idmeta"><b>12</b> 关注 · <b>5</b> 分区 · <b>8</b> 历史</div>
+            </div>
+            <div class="chev">›</div>
+          </div>
+          <div class="search"><i class="lens"></i>搜索功能与设置，如「定时」「刷新率」</div>
+
+          <div class="tabs">
+            <div class="tab on">播放体验</div>
+            <div class="tab">外观与布局</div>
+            <div class="tab">平台与内容</div>
+            <div class="tab">互动与通知</div>
+          </div>
+          <div class="tabsline">← 左右滑动查看全部 6 类</div>
+
+          <div class="sec"><h2>播放体验</h2><span>5 项 · 管播放、画面和观看方式</span></div>
+          <div class="list">
+            <div class="item">
+              <div class="ico">▣</div>
+              <div class="tx"><h4>视频与播放</h4><p>自动全屏、常亮、后台播放、画中画</p></div>
+              <div class="chev">›</div>
+            </div>
+            <div class="item">
+              <div class="ico">◈</div>
+              <div class="tx"><h4>播放器内核</h4><p>内核切换、硬解、超分、MPV 高级</p></div>
+              <div class="chev">›</div>
+            </div>
+            <div class="item">
+              <div class="ico">▯</div>
+              <div class="tx"><h4>竖屏直播适配</h4><p>自动识别横竖屏，统一三种画面显示</p></div>
+              <div class="chev">›</div>
+            </div>
+            <div class="item">
+              <div class="ico">◔</div>
+              <div class="tx"><h4>观看数据口径</h4><p>热度还是真实在线人数，按平台设</p></div>
+              <div class="chev">›</div>
+            </div>
+            <div class="item">
+              <div class="ico">☾</div>
+              <div class="tx"><h4>自动助眠</h4><p>进入新直播间自动纯音频并定时停止</p></div>
+              <div class="chev">›</div>
+            </div>
+          </div>
+          <div class="bottomhint">当前分类 5 项全部在此，固定不隐藏</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- tab 2 -->
+    <div class="col">
+      <div class="cap"><b>2</b>切到「外观与布局」 <small>同一页换内容</small></div>
+      <div class="phone">
+        <div class="status"><span>9:41</span><span>5G ▮▮▮</span></div>
+        <div class="pad">
+          <div class="title">我的</div>
+          <div class="idstrip">
+            <div class="appicon">LP</div>
+            <div class="idmid">
+              <div class="brand">Live<em>Pool</em></div>
+              <div class="idmeta"><b>12</b> 关注 · <b>5</b> 分区 · <b>8</b> 历史</div>
+            </div>
+            <div class="chev">›</div>
+          </div>
+          <div class="search"><i class="lens"></i>搜索功能与设置，如「定时」「刷新率」</div>
+
+          <div class="tabs">
+            <div class="tab">播放体验</div>
+            <div class="tab on">外观与布局</div>
+            <div class="tab">平台与内容</div>
+            <div class="tab">互动与通知</div>
+          </div>
+          <div class="tabsline">← 左右滑动查看全部 6 类</div>
+
+          <div class="sec"><h2>外观与布局</h2><span>5 项 · 主题、字体语言都在这</span></div>
+          <div class="list">
+            <div class="item">
+              <div class="ico">◐</div>
+              <div class="tx"><h4>主题与外观</h4><p>主题模式、主题外观、主色、字体字号、语言地区</p></div>
+              <div class="chev">›</div>
+            </div>
+            <div class="item">
+              <div class="ico">▧</div>
+              <div class="tx"><h4>背景与壁纸</h4><p>壁纸、动态壁纸、纯色渐变</p></div>
+              <div class="chev">›</div>
+            </div>
+            <div class="item">
+              <div class="ico">▬</div>
+              <div class="tx"><h4>底部导航栏</h4><p>导航栏样式、显示与排序</p></div>
+              <div class="chev">›</div>
+            </div>
+            <div class="item">
+              <div class="ico">▥</div>
+              <div class="tx"><h4>页面与卡片</h4><p>房间卡片、分页交互、网格间距</p></div>
+              <div class="chev">›</div>
+            </div>
+            <div class="item">
+              <div class="ico">◒</div>
+              <div class="tx"><h4>界面刷新率</h4><p>省电 / 均衡 / 最高，弹幕帧率随档位联动</p></div>
+              <div class="chev">›</div>
+            </div>
+          </div>
+          <div class="bottomhint">切换分类不跳页、不滚回顶部</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <div class="note"><div class="d">A</div><div><b>路径最短：</b>我的 → 设置页，只有两层；没有单独的分类页，改设置少点一次。</div></div>
+    <div class="note"><div class="d">B</div><div><b>首页更紧凑：</b>身份卡压成一行条，把整屏让给分类标签和列表；只是要记得左右滑还有隐藏的分类。</div></div>
+    <div class="note"><div class="d">C</div><div><b>适合：</b>希望「我的」就是设置中心，不想再多一层页面；列表样式和现在一致，改动成本也最小。</div></div>
+  </div>
+</body>
+</html>

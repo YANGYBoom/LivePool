@@ -1,0 +1,215 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { width:1400px; background:#ECEFEE; font-family:"PingFang SC","Helvetica Neue",sans-serif; color:#1D2422; padding:38px 46px 30px; }
+  .head { display:flex; align-items:baseline; gap:16px; margin-bottom:22px; }
+  .head .tag { font-size:13px; font-weight:800; color:#fff; background:#0B8F86; border-radius:8px; padding:4px 10px; letter-spacing:.5px;}
+  .head h1 { font-size:26px; font-weight:800; letter-spacing:-.3px; }
+  .head span { font-size:14px; color:#6E7875; }
+  .row { display:flex; gap:46px; justify-content:center; align-items:flex-start; }
+  .col { display:flex; flex-direction:column; align-items:center; }
+  .cap { font-size:13.5px; font-weight:700; color:#37423F; margin-bottom:11px; display:flex; gap:8px; align-items:center;}
+  .cap b { width:21px; height:21px; border-radius:50%; background:#1D2422; color:#fff; font-size:11.5px; display:flex; align-items:center; justify-content:center;}
+  .cap small { font-weight:400; color:#6E7875; font-size:12px; }
+  .phone { width:392px; height:828px; border-radius:40px; border:2px solid #BCC5C2; background:#F6F8F7; overflow:hidden; position:relative; box-shadow:0 16px 36px rgba(20,40,36,.11); }
+  .status { height:30px; display:flex; justify-content:space-between; padding:10px 26px 0; font-size:11px; color:#5D6865; font-weight:600; }
+  .pad { padding:0 18px; }
+  .title { font-size:30px; font-weight:800; letter-spacing:-.5px; padding:22px 4px 13px; }
+
+  .idcard { border-radius:20px; border:1px solid #D7DEDB; background:linear-gradient(135deg,#E9F5F3,#FFFFFF 55%); padding:14px 15px 8px; margin-bottom:14px; box-shadow:0 6px 18px rgba(11,143,134,.07); }
+  .idrow { display:flex; gap:12px; align-items:center; }
+  .appicon { width:48px; height:48px; border-radius:14px; background:#0B8F86; color:#fff; display:flex; align-items:center; justify-content:center; font-size:19px; font-weight:800; letter-spacing:-1px;}
+  .brand { font-size:20px; font-weight:800; letter-spacing:-.4px; }
+  .brand em { font-style:normal; color:#0B8F86; }
+  .sub { font-size:11px; color:#7A8481; margin-top:3px; }
+  .stats { display:flex; margin-top:12px; border-top:1px solid #E4EBE8; padding-top:8px; }
+  .stat { flex:1; text-align:center; }
+  .stat b { font-size:19px; font-weight:800; }
+  .stat span { font-size:10.5px; color:#7A8481; margin-left:4px; }
+
+  .search { height:42px; border-radius:13px; background:#fff; border:1px solid #D2DAD7; display:flex; align-items:center; padding:0 13px; gap:9px; color:#8A9491; font-size:13px; margin-bottom:15px; }
+  .lens { width:13px; height:13px; border:1.8px solid #8A9491; border-radius:50%; position:relative; flex:none;}
+  .lens:after { content:""; position:absolute; width:6px; height:1.8px; background:#8A9491; right:-5px; bottom:-2px; transform:rotate(45deg); }
+  .sechead { display:flex; align-items:center; justify-content:space-between; padding:0 3px 8px; }
+  .sechead b { font-size:13.5px; font-weight:700; }
+  .sechead span { font-size:11px; color:#8A9491; }
+
+  .cats { display:flex; flex-direction:column; gap:9px; }
+  .cat { background:#fff; border:1px solid #D7DEDB; border-radius:17px; padding:11px 12px 11px 13px; display:flex; align-items:center; gap:12px; }
+  .cat .ico { width:38px; height:38px; border-radius:12px; background:#E2F2EF; color:#0B8F86; display:flex; align-items:center; justify-content:center; font-size:18px; flex:none;}
+  .cat .mid { flex:1; min-width:0; }
+  .cat .top { display:flex; align-items:baseline; gap:8px; }
+  .cat h3 { font-size:14.5px; font-weight:700; }
+  .cat .cnt { font-size:10px; color:#93A09C; background:#F0F4F2; border-radius:7px; padding:1px 6px; font-weight:600;}
+  .cat p { font-size:10.5px; color:#7A8481; margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .chev { color:#A9B3B0; font-size:18px; flex:none; }
+
+  /* detail */
+  .nav { height:52px; display:flex; align-items:center; padding:0 16px; gap:10px; }
+  .back { font-size:24px; color:#37423F; width:26px; line-height:1; }
+  .navtitle { font-size:16.5px; font-weight:700; }
+  .hero { margin:6px 18px 14px; padding:16px 16px; border-radius:20px; background:linear-gradient(135deg,#0B8F86,#0A7B74); color:#fff; }
+  .hero .ico { width:34px; height:34px; border-radius:10px; background:rgba(255,255,255,.18); display:flex; align-items:center; justify-content:center; font-size:16px; margin-bottom:12px;}
+  .hero h2 { font-size:19px; font-weight:800; }
+  .hero p { font-size:11.5px; opacity:.86; margin-top:4px; }
+  .hero .meta { margin-top:13px; display:flex; gap:6px; }
+  .hero .pill { font-size:10px; background:rgba(255,255,255,.16); border-radius:8px; padding:3px 8px; }
+  .dhead { margin:4px 22px 8px; font-size:11.5px; font-weight:700; color:#5C6764; }
+  .list { margin:0 18px; background:#fff; border:1px solid #D7DEDB; border-radius:18px; overflow:hidden; }
+  .item { display:flex; align-items:center; gap:12px; padding:12px 13px; border-bottom:1px solid #E9EEEC; }
+  .item:last-child { border-bottom:none; }
+  .item .ico { width:36px; height:36px; border-radius:11px; background:#EEF4F2; color:#2E5A55; display:flex; align-items:center; justify-content:center; font-size:15px; flex:none;}
+  .item h4 { font-size:13.5px; font-weight:650; }
+  .item p { font-size:10.5px; color:#7A8481; margin-top:2px; }
+  .item .tx { flex:1; min-width:0; }
+  .chips { display:flex; flex-wrap:wrap; gap:5px; margin-top:6px; }
+  .chip { font-size:9.5px; color:#4B625E; background:#F0F5F3; border-radius:6px; padding:2px 6px; }
+
+  /* notes */
+  .notes { display:flex; gap:22px; margin-top:26px; justify-content:center; }
+  .note { width:410px; display:flex; gap:9px; font-size:12.5px; line-height:1.55; color:#4A5552; }
+  .note .d { flex:none; width:20px; height:20px; border-radius:6px; background:#DDF1EE; color:#0B6B64; font-weight:800; font-size:10.5px; display:flex; align-items:center; justify-content:center; margin-top:1px;}
+  .note b { color:#1D2422; }
+</style>
+</head>
+<body>
+  <div class="head">
+    <span class="tag">方案 A</span>
+    <h1>分类大卡 · 点入分类页</h1>
+    <span>第一屏只放 6 张分类卡，卡上直接写出该类里有什么</span>
+  </div>
+
+  <div class="row">
+    <!-- 我的 -->
+    <div class="col">
+      <div class="cap"><b>1</b>「我的」首页 <small>6 张分类卡一屏看全</small></div>
+      <div class="phone">
+        <div class="status"><span>9:41</span><span>5G ▮▮▮</span></div>
+        <div class="pad">
+          <div class="title">我的</div>
+          <div class="idcard">
+            <div class="idrow">
+              <div class="appicon">LP</div>
+              <div>
+                <div class="brand">Live<em>Pool</em></div>
+                <div class="sub">喜欢的直播，随时回来接着看</div>
+              </div>
+            </div>
+            <div class="stats">
+              <div class="stat"><b>12</b><span>关注</span></div>
+              <div class="stat"><b>5</b><span>分区</span></div>
+              <div class="stat"><b>8</b><span>历史</span></div>
+            </div>
+          </div>
+
+          <div class="search"><i class="lens"></i>搜索功能与设置，如「定时」「刷新率」</div>
+
+          <div class="sechead"><b>功能分类</b><span>共 26 项</span></div>
+          <div class="cats">
+            <div class="cat">
+              <div class="ico">▶</div>
+              <div class="mid">
+                <div class="top"><h3>播放体验</h3><span class="cnt">5 项</span></div>
+                <p>视频与播放 · 播放器内核 · 竖屏适配 · 助眠…</p>
+              </div>
+              <div class="chev">›</div>
+            </div>
+            <div class="cat">
+              <div class="ico">◐</div>
+              <div class="mid">
+                <div class="top"><h3>外观与布局</h3><span class="cnt">5 项</span></div>
+                <p>主题与外观 · 背景壁纸 · 底部导航栏 · 卡片…</p>
+              </div>
+              <div class="chev">›</div>
+            </div>
+            <div class="cat">
+              <div class="ico">▤</div>
+              <div class="mid">
+                <div class="top"><h3>平台与内容</h3><span class="cnt">6 项</span></div>
+                <p>平台授权 · 分区管理 · 映射合集 · IPTV · 源检测…</p>
+              </div>
+              <div class="chev">›</div>
+            </div>
+            <div class="cat">
+              <div class="ico">✦</div>
+              <div class="mid">
+                <div class="top"><h3>互动与通知</h3><span class="cnt">4 项</span></div>
+                <p>本地互动 · 开播提醒 · 三方认证 · 链接访问</p>
+              </div>
+              <div class="chev">›</div>
+            </div>
+            <div class="cat">
+              <div class="ico">▦</div>
+              <div class="mid">
+                <div class="top"><h3>网络与数据</h3><span class="cnt">4 项</span></div>
+                <p>网络代理 · 缓存与数据 · 历史记录 · 备份恢复</p>
+              </div>
+              <div class="chev">›</div>
+            </div>
+            <div class="cat">
+              <div class="ico">⚙</div>
+              <div class="mid">
+                <div class="top"><h3>系统与关于</h3><span class="cnt">2 项</span></div>
+                <p>系统与窗口 · 关于与更新</p>
+              </div>
+              <div class="chev">›</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 分类页 -->
+    <div class="col">
+      <div class="cap"><b>2</b>分类页 <small>以「播放体验」为例</small></div>
+      <div class="phone">
+        <div class="status"><span>9:41</span><span>5G ▮▮▮</span></div>
+        <div class="nav"><div class="back">‹</div><div class="navtitle">播放体验</div></div>
+        <div class="hero">
+          <div class="ico">▶</div>
+          <h2>播放体验</h2>
+          <p>管播放、画面和观看方式，改完立即生效</p>
+          <div class="meta"><span class="pill">视频与播放</span><span class="pill">内核</span><span class="pill">竖屏</span><span class="pill">观看数据</span><span class="pill">助眠</span></div>
+        </div>
+        <div class="dhead">5 个设置项</div>
+        <div class="list">
+          <div class="item">
+            <div class="ico">▣</div>
+            <div class="tx"><h4>视频与播放</h4><p>自动全屏、常亮、后台播放、画中画</p></div>
+            <div class="chev">›</div>
+          </div>
+          <div class="item">
+            <div class="ico">◈</div>
+            <div class="tx"><h4>播放器内核</h4><p>内核切换、硬解、超分、MPV 高级</p></div>
+            <div class="chev">›</div>
+          </div>
+          <div class="item">
+            <div class="ico">▯</div>
+            <div class="tx"><h4>竖屏直播适配</h4><p>自动识别横竖屏，统一三种画面显示</p></div>
+            <div class="chev">›</div>
+          </div>
+          <div class="item">
+            <div class="ico">◔</div>
+            <div class="tx"><h4>观看数据口径</h4><p>热度还是真实在线人数，按平台设</p></div>
+            <div class="chev">›</div>
+          </div>
+          <div class="item">
+            <div class="ico">☾</div>
+            <div class="tx"><h4>自动助眠</h4><p>进入新直播间自动纯音频并定时停止</p></div>
+            <div class="chev">›</div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <div class="note"><div class="d">A</div><div><b>找东西最快：</b>分类卡上直接写了包含哪些条目，不用点进去猜；但每次改设置都要多一次跳转。</div></div>
+    <div class="note"><div class="d">B</div><div><b>层级：</b>我的 → 分类页 → 设置页，共 3 层，和现在的深度一样，只是每层都变清楚了。</div></div>
+    <div class="note"><div class="d">C</div><div><b>适合：</b>希望首页稳重、信息密度高，分类内容一目了然的情况。</div></div>
+  </div>
+</body>
+</html>

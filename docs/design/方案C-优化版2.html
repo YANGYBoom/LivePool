@@ -1,0 +1,334 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<style>
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { width:1400px; background:#ECEFEE; font-family:"PingFang SC","Helvetica Neue",sans-serif; color:#1D2422; padding:38px 46px 30px; }
+  .head { display:flex; align-items:baseline; gap:16px; margin-bottom:22px; }
+  .head .tag { font-size:13px; font-weight:800; color:#fff; background:#7A5BD6; border-radius:8px; padding:4px 10px; letter-spacing:.5px;}
+  .head .tag em { font-style:normal; background:#fff; color:#5B3FB3; border-radius:5px; padding:1px 5px; margin-left:4px; font-size:11px;}
+  .head h1 { font-size:26px; font-weight:800; letter-spacing:-.3px; }
+  .head span { font-size:14px; color:#6E7875; }
+  .row { display:flex; gap:40px; justify-content:center; align-items:flex-start; }
+  .col { display:flex; flex-direction:column; align-items:center; }
+  .cap { font-size:13.5px; font-weight:700; color:#37423F; margin-bottom:11px; display:flex; gap:8px; align-items:center;}
+  .cap b { width:21px; height:21px; border-radius:50%; background:#1D2422; color:#fff; font-size:11.5px; display:flex; align-items:center; justify-content:center;}
+  .cap small { font-weight:400; color:#6E7875; font-size:12px; }
+  .phone { width:392px; height:828px; border-radius:40px; border:2px solid #BCC5C2; background:#F6F8F7; overflow:hidden; position:relative; box-shadow:0 16px 36px rgba(20,40,36,.11); }
+  .status { height:30px; display:flex; justify-content:space-between; padding:10px 26px 0; font-size:11px; color:#5D6865; font-weight:600; }
+  .pad { padding:0 16px; }
+  .title { font-size:34px; font-weight:800; letter-spacing:-.5px; line-height:1.1; padding:16px 4px 12px; }
+
+  /* ===== 身份卡：与现版本一致（大圆角渐变卡 + 64 图标 + 三格大数字） ===== */
+  .idcard {
+    border-radius:24px;
+    border:0.8px solid rgba(11,143,134,.26);
+    background:linear-gradient(135deg,#D9EEEB 0%,#EAF2F1 50%,#F7F9F8 100%);
+    box-shadow:0 10px 26px rgba(11,143,134,.10);
+    padding:16px 18px 10px;
+    margin-bottom:14px;
+  }
+  .idrow { display:flex; align-items:center; gap:14px; }
+  .appicon { width:62px; height:62px; border-radius:18px; background:#0B8F86; color:#fff; display:flex; align-items:center; justify-content:center; font-size:24px; font-weight:800; letter-spacing:-1px; flex:none; box-shadow:0 6px 16px rgba(11,143,134,.18); }
+  .brand { font-size:24px; font-weight:800; letter-spacing:-.5px; line-height:1.15; }
+  .brand em { font-style:normal; color:#0B8F86; }
+  .sub { font-size:11.5px; color:#6C7A77; margin-top:5px; }
+  .divider { height:0.7px; background:rgba(160,178,174,.45); margin:14px 0 0; }
+  .stats { display:flex; margin-top:2px; }
+  .stat { flex:1; text-align:center; padding:6px 0 2px; }
+  .stat b { display:block; font-size:23px; font-weight:800; letter-spacing:-.4px; line-height:1.05; }
+  .stat span { font-size:11px; color:#75827F; letter-spacing:.5px; }
+
+  .search { height:40px; border-radius:13px; background:#fff; border:1px solid #D2DAD7; display:flex; align-items:center; padding:0 12px; gap:8px; color:#8A9491; font-size:12.5px; margin-bottom:12px; }
+  .lens { width:13px; height:13px; border:1.8px solid #8A9491; border-radius:50%; position:relative; flex:none;}
+  .lens:after { content:""; position:absolute; width:6px; height:1.8px; background:#8A9491; right:-5px; bottom:-2px; transform:rotate(45deg); }
+
+  /* 3x2 分类标签 */
+  .tabs { display:grid; grid-template-columns:repeat(3,1fr); gap:7px; margin-bottom:11px; }
+  .tab { text-align:center; font-size:12.5px; font-weight:600; padding:8px 0; border-radius:11px; background:#fff; border:1px solid #D7DEDB; color:#4C5855; }
+  .tab.on { background:#0B8F86; border-color:#0B8F86; color:#fff; font-weight:700; box-shadow:0 4px 10px rgba(11,143,134,.24); }
+
+  .sec { display:flex; align-items:center; gap:7px; padding:0 4px 8px; }
+  .sec .bar { width:3px; height:14px; border-radius:2px; background:#0B8F86; }
+  .sec h2 { font-size:15.5px; font-weight:800; }
+  .sec .desc { font-size:10.5px; color:#8A9491; margin-left:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .sec .cnt { font-size:10px; color:#8A9491; margin-left:auto; flex:none; }
+
+  .list { background:#fff; border:1px solid #D7DEDB; border-radius:18px; overflow:hidden; box-shadow:0 6px 16px rgba(20,40,36,.04); }
+  .item { display:flex; align-items:center; gap:10px; padding:9px 11px; border-bottom:1px solid #E9EEEC; }
+  .item:last-child { border-bottom:none; }
+  .item .ico { width:33px; height:33px; border-radius:10px; background:#E2F2EF; color:#0B8F86; display:flex; align-items:center; justify-content:center; font-size:14px; flex:none;}
+  .item .tx { flex:1; min-width:0; }
+  .item h4 { font-size:13px; font-weight:650; line-height:1.25; }
+  .item p { font-size:10px; color:#7A8481; margin-top:1px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .val { font-size:9.5px; font-weight:600; color:#0B6B64; background:#E2F2EF; border-radius:7px; padding:2.5px 6px; max-width:68px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:none; }
+  .val.off { color:#7A8481; background:#F0F3F2; }
+  .chev { color:#A9B3B0; font-size:16px; flex:none; }
+  .bottomhint { margin:10px 4px 0; font-size:10px; color:#98A29F; text-align:center; }
+
+  /* dark */
+  .phone.dark { background:#111615; border-color:#39423F; }
+  .phone.dark .status { color:#93A19D; }
+  .phone.dark .title { color:#EEF3F1; }
+  .phone.dark .idcard { background:linear-gradient(135deg,#1D3A37 0%,#1A2624 50%,#161D1B 100%); border-color:rgba(60,196,184,.32); box-shadow:none; }
+  .phone.dark .brand { color:#EEF3F1; }
+  .phone.dark .brand em { color:#3CC4B8; }
+  .phone.dark .sub { color:#839490; }
+  .phone.dark .divider { background:rgba(255,255,255,.10); }
+  .phone.dark .stat b { color:#EEF3F1; }
+  .phone.dark .stat span { color:#839490; }
+  .phone.dark .search { background:#1B2220; border-color:#2B3532; color:#7C8C88; }
+  .phone.dark .lens { border-color:#7C8C88; }
+  .phone.dark .lens:after { background:#7C8C88; }
+  .phone.dark .tab { background:#1B2220; border-color:#2B3532; color:#A9B7B3; }
+  .phone.dark .tab.on { background:#2FB8AD; border-color:#2FB8AD; color:#08211E; box-shadow:none; }
+  .phone.dark .sec .bar { background:#2FB8AD; }
+  .phone.dark .sec h2 { color:#EEF3F1; }
+  .phone.dark .sec .desc, .phone.dark .sec .cnt { color:#7C8C88; }
+  .phone.dark .list { background:#1B2220; border-color:#2B3532; box-shadow:none; }
+  .phone.dark .item { border-color:#262F2C; }
+  .phone.dark .item .ico { background:#233B38; color:#3CC4B8; }
+  .phone.dark .item h4 { color:#EDF2F0; }
+  .phone.dark .item p { color:#7F8F8B; }
+  .phone.dark .val { color:#3CC4B8; background:#233B38; }
+  .phone.dark .val.off { color:#8A9995; background:#242D2A; }
+  .phone.dark .chev { color:#5F6E6A; }
+  .phone.dark .bottomhint { color:#6E7D79; }
+
+  .notes { display:flex; gap:20px; margin-top:24px; justify-content:center; }
+  .note { width:300px; display:flex; gap:8px; font-size:12px; line-height:1.55; color:#4A5552; }
+  .note .d { flex:none; width:20px; height:20px; border-radius:6px; background:#EEE6FB; color:#5B3FB3; font-weight:800; font-size:10.5px; display:flex; align-items:center; justify-content:center; margin-top:1px;}
+  .note b { color:#1D2422; }
+</style>
+</head>
+<body>
+  <div class="head">
+    <span class="tag">方案 C<em>优化版 2</em></span>
+    <h1>分类标签 · 当前页直接出列表</h1>
+    <span>顶部身份卡保持现版本样式 · 3×2 分类标签 · 每行带当前值</span>
+  </div>
+
+  <div class="row">
+    <!-- 1 浅色 播放体验 -->
+    <div class="col">
+      <div class="cap"><b>1</b>浅色 · 选中「播放体验」 <small>顶卡按现版本</small></div>
+      <div class="phone">
+        <div class="status"><span>9:41</span><span>5G ▮▮▮</span></div>
+        <div class="pad">
+          <div class="title">我的</div>
+          <div class="idcard">
+            <div class="idrow">
+              <div class="appicon">LP</div>
+              <div>
+                <div class="brand">Live<em>Pool</em></div>
+                <div class="sub">喜欢的直播，随时回来接着看</div>
+              </div>
+            </div>
+            <div class="divider"></div>
+            <div class="stats">
+              <div class="stat"><b>12</b><span>关注</span></div>
+              <div class="stat"><b>5</b><span>分区</span></div>
+              <div class="stat"><b>8</b><span>历史</span></div>
+            </div>
+          </div>
+
+          <div class="search"><i class="lens"></i>搜索功能与设置，如「定时」「刷新率」</div>
+
+          <div class="tabs">
+            <div class="tab on">播放体验</div>
+            <div class="tab">外观与布局</div>
+            <div class="tab">平台与内容</div>
+            <div class="tab">互动与通知</div>
+            <div class="tab">网络与数据</div>
+            <div class="tab">系统与关于</div>
+          </div>
+
+          <div class="sec"><div class="bar"></div><h2>播放体验</h2><span class="desc">管播放、画面和观看方式</span><span class="cnt">5 项</span></div>
+          <div class="list">
+            <div class="item">
+              <div class="ico">▣</div>
+              <div class="tx"><h4>视频与播放</h4><p>自动全屏、常亮、后台播放、画中画</p></div>
+              <div class="val">小窗 开</div>
+              <div class="chev">›</div>
+            </div>
+            <div class="item">
+              <div class="ico">◈</div>
+              <div class="tx"><h4>播放器内核</h4><p>内核切换、硬解、超分、MPV 高级</p></div>
+              <div class="val">默认内核</div>
+              <div class="chev">›</div>
+            </div>
+            <div class="item">
+              <div class="ico">▯</div>
+              <div class="tx"><h4>竖屏直播适配</h4><p>自动识别横竖屏，统一三种画面显示</p></div>
+              <div class="val">已开启</div>
+              <div class="chev">›</div>
+            </div>
+            <div class="item">
+              <div class="ico">◔</div>
+              <div class="tx"><h4>观看数据口径</h4><p>热度还是真实在线人数，按平台设</p></div>
+              <div class="val off">平台默认</div>
+              <div class="chev">›</div>
+            </div>
+            <div class="item">
+              <div class="ico">☾</div>
+              <div class="tx"><h4>自动助眠</h4><p>进入新直播间自动纯音频并定时停止</p></div>
+              <div class="val off">未开启</div>
+              <div class="chev">›</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 2 浅色 外观与布局 -->
+    <div class="col">
+      <div class="cap"><b>2</b>切到「外观与布局」 <small>同页换内容，不跳页</small></div>
+      <div class="phone">
+        <div class="status"><span>9:41</span><span>5G ▮▮▮</span></div>
+        <div class="pad">
+          <div class="title">我的</div>
+          <div class="idcard">
+            <div class="idrow">
+              <div class="appicon">LP</div>
+              <div>
+                <div class="brand">Live<em>Pool</em></div>
+                <div class="sub">喜欢的直播，随时回来接着看</div>
+              </div>
+            </div>
+            <div class="divider"></div>
+            <div class="stats">
+              <div class="stat"><b>12</b><span>关注</span></div>
+              <div class="stat"><b>5</b><span>分区</span></div>
+              <div class="stat"><b>8</b><span>历史</span></div>
+            </div>
+          </div>
+
+          <div class="search"><i class="lens"></i>搜索功能与设置，如「定时」「刷新率」</div>
+
+          <div class="tabs">
+            <div class="tab">播放体验</div>
+            <div class="tab on">外观与布局</div>
+            <div class="tab">平台与内容</div>
+            <div class="tab">互动与通知</div>
+            <div class="tab">网络与数据</div>
+            <div class="tab">系统与关于</div>
+          </div>
+
+          <div class="sec"><div class="bar"></div><h2>外观与布局</h2><span class="desc">主题、字体语言、界面布局</span><span class="cnt">5 项</span></div>
+          <div class="list">
+            <div class="item">
+              <div class="ico">◐</div>
+              <div class="tx"><h4>主题与外观</h4><p>主题模式、外观、主色、字体字号、语言地区</p></div>
+              <div class="val">浅色</div>
+              <div class="chev">›</div>
+            </div>
+            <div class="item">
+              <div class="ico">▧</div>
+              <div class="tx"><h4>背景与壁纸</h4><p>壁纸、动态壁纸、纯色渐变</p></div>
+              <div class="val off">默认</div>
+              <div class="chev">›</div>
+            </div>
+            <div class="item">
+              <div class="ico">▬</div>
+              <div class="tx"><h4>底部导航栏</h4><p>导航栏样式、显示与排序</p></div>
+              <div class="val">经典</div>
+              <div class="chev">›</div>
+            </div>
+            <div class="item">
+              <div class="ico">▥</div>
+              <div class="tx"><h4>页面与卡片</h4><p>房间卡片、分页交互、网格间距</p></div>
+              <div class="val off">默认</div>
+              <div class="chev">›</div>
+            </div>
+            <div class="item">
+              <div class="ico">◒</div>
+              <div class="tx"><h4>界面刷新率</h4><p>省电 / 均衡 / 最高，弹幕帧率随之联动</p></div>
+              <div class="val off">省电</div>
+              <div class="chev">›</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 3 深色 -->
+    <div class="col">
+      <div class="cap"><b>3</b>深色 / 夜场 <small>只换色，结构一致</small></div>
+      <div class="phone dark">
+        <div class="status"><span>9:41</span><span>5G ▮▮▮</span></div>
+        <div class="pad">
+          <div class="title">我的</div>
+          <div class="idcard">
+            <div class="idrow">
+              <div class="appicon">LP</div>
+              <div>
+                <div class="brand">Live<em>Pool</em></div>
+                <div class="sub">喜欢的直播，随时回来接着看</div>
+              </div>
+            </div>
+            <div class="divider"></div>
+            <div class="stats">
+              <div class="stat"><b>12</b><span>关注</span></div>
+              <div class="stat"><b>5</b><span>分区</span></div>
+              <div class="stat"><b>8</b><span>历史</span></div>
+            </div>
+          </div>
+
+          <div class="search"><i class="lens"></i>搜索功能与设置，如「定时」「刷新率」</div>
+
+          <div class="tabs">
+            <div class="tab on">播放体验</div>
+            <div class="tab">外观与布局</div>
+            <div class="tab">平台与内容</div>
+            <div class="tab">互动与通知</div>
+            <div class="tab">网络与数据</div>
+            <div class="tab">系统与关于</div>
+          </div>
+
+          <div class="sec"><div class="bar"></div><h2>播放体验</h2><span class="desc">管播放、画面和观看方式</span><span class="cnt">5 项</span></div>
+          <div class="list">
+            <div class="item">
+              <div class="ico">▣</div>
+              <div class="tx"><h4>视频与播放</h4><p>自动全屏、常亮、后台播放、画中画</p></div>
+              <div class="val">小窗 开</div>
+              <div class="chev">›</div>
+            </div>
+            <div class="item">
+              <div class="ico">◈</div>
+              <div class="tx"><h4>播放器内核</h4><p>内核切换、硬解、超分、MPV 高级</p></div>
+              <div class="val">默认内核</div>
+              <div class="chev">›</div>
+            </div>
+            <div class="item">
+              <div class="ico">▯</div>
+              <div class="tx"><h4>竖屏直播适配</h4><p>自动识别横竖屏，统一三种画面显示</p></div>
+              <div class="val">已开启</div>
+              <div class="chev">›</div>
+            </div>
+            <div class="item">
+              <div class="ico">◔</div>
+              <div class="tx"><h4>观看数据口径</h4><p>热度还是真实在线人数，按平台设</p></div>
+              <div class="val off">平台默认</div>
+              <div class="chev">›</div>
+            </div>
+            <div class="item">
+              <div class="ico">☾</div>
+              <div class="tx"><h4>自动助眠</h4><p>进入新直播间自动纯音频并定时停止</p></div>
+              <div class="val off">未开启</div>
+              <div class="chev">›</div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <div class="note"><div class="d">A</div><div><b>顶卡不动：</b>身份卡沿用现版本样式（渐变圆角、64 图标、大字标、三格统计），只把它下面的内容换掉。</div></div>
+    <div class="note"><div class="d">B</div><div><b>分类即入口：</b>3×2 标签全平铺，选中用主色池青填充；标题行带一句说明和条数。</div></div>
+    <div class="note"><div class="d">C</div><div><b>行内带值：</b>右侧胶囊显示当前状态，开没开、哪一档不点进去也知道；无自定义时显示「默认」。</div></div>
+    <div class="note"><div class="d">D</div><div><b>深浅一致：</b>深色下顶卡改为池青渐变暗底，选中标签用亮池青，其余结构不变。</div></div>
+  </div>
+</body>
+</html>
